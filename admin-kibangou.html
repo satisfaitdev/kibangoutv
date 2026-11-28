@@ -17,8 +17,8 @@
       --border: rgba(255, 255, 255, 0.08);
       --text: #F8FAFC;
       --muted: #94A3B8;
-      --accent: #00C853;
-      --accent-soft: rgba(0, 200, 83, 0.14);
+      --accent: #E50914;
+      --accent-soft: rgba(229, 9, 20, 0.14);
       --danger: #EF4444;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -195,7 +195,7 @@
             <input type="url" id="adnet-script" placeholder="URL du script bannière / social bar (https://...)">
             <input type="url" id="adnet-smartlink" placeholder="URL Smartlink / Direct Link (https://...)">
             <label style="display:flex;align-items:center;gap:8px;font-size:0.86rem;color:#E2E8F0;">
-              <input type="checkbox" id="adnet-enabled" style="width:16px;height:16px;accent-color:#00C853;">
+              <input type="checkbox" id="adnet-enabled" style="width:16px;height:16px;accent-color:#E50914;">
               <span>Activer pour les utilisateurs gratuits (les VIP Sans-Pubs restent exemptés)</span>
             </label>
             <button type="submit" class="btn btn-primary" style="justify-content:center;">Enregistrer la régie</button>
@@ -443,7 +443,7 @@
         document.body.appendChild(t);
       }
       t.textContent = msg;
-      t.style.background = isError ? "#ef4444" : "#00C853";
+      t.style.background = isError ? "#ef4444" : "#E50914";
       t.style.color = "#fff";
       t.style.opacity = "1";
       clearTimeout(t._tid);

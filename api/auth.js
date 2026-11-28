@@ -115,6 +115,14 @@ export async function GET(request) {
     });
   }
 
+  if (action === "profiles") {
+    const cookies = parseCookies(request.headers.get("cookie") || "");
+    const tok = verifyToken(cookies[COOKIE_NAME]);
+    if (!tok || !tok.email) return Response.json({ error: "Non authentifié." }, { status: 401, headers: { "Cache-Control": "no-store" } });
+    const profiles = await storeGet(`kibangou_profiles_${tok.email}`, []);
+    return Response.json({ profiles: Array.isArray(profiles) ? profiles : [] }, { status: 200, headers: { "Cache-Control": "no-store" } });
+  }
+
   if (action === "me") {
     const cookies = parseCookies(request.headers.get("cookie") || "");
     const bearer = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
@@ -410,6 +418,31 @@ export async function POST(request) {
       };
       await saveUsers(users);
     }
+  } else if (action === "profile_save") {
+    const tok = verifyToken(cookies[COOKIE_NAME]);
+    if (!tok || !tok.email) return Response.json({ error: "Non authentifié." }, { status: 401 });
+    const body = await request.json().catch(() => ({}));
+    const name = String(body.name || "").trim().slice(0, 30);
+    const avatar = String(body.avatar || "🎬").slice(0, 2);
+    if (!name) return Response.json({ error: "Nom requis." }, { status: 400 });
+    const profiles = (await storeGet(`kibangou_profiles_${tok.email}`, [])) || [];
+    if (profiles.length >= 5 && !body.id) return Response.json({ error: "Maximum 5 profils." }, { status: 400 });
+    const id = body.id || `prf_${Date.now()}`;
+    const existing = profiles.findIndex((p) => p.id === id);
+    const entry = { id, name, avatar, createdAt: existing >= 0 ? profiles[existing].createdAt : Date.now() };
+    if (existing >= 0) profiles[existing] = entry;
+    else profiles.push(entry);
+    await storeSet(`kibangou_profiles_${tok.email}`, profiles);
+    return Response.json({ ok: true, profile: entry }, { status: 200 });
+
+  } else if (action === "profile_delete") {
+    const tok = verifyToken(cookies[COOKIE_NAME]);
+    if (!tok || !tok.email) return Response.json({ error: "Non authentifié." }, { status: 401 });
+    const body = await request.json().catch(() => ({}));
+    const profiles = ((await storeGet(`kibangou_profiles_${tok.email}`, [])) || []).filter((p) => p.id !== body.id);
+    await storeSet(`kibangou_profiles_${tok.email}`, profiles);
+    return Response.json({ ok: true }, { status: 200 });
+
   } else {
     return Response.json({ error: "Action invalide." }, { status: 400 });
   }
