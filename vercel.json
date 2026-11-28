@@ -1,9 +1,9 @@
-{
+﻿{
   "version": 2,
   "functions": {
     "api/stream.js": {
       "includeFiles": "node_modules/ffmpeg-static/**",
-      "maxDuration": 300
+      "maxDuration": 60
     },
     "api/catalog.js": {
       "includeFiles": "{kibangou-addon,french-addon,adult-addon}/catalog/**"
