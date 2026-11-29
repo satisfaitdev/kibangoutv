@@ -2841,9 +2841,9 @@
   <script type="module">
     import { mount } from "https://vuma.mx/v/1.5.111/app.js";
 
-    const bouquetKibangou = new URL("./kibangou-addon/mhub-addon.json", location.href).href;
-    const frenchAddon = new URL("./french-addon/mhub-addon.json", location.href).href;
-    const adultAddon = new URL("./adult-addon/mhub-addon.json", location.href).href;
+    const bouquetKibangou = new URL("./kibangou-addon/mhub-addon.json?v=4", location.href).href;
+    const frenchAddon = new URL("./french-addon/mhub-addon.json?v=4", location.href).href;
+    const adultAddon = new URL("./adult-addon/mhub-addon.json?v=4", location.href).href;
 
     function hasActiveAdultVip() {
       try {
@@ -3538,26 +3538,26 @@
       const combined = `${rawLang} ${nameText} ${detailText} ${existingLang} ${metaLangs.join(" ")}`;
 
       if (combined.includes("vostfr")) {
-        return { label: "🇫🇷 VOSTFR", cls: "lang-vostfr", priority: 1 };
+        return { label: "VOSTFR", cls: "lang-vostfr", priority: 1 };
       }
       if (rawLang === "fr" || metaLangs.includes("fr") || combined.includes("français") || combined.includes("french") || /\bvf\b/.test(combined)) {
-        return { label: "🇫🇷 Français VF", cls: "lang-vf", priority: 0 };
+        return { label: "Français VF", cls: "lang-vf", priority: 0 };
       }
       if (rawLang === "en" || metaLangs.includes("en") || /\bvo\b/.test(combined) || combined.includes("anglais") || combined.includes("english")) {
-        return { label: "🇬🇧 Anglais VO", cls: "lang-en", priority: 2 };
+        return { label: "Anglais VO", cls: "lang-en", priority: 2 };
       }
       if (rawLang === "de" || metaLangs.includes("de")) {
-        return { label: "🇩🇪 Allemand DE", cls: "lang-other", priority: 3 };
+        return { label: "Allemand DE", cls: "lang-other", priority: 3 };
       }
       if (rawLang === "es" || metaLangs.includes("es")) {
-        return { label: "🇪🇸 Espagnol ES", cls: "lang-other", priority: 3 };
+        return { label: "Espagnol ES", cls: "lang-other", priority: 3 };
       }
       if (rawLang === "it" || metaLangs.includes("it")) {
-        return { label: "🇮🇹 Italien IT", cls: "lang-other", priority: 3 };
+        return { label: "Italien IT", cls: "lang-other", priority: 3 };
       }
       const code = (rawLang || metaLangs[0] || existingLang || "").trim();
       return {
-        label: code ? `🌐 ${code.toUpperCase()}` : "🌐 Multi / VO",
+        label: code ? `${code.toUpperCase()}` : "Multi / VO",
         cls: "lang-other",
         priority: 3
       };
@@ -3876,12 +3876,20 @@
       const titleEl = modal.querySelector(".modal-title");
       if (titleEl && !titleEl.dataset.kibDoublureTitle) {
         titleEl.dataset.kibDoublureTitle = "1";
-        if (!live) titleEl.textContent = "🎙️ Doublure & Langues";
+        if (!live) titleEl.textContent = "Doublure & Langues";
       }
       const body = modal.querySelector(".modal-body");
       if (!body || body.querySelector(".source-skel")) return;
 
       const items = Array.from(body.querySelectorAll(".source-item:not(.source-item-failed):not(.source-kept):not(.source-keep-season)"));
+      if (!live && items.length === 0 && vodAutoState.wantAutoPlay && !vodAutoState.manualModalOpen) {
+        document.documentElement.classList.remove("kib-auto-resolving-vod");
+        vodAutoState.wantAutoPlay = false;
+        vodAutoState.activeChain = false;
+        modal.querySelector(".modal-close")?.click();
+        showToast("Aucune source disponible pour ce titre.");
+        return;
+      }
       const hasFailureNotice = Boolean(modal.querySelector(".source-failure"));
 
       items.forEach((item, idx) => {
@@ -4287,9 +4295,9 @@
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
             </button>
             <div id="kib-lang-dropdown" class="kib-lang-dropdown" style="display:none;">
-              <button type="button" data-lang="fr" data-label="FRANÇAIS" class="${savedLang === "fr" ? "active" : ""}">🇫🇷 FRANÇAIS</button>
-              <button type="button" data-lang="en" data-label="ENGLISH" class="${savedLang === "en" ? "active" : ""}">🇬🇧 ENGLISH</button>
-              <button type="button" data-lang="vo" data-label="ORIGINAL" class="${savedLang === "vo" ? "active" : ""}">🌐 ORIGINAL (VO)</button>
+              <button type="button" data-lang="fr" data-label="FRANÇAIS" class="${savedLang === "fr" ? "active" : ""}">FRANÇAIS</button>
+              <button type="button" data-lang="en" data-label="ENGLISH" class="${savedLang === "en" ? "active" : ""}">ENGLISH</button>
+              <button type="button" data-lang="vo" data-label="ORIGINAL" class="${savedLang === "vo" ? "active" : ""}">ORIGINAL (VO)</button>
             </div>
           </div>
         `;

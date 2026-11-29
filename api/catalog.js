@@ -92,22 +92,20 @@ export default async function handler(req, res) {
         }
         const seasons = Array.isArray(detail.resource?.seasons) ? detail.resource.seasons : [];
         if (reqType === "series" || seasons.some((s) => Number(s.se) > 0 && Number(s.maxEp) > 0)) {
-          const videos = [];
-          for (const s of seasons) {
-            const seNum = Number(s.se) || 0;
-            const maxEp = Number(s.maxEp) || 0;
-            if (seNum <= 0 || maxEp <= 0) continue;
-            for (let ep = 1; ep <= maxEp; ep++) {
-              videos.push({
-                id: `movibox:${subj.subjectId}:${subj.detailPath}:${seNum}:${ep}`,
-                name: `S${seNum}E${ep}`,
-                season: seNum,
-                episode: ep,
-                released: subj.releaseDate || ""
-              });
-            }
-          }
-          itemObj.videos = videos;
+          const validSeasons = seasons.filter((s) => Number(s.se) > 0 && Number(s.maxEp) > 0);
+          itemObj.catalogs = validSeasons.map((s) => {
+            const seNum = Number(s.se);
+            const maxEp = Number(s.maxEp);
+            return {
+              id: `movibox_se__${subj.subjectId}__${subj.detailPath}__${seNum}`,
+              name: `Saison ${seNum}`,
+              type: "video",
+              season: seNum,
+              count: maxEp,
+              releaseDate: subj.releaseDate || "",
+              images: { poster: subj.cover?.url || "" }
+            };
+          });
         }
         return res.status(200).json(itemObj);
       }
@@ -361,6 +359,33 @@ export default async function handler(req, res) {
     }
 
     id = String(id).replace(/\.json$/i, "");
+
+    if (id.startsWith("movibox_se__")) {
+      const parts = id.split("__");
+      const subjectId = parts[1] || "";
+      const detailPath = parts[2] || "";
+      const seNum = Number(parts[3] || 1);
+      const detail = await fetchMoviboxDetail(detailPath);
+      const subj = detail?.subject || {};
+      const seasons = Array.isArray(detail?.resource?.seasons) ? detail.resource.seasons : [];
+      const foundSe = seasons.find((s) => Number(s.se) === seNum);
+      const maxEp = Number(foundSe?.maxEp || 0);
+      const thumb = subj.stills?.[0]?.url || subj.cover?.url || "";
+      const epItems = [];
+      for (let ep = 1; ep <= maxEp; ep++) {
+        epItems.push({
+          id: `movibox:${subjectId}:${detailPath}:${seNum}:${ep}`,
+          type: "video",
+          name: `Épisode ${ep}`,
+          season: seNum,
+          episode: ep,
+          releaseDate: subj.releaseDate || "",
+          images: { thumbnail: thumb }
+        });
+      }
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      return res.status(200).json({ items: epItems });
+    }
 
     const query = q.search || q.q || q.query || sp.get("search") || sp.get("q") || sp.get("query");
     const isMoviboxVod = (addon === "kibangou-addon" || addon === "french-addon") && (type === "video" || type === "series");

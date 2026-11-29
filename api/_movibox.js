@@ -375,7 +375,10 @@ export async function findMoviboxSubject({ titles = [], year = "", isSeries = fa
 }
 
 function buildMoviboxProxyUrl(rawUrl) {
-  return `/api/stream?u=${encodeURIComponent(rawUrl)}&h=${MOVIBOX_STREAM_HEADER_TOKEN}`;
+  const base = process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : "https://kibangoutvv1.vercel.app";
+  return `${base}/api/stream?u=${encodeURIComponent(rawUrl)}&h=${MOVIBOX_STREAM_HEADER_TOKEN}`;
 }
 
 function formatDubLabel(dub, fallbackSubject) {
@@ -383,19 +386,19 @@ function formatDubLabel(dub, fallbackSubject) {
     const title = String(fallbackSubject?.title || "").toLowerCase();
     const corner = String(fallbackSubject?.corner || "").toLowerCase();
     if (title.includes("version française") || corner.includes("français") || corner.includes("vf")) {
-      return { label: "🇫🇷 Doublage Français", codes: ["fr"] };
+      return { label: "Doublage Français", codes: ["fr"] };
     }
-    return { label: "🌐 Audio Original", codes: ["en", "fr"] };
+    return { label: "Audio Original", codes: ["en", "fr"] };
   }
 
   const code = String(dub.lanCode || "").toLowerCase();
   const lanName = String(dub.lanName || "").trim();
-  if (code === "fr") return { label: "🇫🇷 Doublage Français", codes: ["fr"] };
-  if (dub.original || code === "en") return { label: "🇬🇧 Audio Original (VO)", codes: [code || "en"] };
-  if (code === "es" || code === "esla") return { label: `🇪🇸 ${lanName || "Espagnol"}`, codes: ["es"] };
-  if (code === "ar") return { label: `🇸🇦 ${lanName || "Arabe"}`, codes: ["ar"] };
-  if (code === "pt" || code === "ptbr") return { label: `🇵🇹 ${lanName || "Portugais"}`, codes: ["pt"] };
-  return { label: `🌐 ${lanName || code.toUpperCase()}`, codes: [code || "und"] };
+  if (code === "fr") return { label: "Doublage Français", codes: ["fr"] };
+  if (dub.original || code === "en") return { label: "Audio Original (VO)", codes: [code || "en"] };
+  if (code === "es" || code === "esla") return { label: `${lanName || "Espagnol"}`, codes: ["es"] };
+  if (code === "ar") return { label: `${lanName || "Arabe"}`, codes: ["ar"] };
+  if (code === "pt" || code === "ptbr") return { label: `${lanName || "Portugais"}`, codes: ["pt"] };
+  return { label: `${lanName || code.toUpperCase()}`, codes: [code || "und"] };
 }
 
 async function fetchMoviboxCaptions(streamId, subjectId, detailPath) {
