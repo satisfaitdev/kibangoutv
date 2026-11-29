@@ -1778,6 +1778,7 @@
 
         _renderProfilePicker(authType, profiles);
       }
+      window.kibangouShowProfilePicker = () => showProfilePicker("manual");
 
       function _renderProfilePicker(authType, profiles) {
         const existing = document.getElementById("kib-profile-picker");
@@ -3734,15 +3735,24 @@
               <div class="kibangou-s-row">
                 <div class="s-label">Session active<span class="s-sub">${escapeHtml(userLabel)}</span></div>
                 ${isLoggedIn
-                  ? `<button type="button" id="btn-settings-logout-action" class="kibangou-adult-link kibangou-adult-link-secondary" style="width:fit-content; border:1px solid rgba(255,255,255,0.12); cursor:pointer;">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-                      Se déconnecter
-                    </button>`
+                  ? `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                      <button type="button" id="btn-settings-profiles-action" class="kibangou-adult-link kibangou-adult-link-secondary" style="width:fit-content; border:1px solid rgba(229,9,20,0.4); background:rgba(229,9,20,0.12); color:#fff; cursor:pointer;">
+                        👥 Changer de profil (Netflix)
+                      </button>
+                      <button type="button" id="btn-settings-logout-action" class="kibangou-adult-link kibangou-adult-link-secondary" style="width:fit-content; border:1px solid rgba(255,255,255,0.12); cursor:pointer;">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                        Se déconnecter
+                      </button>
+                    </div>`
                   : `<button type="button" id="btn-settings-login-action" class="kibangou-adult-link kibangou-adult-link-secondary" style="width:fit-content; border:1px solid rgba(255,255,255,0.12); cursor:pointer;">
                       Se connecter →
                     </button>`}
               </div>
             `;
+            const profBtn = card.querySelector("#btn-settings-profiles-action");
+            if (profBtn) profBtn.addEventListener("click", () => {
+              if (typeof window.kibangouShowProfilePicker === "function") window.kibangouShowProfilePicker();
+            });
             const outBtn = card.querySelector("#btn-settings-logout-action");
             if (outBtn) outBtn.addEventListener("click", performLogout);
             const inBtn = card.querySelector("#btn-settings-login-action");
@@ -5054,13 +5064,27 @@
       const actions = document.querySelector(".m-header-actions");
       if (!actions) { setTimeout(tryInject, 300); return; }
       if (document.getElementById("kib-coins-badge")) return;
+
+      // Bouton sélecteur de profils (style Netflix)
+      const profBtn = document.createElement("button");
+      profBtn.id = "kib-profiles-header-btn";
+      profBtn.type = "button";
+      profBtn.title = "Changer de profil (Qui regarde ?)";
+      profBtn.setAttribute("aria-label", "Changer de profil");
+      profBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;padding:4px 8px;border-radius:999px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#fff;font-size:0.78rem;cursor:pointer;margin-right:4px;";
+      profBtn.innerHTML = `👥 <span style="margin-left:3px;font-weight:600;">Profils</span>`;
+      profBtn.addEventListener("click", () => {
+        if (typeof window.kibangouShowProfilePicker === "function") window.kibangouShowProfilePicker();
+      });
+      actions.insertBefore(profBtn, actions.firstChild);
+
       const btn = document.createElement("button");
       btn.id = "kib-coins-badge";
       btn.type = "button";
       btn.setAttribute("aria-label", "Mon portefeuille de coins");
       btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span id="kib-coins-count">0</span>🪙`;
       btn.addEventListener("click", () => window.kibReward?.openWallet());
-      actions.insertBefore(btn, actions.firstChild);
+      actions.insertBefore(btn, profBtn);
     }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", tryInject);
     else tryInject();
