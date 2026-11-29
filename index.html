@@ -4090,13 +4090,13 @@
           const filmsItem = document.createElement("a");
           filmsItem.id = "nav-films";
           filmsItem.className = "nav-item";
-          filmsItem.href = "#/catalog/kibangou-direct/video/movie?name=Films";
+          filmsItem.href = "#/catalog/tmdb/video/movie?name=Films";
           filmsItem.innerHTML = `${SVG_FILM}<span>Films</span>`;
 
           const seriesItem = document.createElement("a");
           seriesItem.id = "nav-series";
           seriesItem.className = "nav-item";
-          seriesItem.href = "#/catalog/kibangou-direct/series/series?name=S%C3%A9ries";
+          seriesItem.href = "#/catalog/tmdb/series/series?name=S%C3%A9ries";
           seriesItem.innerHTML = `${SVG_SERIES}<span>Séries</span>`;
 
           channelsItem.after(seriesItem);
@@ -4161,13 +4161,13 @@
             const bFilms = document.createElement("a");
             bFilms.id = "bnav-films";
             bFilms.className = "bnav-item";
-            bFilms.href = "#/catalog/kibangou-direct/video/movie?name=Films";
+            bFilms.href = "#/catalog/tmdb/video/movie?name=Films";
             bFilms.innerHTML = `${SVG_FILM}<span>Films</span>`;
 
             const bSeries = document.createElement("a");
             bSeries.id = "bnav-series";
             bSeries.className = "bnav-item";
-            bSeries.href = "#/catalog/kibangou-direct/series/series?name=S%C3%A9ries";
+            bSeries.href = "#/catalog/tmdb/series/series?name=S%C3%A9ries";
             bSeries.innerHTML = `${SVG_SERIES}<span>Séries</span>`;
 
             bChannels.after(bSeries);
@@ -5736,8 +5736,8 @@
       const isHome = hash === "#/" || hash === "" || hash.startsWith("#/?");
       const isSearch = hash.startsWith("#/search");
       const isSettings = hash.startsWith("#/settings");
-      const isFilm = hash.includes("video/movie");
-      const isSeries = hash.includes("series/series");
+      const isFilm = hash.includes("video/movie") || hash.includes("tmdb/video");
+      const isSeries = hash.includes("series/series") || hash.includes("tmdb/series");
       const isTopNavPage = isHome || hash.startsWith("#/library") || hash.startsWith("#/channels") || isFilm || isSeries || isSearch || isSettings;
 
       document.body.classList.toggle("is-home", isTopNavPage);
