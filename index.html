@@ -525,6 +525,15 @@
       white-space: nowrap;
     }
 
+    /* Masquer visuellement la modale serveurs pendant la résolution automatique directe */
+    html.kib-auto-resolving-vod .modal-sources,
+    html.kib-auto-resolving-vod .modal-backdrop:has(.modal-sources),
+    html.kib-auto-resolving-vod .modal-overlay:has(.modal-sources) {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      visibility: hidden !important;
+    }
+
     /* Barre de pré-chargement blanche (style YouTube / myCANAL) */
     .player-seek:before {
       background: rgba(255, 255, 255, 0.16) !important;
@@ -3762,6 +3771,8 @@
           vodAutoState.triedKeys.clear();
           vodAutoState.attemptStartedAt = Date.now();
           vodAutoState.playClickAt = performance.now();
+          document.documentElement.classList.add("kib-auto-resolving-vod");
+          setTimeout(() => document.documentElement.classList.remove("kib-auto-resolving-vod"), 6000);
         }
         return;
       }
@@ -3797,6 +3808,7 @@
 
       if (target.closest('.player-bar-right .player-ctrl-btn[data-key="S"]')) {
         if (e.isTrusted) {
+          document.documentElement.classList.remove("kib-auto-resolving-vod");
           clearProxyRescueTimer();
           vodAutoState.wantAutoPlay = false;
           vodAutoState.manualModalOpen = true;
@@ -3924,15 +3936,19 @@
             vodAutoState.attemptId++;
             vodAutoState.fallbackTriggeredForAttemptId = 0;
             next.item.click();
+            document.documentElement.classList.remove("kib-auto-resolving-vod");
             if (backup) {
               schedulePreResolveCandidate(backup, activeSessionId);
             }
           });
         } else if (hasFailureNotice || vodAutoState.triedKeys.size >= MAX_VOD_SOURCE_ATTEMPTS) {
+          document.documentElement.classList.remove("kib-auto-resolving-vod");
           vodAutoState.activeChain = false;
           vodAutoState.wantAutoPlay = false;
           abortVodPreResolve();
           showToast("Aucune autre source fonctionnelle disponible.");
+        } else {
+          document.documentElement.classList.remove("kib-auto-resolving-vod");
         }
       }
     }

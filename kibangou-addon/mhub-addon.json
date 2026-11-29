@@ -22,7 +22,8 @@
   ],
   "idPrefixes": [
     "tmdb",
-    "imdb"
+    "imdb",
+    "movibox"
   ],
   "catalogs": [
     {
