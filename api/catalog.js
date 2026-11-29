@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { fetchMoviboxCatalog, mapMoviboxSubjectToVumaItem, searchMoviboxCatalog, fetchMoviboxDetail } from "./_movibox.js";
 
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -50,6 +51,65 @@ export default async function handler(req, res) {
         const parts = cleanSub.split("/");
         reqType = parts[0];
         reqId = parts.slice(1).join("/");
+      }
+
+      if (reqId.startsWith("movibox:")) {
+        const segs = reqId.split(":");
+        const subjectId = segs[1] || "";
+        const detailPath = segs[2] || "";
+        if (!subjectId || !detailPath) {
+          return res.status(400).json({ error: "Identifiant MoviBox invalide." });
+        }
+        const detail = await fetchMoviboxDetail(detailPath);
+        if (!detail?.subject) {
+          return res.status(404).json({ error: "Item MoviBox introuvable." });
+        }
+        const subj = detail.subject;
+        const itemObj = mapMoviboxSubjectToVumaItem(subj, reqType);
+        itemObj.id = reqId;
+        if (subj.trailer?.videoAddress?.url) {
+          itemObj.trailer = subj.trailer.videoAddress.url;
+        }
+        if (Array.isArray(subj.staffList) && subj.staffList.length > 0) {
+          itemObj.cast = subj.staffList
+            .filter((st) => st && st.name)
+            .slice(0, 15)
+            .map((st) => ({
+              name: st.name,
+              character: st.character || st.role || "",
+              photo: st.avatarUrl || ""
+            }));
+        }
+        if (Array.isArray(subj.dubs) && subj.dubs.length > 0) {
+          itemObj.dubs = subj.dubs.map((d) => ({
+            subjectId: d.subjectId,
+            detailPath: d.detailPath,
+            lanName: d.lanName,
+            lanCode: d.lanCode,
+            original: Boolean(d.original),
+            type: d.type
+          }));
+        }
+        const seasons = Array.isArray(detail.resource?.seasons) ? detail.resource.seasons : [];
+        if (reqType === "series" || seasons.some((s) => Number(s.se) > 0 && Number(s.maxEp) > 0)) {
+          const videos = [];
+          for (const s of seasons) {
+            const seNum = Number(s.se) || 0;
+            const maxEp = Number(s.maxEp) || 0;
+            if (seNum <= 0 || maxEp <= 0) continue;
+            for (let ep = 1; ep <= maxEp; ep++) {
+              videos.push({
+                id: `movibox:${subj.subjectId}:${subj.detailPath}:${seNum}:${ep}`,
+                name: `S${seNum}E${ep}`,
+                season: seNum,
+                episode: ep,
+                released: subj.releaseDate || ""
+              });
+            }
+          }
+          itemObj.videos = videos;
+        }
+        return res.status(200).json(itemObj);
       }
 
       let cleanId = reqId;
@@ -103,14 +163,48 @@ export default async function handler(req, res) {
           }
         } catch {}
       }
+
+      const normalizeChName = (name) =>
+        String(name || "")
+          .toLowerCase()
+          .replace(/^[a-z]{2}\|\s*/i, "")
+          .replace(/\b(fhd|hd|sd|4k|uhd|hevc)\b/gi, "")
+          .replace(/\(\d+\)/g, "")
+          .replace(/\s+/g, " ")
+          .trim();
+
+      const matchPopflixChannels = (evChannels, slug) => {
+        const out = [];
+        const seen = new Set();
+        for (const ch of evChannels || []) {
+          const norm = normalizeChName(ch.name);
+          if (!norm) continue;
+          const tokens = norm.split(" ").filter((t) => t.length >= 3);
+          for (const local of sportChannels) {
+            if (seen.has(local.id)) continue;
+            const localNorm = normalizeChName(local.name);
+            if (
+              localNorm.includes(norm) ||
+              norm.includes(localNorm) ||
+              (tokens.length >= 2 && tokens.every((t) => localNorm.includes(t)))
+            ) {
+              seen.add(local.id);
+              out.push(local);
+              if (out.length >= 8) return out;
+            }
+          }
+        }
+        return out.length > 0 ? out : matchCh(slug);
+      };
+
       const matchCh = (slug) => {
         const s = String(slug || "").toLowerCase();
         let rxList = [/canal\+ sport/i, /bein sports/i, /dazn/i, /canal\+ premi/i, /eurosport/i, /africa sport/i, /rmc sport/i];
-        if (s.includes("premier-league") || s.includes("eng.")) rxList = [/canal\+ sport/i, /canal\+ premi/i, /canal\+ foot/i, /dazn/i, /bein sports/i];
-        else if (s.includes("laliga") || s.includes("esp.")) rxList = [/bein sports/i, /dazn/i, /canal\+ sport/i];
-        else if (s.includes("ligue-1") || s.includes("fra.")) rxList = [/dazn/i, /bein sports/i, /canal\+ sport/i, /canal\+ foot/i];
-        else if (s.includes("serie-a") || s.includes("ita.")) rxList = [/dazn/i, /bein sports/i, /canal\+ sport/i];
-        else if (s.includes("bundesliga") || s.includes("ger.")) rxList = [/bein sports/i, /dazn/i, /canal\+ sport/i];
+        if (s.includes("premier-league") || s.includes("eng.") || s.includes("england")) rxList = [/canal\+ sport/i, /canal\+ premi/i, /canal\+ foot/i, /dazn/i, /bein sports/i];
+        else if (s.includes("laliga") || s.includes("esp.") || s.includes("spain")) rxList = [/bein sports/i, /dazn/i, /canal\+ sport/i];
+        else if (s.includes("ligue-1") || s.includes("fra.") || s.includes("france")) rxList = [/dazn/i, /bein sports/i, /canal\+ sport/i, /canal\+ foot/i];
+        else if (s.includes("serie-a") || s.includes("ita.") || s.includes("italy")) rxList = [/dazn/i, /bein sports/i, /canal\+ sport/i];
+        else if (s.includes("bundesliga") || s.includes("ger.") || s.includes("germany")) rxList = [/bein sports/i, /dazn/i, /canal\+ sport/i];
         else if (s.includes("caf") || s.includes("africa")) rxList = [/africa sport/i, /canal\+ sport/i, /bein sports/i, /canal\+ premi/i];
         const out = [];
         const seen = new Set();
@@ -119,44 +213,81 @@ export default async function handler(req, res) {
             if (rx.test(f.name) && !seen.has(f.id)) {
               seen.add(f.id);
               out.push(f);
-              if (out.length >= 10) return out;
+              if (out.length >= 8) return out;
             }
           }
         }
         return out;
       };
-      const r = await fetch("https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard");
-      const raw = r.ok ? await r.json() : { events: [] };
-      const translateStatus = (s) => {
-        const raw = String(s || "").trim();
-        if (/^scheduled$/i.test(raw)) return "À venir";
-        if (/^ft$/i.test(raw) || /^final$/i.test(raw)) return "Terminé";
-        if (/^ht$/i.test(raw)) return "Mi-temps";
-        if (/^postponed$/i.test(raw)) return "Reporté";
-        if (/^canceled$/i.test(raw) || /^cancelled$/i.test(raw)) return "Annulé";
-        return raw;
-      };
-      const matches = (raw.events || []).slice(0, 40).map((ev) => {
-        const comp = ev.competitions?.[0] || {};
-        const comps = comp.competitors || [];
-        const home = comps.find((c) => c.homeAway === "home") || comps[0] || {};
-        const away = comps.find((c) => c.homeAway === "away") || comps[1] || {};
-        const slug = ev.season?.slug || "";
-        return {
-          id: ev.id,
-          home: home.team?.shortDisplayName || home.team?.name || "Équipe A",
-          away: away.team?.shortDisplayName || away.team?.name || "Équipe B",
-          homeLogo: home.team?.logo || "",
-          awayLogo: away.team?.logo || "",
-          homeScore: home.score ?? "0",
-          awayScore: away.score ?? "0",
-          league: slug.replace(/^\d{4}-\d{2}-/, "").replace(/-/g, " ").replace(/\b\w/g, (l) => l.toUpperCase()) || "Football",
-          state: ev.status?.type?.state || "pre",
-          date: ev.date || "",
-          status: translateStatus(ev.status?.type?.shortDetail || ev.status?.type?.description || ""),
-          channels: matchCh(slug)
+
+      const today = new Date().toISOString().slice(0, 10);
+      let matches = [];
+      try {
+        const pr = await fetch(`https://popflix.dev/live-tv/api/v1/sports/events?date=${today}`, {
+          headers: { "Accept": "application/json", "User-Agent": "okhttp/4.12.0" },
+          signal: AbortSignal.timeout(6000)
+        });
+        if (pr.ok) {
+          const pData = await pr.json();
+          matches = (pData.events || []).slice(0, 60).map((ev, idx) => {
+            const detail = String(ev.detail || ev.clock || "").trim();
+            const isFt = /^ft$/i.test(detail) || /^final/i.test(detail);
+            const isLiveClock = /\d+'/.test(String(ev.clock || "")) || /^ht$/i.test(detail) || /^live$/i.test(detail);
+            const state = isFt ? "post" : isLiveClock ? "in" : "pre";
+            const srcHint = ev.channels?.[0]?.source || "";
+            const league = srcHint.split(":").pop()?.replace(/-/g, " ").replace(/\b\w/g, (l) => l.toUpperCase()) || "Football";
+            return {
+              id: `popflix-${ev.home?.id || idx}-${ev.away?.id || idx}`,
+              home: ev.home?.short || ev.home?.name || "Équipe A",
+              away: ev.away?.short || ev.away?.name || "Équipe B",
+              homeLogo: ev.home?.logo || "",
+              awayLogo: ev.away?.logo || "",
+              homeScore: ev.home?.score ?? "0",
+              awayScore: ev.away?.score ?? "0",
+              league,
+              state,
+              date: pData.date || today,
+              status: isFt ? "Terminé" : (ev.clock || detail || "À venir"),
+              channels: matchPopflixChannels(ev.channels, srcHint)
+            };
+          }).sort((a, b) => (a.state === "in" ? 0 : a.state === "pre" ? 1 : 2) - (b.state === "in" ? 0 : b.state === "pre" ? 1 : 2));
+        }
+      } catch {}
+
+      if (matches.length === 0) {
+        const r = await fetch("https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard");
+        const raw = r.ok ? await r.json() : { events: [] };
+        const translateStatus = (s) => {
+          const rawS = String(s || "").trim();
+          if (/^scheduled$/i.test(rawS)) return "À venir";
+          if (/^ft$/i.test(rawS) || /^final$/i.test(rawS)) return "Terminé";
+          if (/^ht$/i.test(rawS)) return "Mi-temps";
+          if (/^postponed$/i.test(rawS)) return "Reporté";
+          if (/^canceled$/i.test(rawS) || /^cancelled$/i.test(rawS)) return "Annulé";
+          return rawS;
         };
-      }).sort((a, b) => (a.state === "in" ? 0 : a.state === "pre" ? 1 : 2) - (b.state === "in" ? 0 : b.state === "pre" ? 1 : 2));
+        matches = (raw.events || []).slice(0, 40).map((ev) => {
+          const comp = ev.competitions?.[0] || {};
+          const comps = comp.competitors || [];
+          const home = comps.find((c) => c.homeAway === "home") || comps[0] || {};
+          const away = comps.find((c) => c.homeAway === "away") || comps[1] || {};
+          const slug = ev.season?.slug || "";
+          return {
+            id: ev.id,
+            home: home.team?.shortDisplayName || home.team?.name || "Équipe A",
+            away: away.team?.shortDisplayName || away.team?.name || "Équipe B",
+            homeLogo: home.team?.logo || "",
+            awayLogo: away.team?.logo || "",
+            homeScore: home.score ?? "0",
+            awayScore: away.score ?? "0",
+            league: slug.replace(/^\d{4}-\d{2}-/, "").replace(/-/g, " ").replace(/\b\w/g, (l) => l.toUpperCase()) || "Football",
+            state: ev.status?.type?.state || "pre",
+            date: ev.date || "",
+            status: translateStatus(ev.status?.type?.shortDetail || ev.status?.type?.description || ""),
+            channels: matchCh(slug)
+          };
+        }).sort((a, b) => (a.state === "in" ? 0 : a.state === "pre" ? 1 : 2) - (b.state === "in" ? 0 : b.state === "pre" ? 1 : 2));
+      }
       return res.status(200).json({ ok: true, count: matches.length, matches });
     }
 
@@ -206,18 +337,47 @@ export default async function handler(req, res) {
 
     id = String(id).replace(/\.json$/i, "");
 
-    const filePath = path.join(process.cwd(), addon, "catalog", type, `${id}.json`);
-    if (!fs.existsSync(filePath)) {
-      return res.status(404).json({ error: `Catalog not found: ${filePath}` });
+    const query = q.search || q.q || q.query || sp.get("search") || sp.get("q") || sp.get("query");
+    const isMoviboxVod = (addon === "kibangou-addon" || addon === "french-addon") && (type === "video" || type === "series");
+
+    let items = [];
+    if (isMoviboxVod) {
+      try {
+        if (query) {
+          const targetSubjectType = type === "series" ? 2 : 1;
+          const found = await searchMoviboxCatalog(String(query));
+          items = found
+            .filter((s) => Number(s.subjectType) === targetSubjectType && s.hasResource !== false)
+            .map((s) => mapMoviboxSubjectToVumaItem(s, type));
+        } else {
+          items = await fetchMoviboxCatalog({
+            type,
+            frenchOnly: addon === "french-addon",
+            catalogId: id
+          });
+        }
+        if (items.length > 0) {
+          res.setHeader("X-Kibangou-Catalog-Provider", "movibox");
+        }
+      } catch (err) {
+        console.warn("MoviBox catalog fetch error:", err.message);
+      }
     }
 
-    const fileContent = fs.readFileSync(filePath, "utf8");
-    const catalogData = JSON.parse(fileContent);
-    let items = Array.isArray(catalogData.items)
-      ? catalogData.items
-      : Array.isArray(catalogData)
-        ? catalogData
-        : [];
+    if (items.length === 0) {
+      const filePath = path.join(process.cwd(), addon, "catalog", type, `${id}.json`);
+      if (fs.existsSync(filePath)) {
+        const fileContent = fs.readFileSync(filePath, "utf8");
+        const catalogData = JSON.parse(fileContent);
+        items = Array.isArray(catalogData.items)
+          ? catalogData.items
+          : Array.isArray(catalogData)
+            ? catalogData
+            : [];
+      } else if (!isMoviboxVod) {
+        return res.status(404).json({ error: `Catalog not found: ${filePath}` });
+      }
+    }
 
     const catFilter =
       q["filter.category"] ||
@@ -266,8 +426,7 @@ export default async function handler(req, res) {
       });
     }
 
-    const query = q.search || q.q || q.query || sp.get("search") || sp.get("q") || sp.get("query");
-    if (query) {
+    if (query && !isMoviboxVod) {
       const qLower = String(query).toLowerCase().trim();
       items = items.filter((it) => {
         const name = (it.name || "").toLowerCase();
