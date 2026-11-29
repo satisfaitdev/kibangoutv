@@ -375,10 +375,7 @@ export async function findMoviboxSubject({ titles = [], year = "", isSeries = fa
 }
 
 function buildMoviboxProxyUrl(rawUrl) {
-  const base = process.env.VERCEL_PROJECT_PRODUCTION_URL
-    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-    : "https://kibangoutvv1.vercel.app";
-  return `${base}/api/stream?u=${encodeURIComponent(rawUrl)}&h=${MOVIBOX_STREAM_HEADER_TOKEN}`;
+  return `https://kibangoutvv1.vercel.app/api/stream?u=${encodeURIComponent(rawUrl)}&h=${MOVIBOX_STREAM_HEADER_TOKEN}`;
 }
 
 function formatDubLabel(dub, fallbackSubject) {
