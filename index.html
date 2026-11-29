@@ -1645,7 +1645,7 @@
           authGate.classList.remove("unlocked");
           authGate.style.display = "flex";
           emailError.textContent = authErr === "google_not_configured"
-            ? "Connexion Google prête : ajoutez GOOGLE_CLIENT_ID et GOOGLE_CLIENT_SECRET dans Vercel."
+            ? "La connexion avec Google n'est pas disponible pour le moment. Utilisez votre adresse e-mail."
             : "Connexion Google interrompue (" + authErr + ").";
           history.replaceState({}, "", location.pathname + location.hash);
           return;
@@ -4773,6 +4773,967 @@
         }
       });
     })();
+  </script>
+
+  <!-- ============================================================
+       AD REWARD & EARN — Phase 3 : Coins, Wallet, Missions, Daily
+       ============================================================ -->
+  <style>
+    /* ---- Coins badge (header mobile) ---- */
+    #kib-coins-badge {
+      display: none;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(229,9,20,0.14);
+      border: 1px solid rgba(229,9,20,0.35);
+      color: #fff;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.18s ease;
+      white-space: nowrap;
+    }
+    #kib-coins-badge:hover { background: rgba(229,9,20,0.26); }
+    #kib-coins-badge svg { flex-shrink: 0; }
+
+    /* ---- Modales partagées ---- */
+    .kib-modal-backdrop {
+      position: fixed; inset: 0; z-index: 100010;
+      background: rgba(0,0,0,0.78);
+      display: flex; align-items: flex-end; justify-content: center;
+      padding: 0;
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+    .kib-modal-backdrop.open {
+      opacity: 1; pointer-events: all;
+    }
+    @media (min-width: 480px) {
+      .kib-modal-backdrop { align-items: center; padding: 20px; }
+    }
+    .kib-modal {
+      background: #151C24;
+      border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 20px 20px 0 0;
+      width: 100%; max-width: 480px;
+      max-height: 90dvh;
+      overflow-y: auto;
+      padding: 0 0 24px;
+      transform: translateY(32px);
+      transition: transform 0.24s cubic-bezier(0.34,1.56,0.64,1);
+      box-shadow: 0 -4px 48px rgba(0,0,0,0.6);
+    }
+    @media (min-width: 480px) {
+      .kib-modal { border-radius: 20px; transform: translateY(16px); }
+    }
+    .kib-modal-backdrop.open .kib-modal { transform: translateY(0); }
+    .kib-modal-handle {
+      width: 40px; height: 4px;
+      background: rgba(255,255,255,0.2);
+      border-radius: 2px;
+      margin: 12px auto 0;
+    }
+    .kib-modal-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 20px 12px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .kib-modal-title {
+      font-size: 1.05rem; font-weight: 700; color: #fff;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .kib-modal-close {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 50%; width: 32px; height: 32px;
+      display: flex; align-items: center; justify-content: center;
+      color: #94A3B8; cursor: pointer;
+      transition: background 0.15s;
+    }
+    .kib-modal-close:hover { background: rgba(229,9,20,0.18); color: #E50914; }
+
+    /* ---- Wallet ---- */
+    .kib-wallet-stats {
+      display: grid; grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px; padding: 16px 20px;
+    }
+    .kib-stat-box {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px; padding: 10px 12px; text-align: center;
+    }
+    .kib-stat-box .kib-stat-val {
+      font-size: 1.3rem; font-weight: 800; color: #fff;
+      display: block;
+    }
+    .kib-stat-box .kib-stat-lbl {
+      font-size: 0.68rem; color: #8E99A4; margin-top: 2px;
+      text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .kib-stat-box.accent .kib-stat-val { color: #E50914; }
+    .kib-convert-title {
+      padding: 4px 20px 8px;
+      font-size: 0.72rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.06em;
+      color: #8E99A4;
+    }
+    .kib-convert-grid {
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 8px; padding: 0 20px 8px;
+    }
+    .kib-convert-btn {
+      display: flex; flex-direction: column; align-items: center;
+      gap: 2px; padding: 10px 8px;
+      background: rgba(229,9,20,0.1);
+      border: 1px solid rgba(229,9,20,0.3);
+      border-radius: 12px; cursor: pointer; color: #fff;
+      transition: background 0.15s, transform 0.15s;
+    }
+    .kib-convert-btn:hover { background: rgba(229,9,20,0.22); transform: translateY(-1px); }
+    .kib-convert-btn:disabled { opacity: 0.4; cursor: default; transform: none; }
+    .kib-convert-btn span:first-child { font-weight: 800; font-size: 1rem; color: #E50914; }
+    .kib-convert-btn span:last-child { font-size: 0.72rem; color: #94A3B8; }
+    .kib-txn-title {
+      padding: 10px 20px 6px;
+      font-size: 0.72rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.06em;
+      color: #8E99A4;
+      border-top: 1px solid rgba(255,255,255,0.07);
+    }
+    .kib-txn-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 9px 20px;
+      border-top: 1px solid rgba(255,255,255,0.05);
+    }
+    .kib-txn-row .kib-txn-desc { font-size: 0.84rem; color: #CBD5E1; }
+    .kib-txn-row .kib-txn-date { font-size: 0.7rem; color: #8E99A4; }
+    .kib-txn-row .kib-txn-amt { font-weight: 700; font-size: 0.9rem; }
+    .kib-txn-row .kib-txn-amt.plus { color: #22C55E; }
+    .kib-txn-row .kib-txn-amt.minus { color: #E50914; }
+
+    /* ---- Missions ---- */
+    .kib-mission-row {
+      display: flex; align-items: center; gap: 12px;
+      padding: 12px 20px;
+      border-top: 1px solid rgba(255,255,255,0.06);
+    }
+    .kib-mission-icon {
+      width: 40px; height: 40px; border-radius: 12px;
+      background: rgba(229,9,20,0.12);
+      border: 1px solid rgba(229,9,20,0.25);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.3rem; flex-shrink: 0;
+    }
+    .kib-mission-info { flex: 1; min-width: 0; }
+    .kib-mission-name { font-weight: 600; font-size: 0.88rem; color: #fff; }
+    .kib-mission-desc { font-size: 0.72rem; color: #8E99A4; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kib-mission-coins { font-weight: 800; font-size: 0.9rem; color: #E50914; white-space: nowrap; }
+    .kib-claim-btn {
+      padding: 7px 14px; border-radius: 999px;
+      background: rgba(229,9,20,0.15);
+      border: 1px solid rgba(229,9,20,0.4);
+      color: #fff; font-size: 0.78rem; font-weight: 700;
+      cursor: pointer; white-space: nowrap;
+      transition: background 0.15s;
+    }
+    .kib-claim-btn:hover { background: rgba(229,9,20,0.3); }
+    .kib-claim-btn:disabled { opacity: 0.35; cursor: default; }
+    .kib-claim-btn.claimed { background: rgba(34,197,94,0.15); border-color: rgba(34,197,94,0.4); color: #22C55E; }
+
+    /* ---- Daily bonus ---- */
+    .kib-streak-grid {
+      display: grid; grid-template-columns: repeat(7, 1fr);
+      gap: 6px; padding: 14px 20px;
+    }
+    .kib-streak-day {
+      display: flex; flex-direction: column; align-items: center;
+      gap: 4px; padding: 8px 4px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.08);
+      font-size: 0.65rem; color: #8E99A4;
+    }
+    .kib-streak-day.done {
+      background: rgba(34,197,94,0.12);
+      border-color: rgba(34,197,94,0.4);
+      color: #22C55E;
+    }
+    .kib-streak-day.today {
+      background: rgba(229,9,20,0.15);
+      border-color: rgba(229,9,20,0.5);
+      color: #fff;
+    }
+    .kib-streak-day .kib-day-coins { font-weight: 800; font-size: 0.72rem; }
+    .kib-chest-wrap {
+      padding: 12px 20px 4px;
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+    }
+    .kib-chest-btn {
+      padding: 12px 28px; border-radius: 14px;
+      background: linear-gradient(135deg, #E50914 0%, #9C0A11 100%);
+      border: none; color: #fff; font-weight: 800; font-size: 1rem;
+      cursor: pointer; transition: transform 0.15s, box-shadow 0.15s;
+      box-shadow: 0 4px 16px rgba(229,9,20,0.35);
+    }
+    .kib-chest-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(229,9,20,0.45); }
+    .kib-chest-btn:disabled { opacity: 0.4; cursor: default; transform: none; box-shadow: none; }
+    .kib-chest-result {
+      font-size: 1.5rem; font-weight: 800; color: #E50914;
+      animation: kib-pop 0.4s cubic-bezier(0.34,1.56,0.64,1);
+    }
+    @keyframes kib-pop { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+    /* ---- Rewarded Ad overlay ---- */
+    #kib-rewarded-ad-backdrop {
+      position: fixed; inset: 0; z-index: 100020;
+      background: rgba(0,0,0,0.92);
+      display: none; flex-direction: column;
+      align-items: center; justify-content: center;
+      padding: 24px;
+    }
+    #kib-rewarded-ad-backdrop.open { display: flex; }
+    .kib-rewarded-box {
+      background: #151C24;
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 20px;
+      max-width: 420px; width: 100%;
+      padding: 28px 24px;
+      text-align: center;
+    }
+    .kib-rewarded-coins-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(229,9,20,0.15);
+      border: 1px solid rgba(229,9,20,0.4);
+      border-radius: 999px;
+      padding: 6px 16px; font-weight: 800; font-size: 1.1rem;
+      color: #E50914; margin-bottom: 16px;
+    }
+    .kib-rewarded-title { font-size: 1.1rem; font-weight: 800; color: #fff; margin-bottom: 6px; }
+    .kib-rewarded-desc { font-size: 0.84rem; color: #8E99A4; margin-bottom: 20px; line-height: 1.5; }
+    .kib-rewarded-progress {
+      width: 100%; height: 4px; border-radius: 2px;
+      background: rgba(255,255,255,0.1); margin-bottom: 16px; overflow: hidden;
+    }
+    .kib-rewarded-progress-fill {
+      height: 100%; background: #E50914; border-radius: 2px; width: 0%;
+      transition: width 0.5s linear;
+    }
+    .kib-rewarded-cta {
+      display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;
+    }
+    .kib-rewarded-watch-btn {
+      padding: 12px 28px; border-radius: 14px;
+      background: linear-gradient(135deg, #E50914 0%, #9C0A11 100%);
+      border: none; color: #fff; font-weight: 800; font-size: 0.95rem;
+      cursor: pointer; transition: transform 0.15s;
+    }
+    .kib-rewarded-watch-btn:hover { transform: translateY(-1px); }
+    .kib-rewarded-cancel-btn {
+      padding: 12px 20px; border-radius: 14px;
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.14);
+      color: #94A3B8; font-size: 0.88rem; cursor: pointer;
+    }
+    #kib-rewarded-timer {
+      font-size: 0.84rem; color: #8E99A4; margin-top: 10px;
+      min-height: 20px;
+    }
+
+    /* ---- Section settings wallet card ---- */
+    #settings-wallet-card .kib-wallet-inline-bal {
+      font-size: 1.4rem; font-weight: 800; color: #E50914;
+    }
+  </style>
+
+  <!-- Badge coins dans le header mobile -->
+  <script>
+  (function injectCoinsBadge() {
+    function tryInject() {
+      const actions = document.querySelector(".m-header-actions");
+      if (!actions) { setTimeout(tryInject, 300); return; }
+      if (document.getElementById("kib-coins-badge")) return;
+      const btn = document.createElement("button");
+      btn.id = "kib-coins-badge";
+      btn.type = "button";
+      btn.setAttribute("aria-label", "Mon portefeuille de coins");
+      btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span id="kib-coins-count">0</span>🪙`;
+      btn.addEventListener("click", () => window.kibReward?.openWallet());
+      actions.insertBefore(btn, actions.firstChild);
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", tryInject);
+    else tryInject();
+  })();
+  </script>
+
+  <!-- ======= MODALES ======= -->
+
+  <!-- Wallet Modal -->
+  <div id="kib-wallet-modal" class="kib-modal-backdrop" role="dialog" aria-modal="true" aria-label="Mon Portefeuille">
+    <div class="kib-modal">
+      <div class="kib-modal-handle"></div>
+      <div class="kib-modal-header">
+        <div class="kib-modal-title">🪙 Mon Portefeuille</div>
+        <button class="kib-modal-close" id="kib-wallet-close" aria-label="Fermer">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="kib-wallet-stats">
+        <div class="kib-stat-box accent">
+          <span class="kib-stat-val" id="kw-balance">–</span>
+          <span class="kib-stat-lbl">Solde</span>
+        </div>
+        <div class="kib-stat-box">
+          <span class="kib-stat-val" id="kw-earned">–</span>
+          <span class="kib-stat-lbl">Gagnés</span>
+        </div>
+        <div class="kib-stat-box">
+          <span class="kib-stat-val" id="kw-viewing">–</span>
+          <span class="kib-stat-lbl">Min. VIP</span>
+        </div>
+      </div>
+
+      <!-- Gagner des coins - rewarded ad -->
+      <div class="kib-convert-title">🎬 Gagner des coins</div>
+      <div style="padding: 0 20px 10px; display:flex; gap:10px; flex-wrap:wrap;">
+        <button type="button" id="kib-btn-watch-ad" class="kib-convert-btn" style="flex:1 1 auto; flex-direction:row; justify-content:center; gap:8px; padding:12px 16px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          <span style="font-size:0.9rem;font-weight:700;color:#fff;">Regarder une pub (+10🪙)</span>
+        </button>
+      </div>
+
+      <!-- Conversion coins → temps -->
+      <div class="kib-convert-title" style="margin-top:4px;">🕐 Convertir en temps VIP</div>
+      <div class="kib-convert-grid" id="kw-convert-grid">
+        <button type="button" class="kib-convert-btn" data-coins="20" data-min="15">
+          <span>20 🪙</span><span>→ 15 min VIP</span>
+        </button>
+        <button type="button" class="kib-convert-btn" data-coins="50" data-min="45">
+          <span>50 🪙</span><span>→ 45 min VIP</span>
+        </button>
+        <button type="button" class="kib-convert-btn" data-coins="100" data-min="120">
+          <span>100 🪙</span><span>→ 2h VIP</span>
+        </button>
+        <button type="button" class="kib-convert-btn" data-coins="250" data-min="360">
+          <span>250 🪙</span><span>→ 6h VIP</span>
+        </button>
+      </div>
+
+      <!-- Transactions -->
+      <div class="kib-txn-title">📋 Historique</div>
+      <div id="kw-txn-list" style="max-height:220px; overflow-y:auto;">
+        <div class="kib-txn-row"><span class="kib-txn-desc" style="color:#8E99A4;font-size:0.82rem;">Chargement…</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Missions Modal -->
+  <div id="kib-missions-modal" class="kib-modal-backdrop" role="dialog" aria-modal="true" aria-label="Missions">
+    <div class="kib-modal">
+      <div class="kib-modal-handle"></div>
+      <div class="kib-modal-header">
+        <div class="kib-modal-title">🏆 Missions & Récompenses</div>
+        <button class="kib-modal-close" id="kib-missions-close" aria-label="Fermer">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="kib-missions-list" style="padding-bottom:8px;">
+        <div class="kib-txn-row"><span class="kib-txn-desc" style="color:#8E99A4;font-size:0.82rem;">Chargement des missions…</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Daily Bonus Modal -->
+  <div id="kib-daily-modal" class="kib-modal-backdrop" role="dialog" aria-modal="true" aria-label="Bonus quotidien">
+    <div class="kib-modal">
+      <div class="kib-modal-handle"></div>
+      <div class="kib-modal-header">
+        <div class="kib-modal-title">🎁 Bonus Quotidien</div>
+        <button class="kib-modal-close" id="kib-daily-close" aria-label="Fermer">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <!-- Streak 7 jours -->
+      <div class="kib-convert-title" style="padding-top:14px;">🔥 Série de connexion</div>
+      <div class="kib-streak-grid" id="kib-streak-grid"></div>
+      <div style="padding:0 20px 8px; text-align:center; font-size:0.84rem; color:#94A3B8;" id="kib-streak-status">–</div>
+      <button type="button" id="kib-claim-daily-btn" class="kib-chest-btn" style="margin:0 20px 16px; width:calc(100% - 40px);" disabled>
+        Réclamer le bonus du jour
+      </button>
+      <!-- Coffre quotidien -->
+      <div class="kib-convert-title" style="border-top:1px solid rgba(255,255,255,0.07); padding-top:14px;">📦 Coffre quotidien</div>
+      <div class="kib-chest-wrap">
+        <div style="font-size:0.82rem;color:#8E99A4;text-align:center;max-width:280px;">
+          Ouvrez le coffre une fois par jour pour gagner des coins ou du temps bonus.
+        </div>
+        <button type="button" id="kib-chest-btn" class="kib-chest-btn">
+          🎲 Ouvrir le coffre
+        </button>
+        <div class="kib-chest-result" id="kib-chest-result" style="display:none;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rewarded Ad overlay (simulated flow) -->
+  <div id="kib-rewarded-ad-backdrop">
+    <div class="kib-rewarded-box">
+      <div class="kib-rewarded-coins-badge">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+        +10 🪙
+      </div>
+      <div class="kib-rewarded-title">Regarder une publicité</div>
+      <div class="kib-rewarded-desc">
+        Regardez la publicité jusqu'à la fin pour recevoir vos coins.<br>
+        Les coins seront vérifiés côté serveur.
+      </div>
+      <div class="kib-rewarded-progress">
+        <div class="kib-rewarded-progress-fill" id="kib-ad-progress-fill"></div>
+      </div>
+      <div class="kib-rewarded-cta">
+        <button type="button" class="kib-rewarded-watch-btn" id="kib-rewarded-start-btn">
+          ▶ Lancer la publicité
+        </button>
+        <button type="button" class="kib-rewarded-cancel-btn" id="kib-rewarded-cancel-btn">
+          Annuler
+        </button>
+      </div>
+      <div id="kib-rewarded-timer"></div>
+    </div>
+  </div>
+
+  <!-- ======= LOGIQUE AD REWARD & EARN ======= -->
+  <script>
+  'use strict';
+  (function kibRewardEngine() {
+    const API = {
+      rewards: '/api/rewards',
+      missions: '/api/missions',
+      daily: '/api/daily',
+    };
+    const AD_DURATION_SEC = 15; // durée simulée (Adsterra smartlink redirige, on simule côté client)
+
+    /* ---- Helpers ---- */
+    function userEmail() {
+      try { return JSON.parse(localStorage.getItem('kibangoutv_user') || 'null')?.email || null; } catch { return null; }
+    }
+    function isLoggedIn() { return Boolean(userEmail()); }
+    function isAdFree() {
+      try {
+        const u = JSON.parse(localStorage.getItem('kibangoutv_user') || 'null');
+        return Boolean(u && (Number(u.adFreeUntil || 0) > Date.now() || Number(u.noAdsVipUntil || 0) > Date.now()));
+      } catch { return false; }
+    }
+
+    async function apiFetch(url, opts = {}) {
+      const r = await fetch(url, { credentials: 'same-origin', ...opts });
+      return r.json().catch(() => ({}));
+    }
+
+    function showToastKib(msg, ok = true) {
+      if (typeof window.showToast === 'function') { window.showToast(msg); return; }
+      const el = document.createElement('div');
+      el.textContent = msg;
+      Object.assign(el.style, {
+        position: 'fixed', bottom: '90px', left: '50%', transform: 'translateX(-50%)',
+        background: ok ? '#22C55E' : '#E50914', color: '#fff', padding: '10px 20px',
+        borderRadius: '999px', zIndex: 100030, fontWeight: 700, fontSize: '0.9rem',
+        pointerEvents: 'none', whiteSpace: 'nowrap',
+        animation: 'kib-pop 0.3s ease',
+      });
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 3000);
+    }
+
+    /* ---- Badge coins ---- */
+    async function refreshCoinsBadge() {
+      if (!isLoggedIn()) return;
+      const data = await apiFetch(`${API.rewards}?action=wallet`);
+      const coins = data?.wallet?.coins ?? null;
+      const badge = document.getElementById('kib-coins-badge');
+      const count = document.getElementById('kib-coins-count');
+      if (badge && count && coins !== null) {
+        count.textContent = coins;
+        badge.style.display = 'inline-flex';
+      }
+      // Mettre à jour l'état localStorage pour cohérence
+      if (data?.wallet) {
+        try {
+          const u = JSON.parse(localStorage.getItem('kibangoutv_user') || '{}');
+          u._coins = data.wallet.coins;
+          u._viewingMinutes = data.wallet.viewingMinutes;
+          localStorage.setItem('kibangoutv_user', JSON.stringify(u));
+        } catch {}
+      }
+    }
+
+    /* ---- Modal helpers ---- */
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (el) { el.classList.add('open'); el.focus?.(); }
+    }
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('open');
+    }
+    // Close on backdrop click
+    ['kib-wallet-modal', 'kib-missions-modal', 'kib-daily-modal'].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('click', e => { if (e.target === el) closeModal(id); });
+    });
+    document.getElementById('kib-wallet-close')?.addEventListener('click', () => closeModal('kib-wallet-modal'));
+    document.getElementById('kib-missions-close')?.addEventListener('click', () => closeModal('kib-missions-modal'));
+    document.getElementById('kib-daily-close')?.addEventListener('click', () => closeModal('kib-daily-modal'));
+
+    /* ===================== WALLET ===================== */
+    async function openWallet() {
+      openModal('kib-wallet-modal');
+      await loadWallet();
+    }
+
+    async function loadWallet() {
+      if (!isLoggedIn()) {
+        document.getElementById('kw-balance').textContent = '–';
+        document.getElementById('kw-earned').textContent = '–';
+        document.getElementById('kw-viewing').textContent = '–';
+        document.getElementById('kw-txn-list').innerHTML = '<div class="kib-txn-row"><span class="kib-txn-desc" style="color:#8E99A4">Connectez-vous pour voir votre portefeuille.</span></div>';
+        return;
+      }
+      const [walData, txData, cfg] = await Promise.all([
+        apiFetch(`${API.rewards}?action=wallet`),
+        apiFetch(`${API.rewards}?action=history`),
+        apiFetch(`${API.rewards}?action=config`),
+      ]);
+
+      const w = walData?.wallet || {};
+      document.getElementById('kw-balance').textContent = `${w.coins ?? 0} 🪙`;
+      document.getElementById('kw-earned').textContent = `${w.earned ?? 0}`;
+      document.getElementById('kw-viewing').textContent = `${w.viewingMinutes ?? 0}`;
+
+      // Boutons de conversion depuis config
+      const rates = cfg?.config?.conversionRates || [
+        { coins: 20, minutes: 15 },
+        { coins: 50, minutes: 45 },
+        { coins: 100, minutes: 120 },
+        { coins: 250, minutes: 360 },
+      ];
+      const grid = document.getElementById('kw-convert-grid');
+      if (grid) {
+        grid.innerHTML = rates.map(r => {
+          const h = r.minutes >= 60 ? `${Math.round(r.minutes/60)}h` : `${r.minutes} min`;
+          return `<button type="button" class="kib-convert-btn" data-coins="${r.coins}" data-min="${r.minutes}"><span>${r.coins} 🪙</span><span>→ ${h} VIP</span></button>`;
+        }).join('');
+        grid.querySelectorAll('.kib-convert-btn').forEach(btn => {
+          btn.addEventListener('click', () => redeemCoins(Number(btn.dataset.coins), Number(btn.dataset.min)));
+        });
+      }
+
+      // Transactions
+      const txns = txData?.transactions || [];
+      const txnList = document.getElementById('kw-txn-list');
+      if (!txnList) return;
+      if (txns.length === 0) {
+        txnList.innerHTML = '<div class="kib-txn-row"><span class="kib-txn-desc" style="color:#8E99A4;font-size:0.82rem;">Aucune transaction pour le moment.</span></div>';
+        return;
+      }
+      txnList.innerHTML = txns.slice(0, 20).map(t => {
+        const plus = t.amount > 0;
+        const dateStr = t.date ? new Date(t.date).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }) : '';
+        return `<div class="kib-txn-row">
+          <div><div class="kib-txn-desc">${t.description || t.type || '–'}</div><div class="kib-txn-date">${dateStr}</div></div>
+          <span class="kib-txn-amt ${plus ? 'plus' : 'minus'}">${plus ? '+' : ''}${t.amount} 🪙</span>
+        </div>`;
+      }).join('');
+    }
+
+    async function redeemCoins(coins, minutes) {
+      if (!isLoggedIn()) { showToastKib('Connectez-vous d\'abord.', false); return; }
+      const btn = document.querySelector(`[data-coins="${coins}"]`);
+      if (btn) btn.disabled = true;
+      const data = await apiFetch(`${API.rewards}?action=redeem`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ coins }),
+      });
+      if (btn) btn.disabled = false;
+      if (data.success) {
+        const h = minutes >= 60 ? `${Math.round(minutes/60)}h` : `${minutes} min`;
+        showToastKib(`✅ ${coins} coins convertis en ${h} VIP !`);
+        await loadWallet();
+        await refreshCoinsBadge();
+        // Mettre à jour l'utilisateur local pour refléter le nouveau adFreeUntil
+        try {
+          const u = JSON.parse(localStorage.getItem('kibangoutv_user') || '{}');
+          u.adFreeUntil = data.newAdFreeUntil || u.adFreeUntil;
+          localStorage.setItem('kibangoutv_user', JSON.stringify(u));
+        } catch {}
+      } else {
+        showToastKib(data.error || 'Solde insuffisant ou erreur.', false);
+      }
+    }
+
+    /* ---- Bouton "Regarder une pub" dans le wallet ---- */
+    document.getElementById('kib-btn-watch-ad')?.addEventListener('click', () => {
+      closeModal('kib-wallet-modal');
+      openRewardedAdFlow();
+    });
+
+    /* ===================== REWARDED AD FLOW ===================== */
+    let _adSessionId = null;
+    let _adNonce = null;
+    let _adStartTs = null;
+    let _adTimerInterval = null;
+
+    async function openRewardedAdFlow() {
+      if (!isLoggedIn()) {
+        showToastKib('Connectez-vous pour gagner des coins.', false);
+        if (typeof window.__kibangouOpenAuthModal === 'function') {
+          window.__kibangouOpenAuthModal('Connectez-vous pour gagner des coins');
+        }
+        return;
+      }
+      // Reset state
+      _adSessionId = null; _adNonce = null; _adStartTs = null;
+      clearInterval(_adTimerInterval);
+      const fill = document.getElementById('kib-ad-progress-fill');
+      const timer = document.getElementById('kib-rewarded-timer');
+      const startBtn = document.getElementById('kib-rewarded-start-btn');
+      if (fill) fill.style.width = '0%';
+      if (timer) timer.textContent = '';
+      if (startBtn) { startBtn.disabled = false; startBtn.textContent = '▶ Lancer la publicité'; }
+      document.getElementById('kib-rewarded-ad-backdrop')?.classList.add('open');
+    }
+
+    document.getElementById('kib-rewarded-cancel-btn')?.addEventListener('click', () => {
+      clearInterval(_adTimerInterval);
+      document.getElementById('kib-rewarded-ad-backdrop')?.classList.remove('open');
+    });
+
+    document.getElementById('kib-rewarded-start-btn')?.addEventListener('click', async () => {
+      const startBtn = document.getElementById('kib-rewarded-start-btn');
+      const timer = document.getElementById('kib-rewarded-timer');
+      const fill = document.getElementById('kib-ad-progress-fill');
+      if (startBtn) { startBtn.disabled = true; startBtn.textContent = 'Démarrage…'; }
+      if (timer) timer.textContent = '';
+
+      // 1. Créer une session côté serveur
+      const sess = await apiFetch(`${API.rewards}?action=ad_session_start`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ adType: 'rewarded', placement: 'wallet' }),
+      });
+
+      if (!sess.sessionId) {
+        showToastKib(sess.error || 'Impossible de démarrer la publicité.', false);
+        if (startBtn) { startBtn.disabled = false; startBtn.textContent = '▶ Réessayer'; }
+        return;
+      }
+
+      _adSessionId = sess.sessionId;
+      _adNonce = sess.nonce;
+      _adStartTs = Date.now();
+
+      // 2. Simuler la publicité (Adsterra smartlink peut être ouvert dans un popup)
+      // On ouvre le lien Adsterra dans une petite fenêtre tout en gardant le timer
+      const adUrl = 'https://www.effectiveratecpm.com/eqy75k66?key=d2fa0b56b39e9e6b2b31f07be4cd5b9b';
+      const adWin = window.open(adUrl, 'kibangou_ad', 'width=400,height=300,toolbar=no,location=no');
+
+      // 3. Countdown côté client pendant AD_DURATION_SEC secondes
+      let elapsed = 0;
+      if (timer) timer.textContent = `Publicité en cours… ${AD_DURATION_SEC}s`;
+      if (startBtn) startBtn.textContent = `Visionnage…`;
+
+      _adTimerInterval = setInterval(async () => {
+        elapsed++;
+        const pct = Math.min(100, (elapsed / AD_DURATION_SEC) * 100);
+        if (fill) fill.style.width = `${pct}%`;
+        const remaining = Math.max(0, AD_DURATION_SEC - elapsed);
+        if (timer) timer.textContent = remaining > 0 ? `Publicité en cours… ${remaining}s` : 'Vérification en cours…';
+
+        if (elapsed >= AD_DURATION_SEC) {
+          clearInterval(_adTimerInterval);
+          // Fermer la fenêtre pub si elle est encore ouverte
+          try { adWin?.close(); } catch {}
+
+          // 4. Vérifier côté serveur
+          const verify = await apiFetch(`${API.rewards}?action=ad_session_verify`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sessionId: _adSessionId, nonce: _adNonce, durationSec: elapsed }),
+          });
+
+          document.getElementById('kib-rewarded-ad-backdrop')?.classList.remove('open');
+
+          if (verify.success) {
+            showToastKib(`+${verify.coinsAwarded ?? 10} 🪙 crédités sur votre portefeuille !`);
+            await refreshCoinsBadge();
+            // Réclamer aussi la mission "watch_ad" si elle existe
+            claimMissionSilent('watch_ad');
+          } else {
+            showToastKib(verify.error || 'Récompense non créditée.', false);
+          }
+        }
+      }, 1000);
+    });
+
+    async function claimMissionSilent(missionId) {
+      if (!isLoggedIn()) return;
+      try {
+        await apiFetch(`${API.missions}?action=claim`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ missionId }),
+        });
+        await refreshCoinsBadge();
+      } catch {}
+    }
+
+    /* ===================== MISSIONS ===================== */
+    async function openMissions() {
+      openModal('kib-missions-modal');
+      await loadMissions();
+    }
+
+    async function loadMissions() {
+      const list = document.getElementById('kib-missions-list');
+      if (!list) return;
+      if (!isLoggedIn()) {
+        list.innerHTML = '<div class="kib-txn-row"><span class="kib-txn-desc" style="color:#8E99A4">Connectez-vous pour accéder aux missions.</span></div>';
+        return;
+      }
+      const data = await apiFetch(`${API.missions}?action=list`);
+      const missions = data?.missions || [];
+      if (missions.length === 0) {
+        list.innerHTML = '<div class="kib-txn-row"><span class="kib-txn-desc" style="color:#8E99A4">Aucune mission disponible.</span></div>';
+        return;
+      }
+      const ICONS = {
+        daily_login: '📅', watch_ad: '📺', watch_3_ads: '🎬', watch_5_ads: '🏆',
+        complete_profile: '👤', streak_7: '🔥', whatsapp_group: '💬', facebook_follow: '👍',
+        tiktok_follow: '🎵', referral: '👥', quiz: '🧠',
+      };
+      list.innerHTML = missions.map(m => {
+        const icon = ICONS[m.id] || '🎯';
+        const claimed = m.claimedToday;
+        return `<div class="kib-mission-row">
+          <div class="kib-mission-icon">${icon}</div>
+          <div class="kib-mission-info">
+            <div class="kib-mission-name">${m.name}</div>
+            <div class="kib-mission-desc">${m.description}</div>
+          </div>
+          <span class="kib-mission-coins">${m.reward}🪙</span>
+          <button type="button" class="kib-claim-btn ${claimed ? 'claimed' : ''}"
+            data-mid="${m.id}" ${claimed ? 'disabled' : ''}>
+            ${claimed ? '✓ Fait' : 'Réclamer'}
+          </button>
+        </div>`;
+      }).join('');
+
+      list.querySelectorAll('.kib-claim-btn:not(:disabled)').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          const data2 = await apiFetch(`${API.missions}?action=claim`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ missionId: btn.dataset.mid }),
+          });
+          if (data2.success) {
+            btn.classList.add('claimed');
+            btn.textContent = '✓ Fait';
+            showToastKib(`+${data2.coinsAwarded ?? '?'} 🪙 ! Mission accomplie.`);
+            await refreshCoinsBadge();
+          } else {
+            btn.disabled = false;
+            showToastKib(data2.error || 'Mission non validée.', false);
+          }
+        });
+      });
+    }
+
+    /* ===================== DAILY BONUS ===================== */
+    const STREAK_REWARDS = [10, 10, 15, 15, 20, 25, 100];
+    const DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+
+    async function openDailyBonus() {
+      openModal('kib-daily-modal');
+      await loadDailyBonus();
+    }
+
+    async function loadDailyBonus() {
+      const grid = document.getElementById('kib-streak-grid');
+      const status = document.getElementById('kib-streak-status');
+      const claimBtn = document.getElementById('kib-claim-daily-btn');
+      if (!grid || !status || !claimBtn) return;
+
+      if (!isLoggedIn()) {
+        grid.innerHTML = '';
+        status.textContent = 'Connectez-vous pour votre bonus.';
+        claimBtn.disabled = true;
+        return;
+      }
+
+      const data = await apiFetch(`${API.daily}?action=status`);
+      const streak = data?.streak ?? 0;
+      const canClaim = data?.canClaim ?? false;
+      const canChest = data?.canChest ?? false;
+
+      grid.innerHTML = STREAK_REWARDS.map((coins, i) => {
+        const day = i + 1;
+        const done = i < streak;
+        const isToday = i === streak && canClaim;
+        return `<div class="kib-streak-day ${done ? 'done' : ''} ${isToday ? 'today' : ''}">
+          <span>${DAYS[i]}</span>
+          <span class="kib-day-coins">${coins}🪙</span>
+          <span>${done ? '✓' : (isToday ? '👆' : `J${day}`)}</span>
+        </div>`;
+      }).join('');
+
+      if (canClaim) {
+        const nextReward = STREAK_REWARDS[Math.min(streak, 6)];
+        status.textContent = `🎁 Bonus disponible : +${nextReward} coins !`;
+        claimBtn.disabled = false;
+        claimBtn.textContent = `Réclamer +${nextReward} 🪙`;
+      } else {
+        const h = data?.hoursUntilNext;
+        status.textContent = h ? `Revenir dans ${h}h pour le prochain bonus.` : `Série : ${streak} jour(s) de connexion.`;
+        claimBtn.disabled = true;
+        claimBtn.textContent = 'Bonus déjà réclamé aujourd\'hui';
+      }
+
+      const chestBtn = document.getElementById('kib-chest-btn');
+      if (chestBtn) chestBtn.disabled = !canChest;
+
+      document.getElementById('kib-chest-result')?.setAttribute('style', 'display:none;');
+    }
+
+    document.getElementById('kib-claim-daily-btn')?.addEventListener('click', async () => {
+      const btn = document.getElementById('kib-claim-daily-btn');
+      if (btn) btn.disabled = true;
+      const data = await apiFetch(`${API.daily}?action=claim`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      });
+      if (data.success) {
+        showToastKib(`+${data.coinsAwarded} 🪙 — Jour ${data.streakDay} de connexion !`);
+        await refreshCoinsBadge();
+        await loadDailyBonus();
+      } else {
+        showToastKib(data.error || 'Bonus non disponible.', false);
+        await loadDailyBonus();
+      }
+    });
+
+    document.getElementById('kib-chest-btn')?.addEventListener('click', async () => {
+      const btn = document.getElementById('kib-chest-btn');
+      const result = document.getElementById('kib-chest-result');
+      if (btn) btn.disabled = true;
+      const data = await apiFetch(`${API.daily}?action=chest`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      });
+      if (data.success && result) {
+        const prize = data.prize;
+        let txt = '';
+        if (prize.type === 'coins') txt = `+${prize.amount} 🪙`;
+        else if (prize.type === 'viewing_minutes') txt = `+${prize.amount} min VIP`;
+        else txt = prize.type;
+        result.textContent = `🎉 ${txt} !`;
+        result.style.display = 'block';
+        showToastKib(`Coffre ouvert : ${txt} !`);
+        await refreshCoinsBadge();
+      } else {
+        showToastKib(data.error || 'Coffre déjà ouvert aujourd\'hui.', false);
+        if (btn) btn.disabled = true;
+      }
+    });
+
+    /* ===================== SETTINGS CARD ===================== */
+    function injectWalletSettingsCard() {
+      // Cherche le container des settings et injecte la carte portefeuille
+      function tryInject() {
+        const containers = document.querySelectorAll('.settings-groups, [data-zone="v"]');
+        const targetContainer = containers.length ? containers[0].parentElement || document.querySelector('.settings-view') : null;
+        if (!targetContainer) { setTimeout(tryInject, 500); return; }
+        if (targetContainer.querySelector('#settings-wallet-card')) return;
+
+        let uObj = null;
+        try { uObj = JSON.parse(localStorage.getItem('kibangoutv_user') || 'null'); } catch {}
+        const coins = uObj?._coins ?? 0;
+        const card = document.createElement('div');
+        card.id = 'settings-wallet-card';
+        card.className = 's-group';
+        card.setAttribute('data-zone', 'v');
+        card.innerHTML = `
+          <div class="s-group-head">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:#E50914;flex-shrink:0"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+            <span class="s-group-title">Coins & Récompenses</span>
+          </div>
+          <div class="kibangou-s-row">
+            <div class="s-label">Mon Portefeuille <span class="kib-wallet-inline-bal">${coins} 🪙</span><span class="s-sub">Regardez des publicités, accomplissez des missions et gagnez des coins.</span></div>
+            <div class="kibangou-adult-links">
+              <button type="button" id="btn-open-wallet-settings" class="kibangou-adult-link kibangou-adult-link-secondary" style="border:1px solid rgba(255,255,255,0.12);cursor:pointer;">Mon Portefeuille →</button>
+              <button type="button" id="btn-open-missions-settings" class="kibangou-adult-link kibangou-adult-link-secondary" style="border:1px solid rgba(255,255,255,0.12);cursor:pointer;">Missions 🏆</button>
+              <button type="button" id="btn-open-daily-settings" class="kibangou-adult-link kibangou-adult-link-secondary" style="border:1px solid rgba(255,255,255,0.12);cursor:pointer;">Bonus Quotidien 🎁</button>
+            </div>
+          </div>
+        `;
+        // Insérer avant la carte de parrainage si elle existe
+        const refCard = targetContainer.querySelector('#settings-referral-card');
+        if (refCard) refCard.before(card);
+        else targetContainer.appendChild(card);
+
+        card.querySelector('#btn-open-wallet-settings')?.addEventListener('click', () => openWallet());
+        card.querySelector('#btn-open-missions-settings')?.addEventListener('click', () => openMissions());
+        card.querySelector('#btn-open-daily-settings')?.addEventListener('click', () => openDailyBonus());
+      }
+      // Observer les mutations DOM pour détecter l'ouverture des settings
+      const obs = new MutationObserver(() => {
+        if (document.querySelector('#settings-referral-card, .settings-groups')) {
+          tryInject();
+        }
+      });
+      obs.observe(document.body, { childList: true, subtree: true });
+      tryInject();
+    }
+
+    /* ===================== AUTO-CLAIM DAILY LOGIN MISSION ===================== */
+    async function autoClaimLoginMission() {
+      if (!isLoggedIn()) return;
+      // Silencieux : on réclame la mission de connexion quotidienne
+      await claimMissionSilent('daily_login');
+      // On tente aussi le claim du bonus streak
+      const dailyData = await apiFetch(`${API.daily}?action=status`);
+      if (dailyData?.canClaim) {
+        // Affiche un toast discret (ne pas déclencher automatiquement le claim — l'utilisateur doit cliquer)
+        // On notifie juste
+        const nextReward = STREAK_REWARDS[Math.min(dailyData.streak ?? 0, 6)];
+        setTimeout(() => showToastKib(`🎁 Bonus quotidien disponible : +${nextReward} 🪙`), 2000);
+      }
+    }
+
+    /* ===================== INIT ===================== */
+    async function init() {
+      await refreshCoinsBadge();
+      await autoClaimLoginMission();
+      injectWalletSettingsCard();
+    }
+
+    // Exposer l'API globale
+    window.kibReward = {
+      openWallet,
+      openMissions,
+      openDailyBonus,
+      openRewardedAdFlow,
+      refreshCoinsBadge,
+    };
+
+    // Démarrer quand l'utilisateur est authentifié
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => setTimeout(init, 800));
+    } else {
+      setTimeout(init, 800);
+    }
+
+    // Réagir aux changements de session (login/logout)
+    window.addEventListener('storage', e => {
+      if (e.key === 'kibangoutv_user') setTimeout(init, 300);
+    });
+  })();
   </script>
 </body>
 </html>

@@ -10,3 +10,4 @@ build_bouquet.py
 node_modules/
 
 apps/windows/wv2/
+.vercel
