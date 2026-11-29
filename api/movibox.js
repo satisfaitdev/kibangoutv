@@ -11,12 +11,15 @@ const MOVIBOX_REFERER = "https://movibox.net/";
 const MOVIBOX_BFF = "https://h5-api.aoneroom.com/wefeed-h5api-bff";
 
 function srtToVtt(srtText) {
-  const normalized = String(srtText || "")
+  let normalized = String(srtText || "")
     .replace(/^\uFEFF/, "")
     .replace(/\r\n/g, "\n")
     .replace(/\r/g, "\n")
     .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, "$1.$2");
-  return `WEBVTT\n\n${normalized}\n`;
+  if (!normalized.trim().startsWith("WEBVTT")) {
+    normalized = `WEBVTT\n\n${normalized}\n`;
+  }
+  return normalized;
 }
 
 function mapSubjectCard(s) {
