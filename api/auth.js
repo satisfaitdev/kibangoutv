@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { storeGet, storeSet } from "./_store.js";
+import { storeGet, storeSet, isPersistentStoreConfigured } from "./_store.js";
 import { checkRateLimit, signHmacToken, verifyHmacToken } from "./_security.js";
 
 const COOKIE_NAME = "kibangou_session";
@@ -131,19 +131,8 @@ export async function GET(request) {
     const bearer = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     const tok = verifyToken(cookies[COOKIE_NAME] || bearer);
     if (!tok || !tok.email) return Response.json({ error: "Non authentifié." }, { status: 401, headers: { "Cache-Control": "no-store" } });
-    let profiles = await storeGet(`kibangou_profiles_${tok.email}`, []);
-    if (!Array.isArray(profiles) || profiles.length === 0) {
-      const initialProfile = {
-        id: "prf_main",
-        name: tok.name || tok.email.split("@")[0],
-        avatar: "avatar_1",
-        isMain: true,
-        createdAt: Date.now()
-      };
-      profiles = [initialProfile];
-      await storeSet(`kibangou_profiles_${tok.email}`, profiles);
-    }
-    return Response.json({ profiles }, { status: 200, headers: { "Cache-Control": "no-store" } });
+    const profiles = await storeGet(`kibangou_profiles_${tok.email}`, []);
+    return Response.json({ profiles: Array.isArray(profiles) ? profiles : [] }, { status: 200, headers: { "Cache-Control": "no-store" } });
   }
 
   if (action === "me") {
@@ -158,7 +147,7 @@ export async function GET(request) {
     if (uRec.banned) {
       return Response.json({ authenticated: false, banned: true }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
-    if (session.sid && Array.isArray(uRec.activeSessions) && !uRec.activeSessions.includes(session.sid)) {
+    if (isPersistentStoreConfigured() && session.sid && Array.isArray(uRec.activeSessions) && !uRec.activeSessions.includes(session.sid)) {
       return Response.json(
         { authenticated: false, evicted: true },
         { status: 200, headers: { "Set-Cookie": buildClearCookie(isHttps), "Cache-Control": "no-store" } }

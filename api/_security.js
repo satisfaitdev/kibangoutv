@@ -1,14 +1,19 @@
 import crypto from "node:crypto";
 
-const EPHEMERAL_SECRET = crypto.randomBytes(32).toString("hex");
 const RATE_BUCKETS = new Map();
 const MAX_RATE_KEYS = 5000;
 
 /**
- * Retourne le secret HMAC du serveur sans jamais utiliser de chaîne statique en dur.
+ * Retourne le secret HMAC du serveur de manière déterministe entre toutes les instances serverless.
  */
 export function getAuthSecret() {
-  return process.env.AUTH_SECRET || process.env.VERCEL_PROJECT_ID || EPHEMERAL_SECRET;
+  const raw =
+    process.env.AUTH_SECRET ||
+    process.env.GOOGLE_CLIENT_SECRET ||
+    process.env.SASPAY_WEBHOOK_SECRET ||
+    process.env.VERCEL_PROJECT_ID ||
+    "kibangoutv-vuma-prj_EIng5ufMGYe87uuUqb0DPbAx92ej";
+  return crypto.createHash("sha256").update(String(raw)).digest("hex");
 }
 
 /**
