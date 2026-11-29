@@ -1523,15 +1523,157 @@
           <line x1="21" y1="21" x2="16.2" y2="16.2"></line>
         </svg>
       </a>
-      <a href="#/settings" class="m-header-icon-btn" id="m-btn-settings" title="Profil" aria-label="Profil" style="position:relative;">
-        <span id="kib-profile-badge" style="display:none;position:absolute;inset:0;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;"></span>
-        <svg id="kib-profile-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-          <circle cx="12" cy="7" r="4"></circle>
-        </svg>
-      </a>
+      <button type="button" class="m-header-icon-btn m-header-profile-btn" id="m-btn-profiles" title="Profils & Compte" aria-label="Profils & Compte" style="position:relative;display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);color:#fff;cursor:pointer;transition:background 0.2s,border-color 0.2s;">
+        <span id="kib-header-avatar-slot" style="width:24px;height:24px;border-radius:6px;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+        </span>
+        <span id="kib-header-profile-name" style="font-size:0.75rem;font-weight:600;max-width:75px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;">Profils</span>
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="color:#94A3B8;flex-shrink:0;"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
     </div>
   </header>
+
+  <!-- Menu Adaptatif Profils (Dropdown sur Desktop / Bottom Sheet sur Mobile) -->
+  <div id="kib-profile-menu-backdrop" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.65);backdrop-filter:blur(4px);z-index:9998;"></div>
+  <div id="kib-profile-menu" class="kib-adaptive-profile-menu" style="display:none;" role="menu" aria-label="Menu du profil">
+    <div class="kib-menu-drag-handle" style="display:none;"></div>
+    <!-- Entête Profil Actif -->
+    <div id="kib-menu-active-head" style="display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,0.08);">
+      <div id="kib-menu-avatar-slot" style="width:46px;height:46px;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(0,0,0,0.4);flex-shrink:0;"></div>
+      <div style="flex:1;min-width:0;">
+        <div style="display:flex;align-items:center;gap:6px;">
+          <div id="kib-menu-pname" style="color:#fff;font-size:0.95rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Principal</div>
+          <span id="kib-menu-pbadge" style="font-size:0.65rem;font-weight:700;padding:2px 6px;border-radius:4px;background:#E50914;color:#fff;white-space:nowrap;">Principal</span>
+        </div>
+        <div id="kib-menu-pemail" style="color:#94A3B8;font-size:0.75rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">–</div>
+      </div>
+      <button type="button" id="kib-menu-close-btn" style="background:none;border:none;color:#94A3B8;cursor:pointer;padding:4px;" aria-label="Fermer le menu">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <!-- Limite d'écrans selon abonnement -->
+    <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;margin:8px 0;">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        <span style="font-size:0.75rem;color:#94A3B8;">Écrans simultanés :</span>
+      </div>
+      <span id="kib-menu-screens-txt" style="font-size:0.75rem;font-weight:700;color:#38BDF8;">1 / 1 (Gratuit)</span>
+    </div>
+
+    <!-- Actions du Menu -->
+    <div style="display:flex;flex-direction:column;gap:5px;">
+      <!-- Changer de profil -->
+      <button type="button" id="kib-menu-switch-profile" class="kib-menu-action-item" style="display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:8px;background:transparent;border:none;color:#fff;cursor:pointer;text-align:left;width:100%;transition:background 0.15s;">
+        <div style="width:30px;height:30px;border-radius:7px;background:rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        </div>
+        <div style="flex:1;">
+          <div style="font-size:0.83rem;font-weight:600;">Changer de profil</div>
+          <div style="font-size:0.7rem;color:#94A3B8;">Qui regarde KibangouTV ?</div>
+        </div>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+
+      <!-- Mon Compte (visible / réservé au profil Principal) -->
+      <button type="button" id="kib-menu-account-btn" class="kib-menu-action-item" style="display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:8px;background:transparent;border:none;color:#fff;cursor:pointer;text-align:left;width:100%;transition:background 0.15s;">
+        <div style="width:30px;height:30px;border-radius:7px;background:rgba(229,9,20,0.12);display:flex;align-items:center;justify-content:center;color:#E50914;flex-shrink:0;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </div>
+        <div style="flex:1;">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span style="font-size:0.83rem;font-weight:600;">Mon Compte</span>
+            <span id="kib-menu-account-lock-badge" style="display:none;font-size:0.65rem;color:#F59E0B;padding:1px 5px;border-radius:4px;background:rgba(245,158,11,0.12);">Principal seul</span>
+          </div>
+          <div style="font-size:0.7rem;color:#94A3B8;">Abonnements, Formules & Paramètres</div>
+        </div>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+
+      <!-- Code PIN du profil -->
+      <button type="button" id="kib-menu-pin-btn" class="kib-menu-action-item" style="display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:8px;background:transparent;border:none;color:#fff;cursor:pointer;text-align:left;width:100%;transition:background 0.15s;">
+        <div style="width:30px;height:30px;border-radius:7px;background:rgba(245,158,11,0.12);display:flex;align-items:center;justify-content:center;color:#F59E0B;flex-shrink:0;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </div>
+        <div style="flex:1;">
+          <div style="font-size:0.83rem;font-weight:600;">Verrouillage Code PIN</div>
+          <div id="kib-menu-pin-status" style="font-size:0.7rem;color:#94A3B8;">Sécuriser ce profil</div>
+        </div>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+
+      <!-- Déconnexion -->
+      <button type="button" id="kib-menu-logout-btn" class="kib-menu-action-item" style="display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:8px;background:transparent;border:none;color:#F87171;cursor:pointer;text-align:left;width:100%;transition:background 0.15s;margin-top:2px;border-top:1px solid rgba(255,255,255,0.06);">
+        <div style="width:30px;height:30px;border-radius:7px;background:rgba(239,68,68,0.12);display:flex;align-items:center;justify-content:center;color:#EF4444;flex-shrink:0;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </div>
+        <div style="flex:1;">
+          <div style="font-size:0.83rem;font-weight:600;">Déconnexion</div>
+          <div style="font-size:0.7rem;color:#EF4444;opacity:0.8;">Quitter cette session</div>
+        </div>
+      </button>
+    </div>
+  </div>
+  <style>
+    .kib-adaptive-profile-menu {
+      box-sizing: border-box;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    @media (min-width: 768px) {
+      .kib-adaptive-profile-menu {
+        position: fixed;
+        top: 56px;
+        right: 16px;
+        width: 320px;
+        background: #141822;
+        border: 1px solid rgba(255,255,255,0.12);
+        border-radius: 14px;
+        box-shadow: 0 16px 40px rgba(0,0,0,0.75);
+        z-index: 9999;
+        padding: 16px;
+        animation: kibMenuFade .2s ease-out;
+      }
+    }
+    @media (max-width: 767px) {
+      .kib-adaptive-profile-menu {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        width: 100%;
+        max-height: 85vh;
+        background: #12151d;
+        border-top: 1px solid rgba(255,255,255,0.15);
+        border-radius: 20px 20px 0 0;
+        box-shadow: 0 -10px 30px rgba(0,0,0,0.85);
+        z-index: 9999;
+        padding: 12px 18px 24px;
+        animation: kibSlideUp .25s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      .kib-adaptive-profile-menu .kib-menu-drag-handle {
+        display: block !important;
+        width: 40px;
+        height: 4px;
+        background: rgba(255,255,255,0.25);
+        border-radius: 999px;
+        margin: 0 auto 12px;
+      }
+    }
+    .kib-menu-action-item:hover {
+      background: rgba(255,255,255,0.06) !important;
+    }
+    @keyframes kibSlideUp {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+    @keyframes kibMenuFade {
+      from { opacity: 0; transform: translateY(-8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
 
   <div id="kibangou-global-loader" aria-hidden="true" style="display:none"></div>
 
@@ -1550,33 +1692,212 @@
     /* ========================================================
        LOGIQUE D'AUTHENTIFICATION ET SECURITE
        ======================================================== */
-    // Restaurer le badge profil actif au chargement
-    (function restoreProfileBadge() {
+    // Collection d'avatars vectoriels SVG HD (remplace les emojis par des visuels 3D/vectoriels épurés)
+    const KIB_AVATARS = {
+      avatar_1: {
+        id: "avatar_1",
+        label: "Ciné Rouge",
+        bg: "linear-gradient(135deg, #E50914 0%, #990000 100%)",
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="60%" height="60%"><rect x="2" y="2" width="20" height="20" rx="2.5"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="17" y1="7" x2="22" y2="7"/></svg>`
+      },
+      avatar_2: {
+        id: "avatar_2",
+        label: "VIP Gold",
+        bg: "linear-gradient(135deg, #F59E0B 0%, #B45309 100%)",
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="60%" height="60%"><path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/></svg>`
+      },
+      avatar_3: {
+        id: "avatar_3",
+        label: "Cyber Bleu",
+        bg: "linear-gradient(135deg, #2563EB 0%, #1E40AF 100%)",
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="60%" height="60%"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`
+      },
+      avatar_4: {
+        id: "avatar_4",
+        label: "Émeraude Star",
+        bg: "linear-gradient(135deg, #10B981 0%, #047857 100%)",
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="60%" height="60%"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`
+      },
+      avatar_5: {
+        id: "avatar_5",
+        label: "Kids Jeunesse",
+        bg: "linear-gradient(135deg, #8B5CF6 0%, #6D28D9 100%)",
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="60%" height="60%"><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="15" y1="13" x2="15.01" y2="13"/><line x1="18" y1="11" x2="18.01" y2="11"/><rect x="2" y="6" width="20" height="12" rx="6"/></svg>`
+      },
+      avatar_6: {
+        id: "avatar_6",
+        label: "Artiste Magenta",
+        bg: "linear-gradient(135deg, #EC4899 0%, #BE185D 100%)",
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="60%" height="60%"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`
+      }
+    };
+
+    window.kibangouRenderAvatar = function(p, size = 32) {
+      if (!p) return `<div style="width:${size}px;height:${size}px;border-radius:8px;background:#334155;display:inline-flex;align-items:center;justify-content:center;"><svg width="${Math.round(size*0.6)}" height="${Math.round(size*0.6)}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></div>`;
+      if (p.customAvatar) {
+        const safeUrl = String(p.customAvatar).replace(/"/g, '&quot;');
+        return `<div style="width:${size}px;height:${size}px;border-radius:8px;overflow:hidden;background:#1e293b;border:1.5px solid rgba(255,255,255,0.2);display:inline-flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.3);flex-shrink:0;">
+          <img src="${safeUrl}" alt="${(p.name||'').replace(/"/g, '&quot;')}" style="width:100%;height:100%;object-fit:cover;" onerror="this.parentElement.style.background='#E50914';this.style.display='none'" />
+        </div>`;
+      }
+      let key = p.avatar;
+      if (!KIB_AVATARS[key]) {
+        if (key === "🎭" || key === "avatar_2") key = "avatar_2";
+        else if (key === "⚡" || key === "avatar_3") key = "avatar_3";
+        else if (key === "🌟" || key === "avatar_4") key = "avatar_4";
+        else if (key === "🎮" || key === "avatar_5") key = "avatar_5";
+        else if (key === "🔥" || key === "avatar_6") key = "avatar_6";
+        else key = "avatar_1";
+      }
+      const def = KIB_AVATARS[key] || KIB_AVATARS.avatar_1;
+      return `<div style="width:${size}px;height:${size}px;border-radius:8px;background:${def.bg};display:inline-flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.3);flex-shrink:0;">${def.svg}</div>`;
+    };
+
+    window.kibangouGetActiveProfile = function() {
       try {
-        const ap = sessionStorage.getItem("kibangou_active_profile");
-        if (ap) {
-          const p = JSON.parse(ap);
-          const badge = document.getElementById("kib-profile-badge");
-          const svg = document.getElementById("kib-profile-svg-icon");
-          if (badge && p && p.avatar) {
-            badge.textContent = p.avatar;
-            badge.style.display = "flex";
-            if (svg) svg.style.display = "none";
+        const raw = sessionStorage.getItem("kibangou_active_profile");
+        return raw ? JSON.parse(raw) : null;
+      } catch { return null; }
+    };
+
+    // Initialisation et gestion du menu adaptatif des profils
+    (function initProfileMenu() {
+      function refreshHeaderAvatar() {
+        const p = window.kibangouGetActiveProfile() || { id: "prf_main", name: "Principal", avatar: "avatar_1", isMain: true };
+        const slot = document.getElementById("kib-header-avatar-slot");
+        const nameEl = document.getElementById("kib-header-profile-name");
+        if (slot) slot.innerHTML = window.kibangouRenderAvatar(p, 24);
+        if (nameEl) nameEl.textContent = p.name || "Profil";
+      }
+
+      function updateMenuData() {
+        const p = window.kibangouGetActiveProfile() || { id: "prf_main", name: "Principal", avatar: "avatar_1", isMain: true };
+        const u = window.kibAuthUser || JSON.parse(localStorage.getItem("kibangoutv_user") || "{}");
+        const isMain = Boolean(p.isMain);
+
+        const slot = document.getElementById("kib-menu-avatar-slot");
+        const nameEl = document.getElementById("kib-menu-pname");
+        const badgeEl = document.getElementById("kib-menu-pbadge");
+        const emailEl = document.getElementById("kib-menu-pemail");
+        const screensTxt = document.getElementById("kib-menu-screens-txt");
+        const lockBadge = document.getElementById("kib-menu-account-lock-badge");
+        const pinStatus = document.getElementById("kib-menu-pin-status");
+
+        if (slot) slot.innerHTML = window.kibangouRenderAvatar(p, 46);
+        if (nameEl) nameEl.textContent = p.name || "Principal";
+        if (badgeEl) {
+          badgeEl.textContent = isMain ? "Principal" : "Secondaire";
+          badgeEl.style.background = isMain ? "#E50914" : "#475569";
+        }
+        if (emailEl) emailEl.textContent = u.email || "Compte KibangouTV";
+
+        // Limite d'écrans selon abonnement
+        const now = Date.now();
+        const activeScreens = window.kibActiveDevices || 1;
+        let maxScreens = 1;
+        let planLabel = "Gratuit";
+        if ((u.noAdsVipUntil && u.noAdsVipUntil > now) || (u.adultVipUntil && u.adultVipUntil > now)) {
+          maxScreens = 4;
+          planLabel = "VIP 4K";
+        } else if (u.adFreeUntil && u.adFreeUntil > now) {
+          maxScreens = 2;
+          planLabel = "Sans-Pubs";
+        }
+        if (screensTxt) {
+          screensTxt.textContent = `${activeScreens} / ${maxScreens} (${planLabel})`;
+        }
+
+        if (lockBadge) lockBadge.style.display = isMain ? "none" : "inline";
+        if (pinStatus) pinStatus.textContent = p.pin ? "Protégé par code PIN" : "Ajouter un code PIN";
+      }
+
+      function toggleMenu(show) {
+        const menu = document.getElementById("kib-profile-menu");
+        const backdrop = document.getElementById("kib-profile-menu-backdrop");
+        if (!menu) return;
+        const willShow = typeof show === "boolean" ? show : menu.style.display === "none";
+        if (willShow) {
+          updateMenuData();
+          menu.style.display = "flex";
+          if (backdrop) backdrop.style.display = "block";
+        } else {
+          menu.style.display = "none";
+          if (backdrop) backdrop.style.display = "none";
+        }
+      }
+
+      window.kibangouToggleProfileMenu = toggleMenu;
+
+      document.addEventListener("DOMContentLoaded", () => {
+        refreshHeaderAvatar();
+
+        const btn = document.getElementById("m-btn-profiles");
+        if (btn) btn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          toggleMenu();
+        });
+
+        const closeBtn = document.getElementById("kib-menu-close-btn");
+        if (closeBtn) closeBtn.addEventListener("click", () => toggleMenu(false));
+
+        const backdrop = document.getElementById("kib-profile-menu-backdrop");
+        if (backdrop) backdrop.addEventListener("click", () => toggleMenu(false));
+
+        const switchBtn = document.getElementById("kib-menu-switch-profile");
+        if (switchBtn) switchBtn.addEventListener("click", () => {
+          toggleMenu(false);
+          if (typeof window.kibangouShowProfilePicker === "function") window.kibangouShowProfilePicker();
+        });
+
+        const accBtn = document.getElementById("kib-menu-account-btn");
+        if (accBtn) accBtn.addEventListener("click", () => {
+          const p = window.kibangouGetActiveProfile();
+          if (p && !p.isMain) {
+            alert("Accès réservé au profil Principal. Pour gérer le compte et les abonnements, basculez d'abord sur le profil Principal.");
+            return;
           }
-        }
-        // Clic direct sur l'icône de profil dans le header -> ouvre le sélecteur Netflix
-        const mBtn = document.getElementById("m-btn-settings");
-        if (mBtn) {
-          mBtn.addEventListener("click", (e) => {
-            const u = localStorage.getItem("kibangoutv_user");
-            if (u && typeof window.kibangouShowProfilePicker === "function") {
-              e.preventDefault();
-              e.stopPropagation();
-              window.kibangouShowProfilePicker();
+          toggleMenu(false);
+          location.hash = "#/settings";
+        });
+
+        const pinBtn = document.getElementById("kib-menu-pin-btn");
+        if (pinBtn) pinBtn.addEventListener("click", () => {
+          toggleMenu(false);
+          const p = window.kibangouGetActiveProfile();
+          if (!p) return;
+          const currentPin = p.pin || "";
+          const promptTxt = currentPin
+            ? "Ce profil est actuellement verrouillé. Entrez un nouveau code PIN (4 chiffres) ou laissez vide pour supprimer le code :"
+            : "Définissez un code PIN à 4 chiffres pour sécuriser l'accès à ce profil :";
+          const newPin = prompt(promptTxt, currentPin);
+          if (newPin === null) return;
+          const cleanPin = newPin.trim().replace(/\D/g, "").slice(0, 4);
+          fetch("/api/auth?action=profile_save", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: p.id, name: p.name, avatar: p.avatar, customAvatar: p.customAvatar, pin: cleanPin, removePin: !cleanPin })
+          }).then(r => r.json()).then(res => {
+            if (res.ok && res.profile) {
+              sessionStorage.setItem("kibangou_active_profile", JSON.stringify(res.profile));
+              refreshHeaderAvatar();
+              alert(cleanPin ? "Code PIN enregistré avec succès !" : "Code PIN supprimé.");
             }
-          });
-        }
-      } catch {}
+          }).catch(() => alert("Erreur réseau."));
+        });
+
+        const logoutBtn = document.getElementById("kib-menu-logout-btn");
+        if (logoutBtn) logoutBtn.addEventListener("click", () => {
+          toggleMenu(false);
+          if (confirm("Voulez-vous vraiment vous déconnecter ?")) {
+            fetch("/api/auth?action=logout", { method: "POST" }).finally(() => {
+              sessionStorage.removeItem("kibangou_active_profile");
+              localStorage.removeItem("kibangoutv_user");
+              location.reload();
+            });
+          }
+        });
+      });
     })();
 
     (function initAuth() {
@@ -1762,20 +2083,19 @@
       }
 
       async function showProfilePicker(authType) {
-        // Fetch profiles from server
         let profiles = [];
         try {
           const r = await fetch("/api/auth?action=profiles", { credentials: "same-origin", cache: "no-store" });
           if (r.ok) profiles = (await r.json()).profiles || [];
         } catch {}
 
-        // Auto-create "Principal" profile if none
         if (profiles.length === 0) {
           try {
+            const u = window.kibAuthUser || JSON.parse(localStorage.getItem("kibangoutv_user") || "{}");
             await fetch("/api/auth?action=profile_save", {
               method: "POST", credentials: "same-origin",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ name: "Principal", avatar: "🎬" })
+              body: JSON.stringify({ name: u.name || "Principal", avatar: "avatar_1" })
             });
             const r2 = await fetch("/api/auth?action=profiles", { credentials: "same-origin", cache: "no-store" });
             if (r2.ok) profiles = (await r2.json()).profiles || [];
@@ -1796,123 +2116,330 @@
         const existing = document.getElementById("kib-profile-picker");
         if (existing) existing.remove();
 
-        const AVATARS = ["🎬","🎭","🎮","🏆","⚡","🔥","🌟","🎵","🦁","🐉","👑","🚀"];
-
         const overlay = document.createElement("div");
         overlay.id = "kib-profile-picker";
-        overlay.style.cssText = `position:fixed;inset:0;z-index:99999;background:#141414;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;`;
+        overlay.style.cssText = `position:fixed;inset:0;z-index:99999;background:#10141d;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;padding:20px;box-sizing:border-box;overflow-y:auto;`;
 
-        // Build profiles grid HTML
+        const u = window.kibAuthUser || JSON.parse(localStorage.getItem("kibangoutv_user") || "{}");
+        const now = Date.now();
+        const isVip = Boolean(
+          (u.noAdsVipUntil && u.noAdsVipUntil > now) ||
+          (u.adultVipUntil && u.adultVipUntil > now) ||
+          (u.adFreeUntil && u.adFreeUntil > now)
+        );
+
+        let planLabel = "Gratuit (1 écran)";
+        if ((u.noAdsVipUntil && u.noAdsVipUntil > now) || (u.adultVipUntil && u.adultVipUntil > now)) {
+          planLabel = "VIP 4K (4 écrans simultanés)";
+        } else if (u.adFreeUntil && u.adFreeUntil > now) {
+          planLabel = "Sans-Pubs (2 écrans simultanés)";
+        }
+
         const profileCards = profiles.map(p => `
-          <div class="kib-pcard" data-id="${p.id}" data-name="${p.name.replace(/"/g,'&quot;')}" data-avatar="${p.avatar}" style="display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;padding:16px;border-radius:8px;transition:background .2s;" onmouseover="this.style.background='rgba(229,9,20,.15)'" onmouseout="this.style.background='transparent'">
-            <div style="width:90px;height:90px;border-radius:12px;background:#333;display:flex;align-items:center;justify-content:center;font-size:40px;border:3px solid transparent;transition:border-color .2s;" class="kib-pcard-avatar">${p.avatar}</div>
-            <span style="color:#e5e5e5;font-size:15px;text-align:center;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${p.name}</span>
+          <div class="kib-pcard" data-id="${p.id}" data-name="${p.name.replace(/"/g,'&quot;')}" data-avatar="${p.avatar}" data-custom="${p.customAvatar ? p.customAvatar.replace(/"/g,'&quot;') : ''}" data-pin="${p.pin ? '1' : ''}" data-main="${p.isMain ? '1' : ''}" style="display:flex;flex-direction:column;align-items:center;gap:12px;cursor:pointer;padding:14px;border-radius:12px;transition:transform .2s,background .2s;position:relative;" onmouseover="this.style.transform='scale(1.04)';this.style.background='rgba(255,255,255,0.06)'" onmouseout="this.style.transform='scale(1)';this.style.background='transparent'">
+            <div style="position:relative;width:92px;height:92px;border-radius:16px;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(0,0,0,0.5);">
+              ${window.kibangouRenderAvatar(p, 92)}
+              ${p.pin ? `<div style="position:absolute;bottom:4px;right:4px;background:#0f172a;border-radius:50%;padding:4px;border:1.5px solid rgba(255,255,255,0.2);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.6);" title="Verrouillé par code PIN"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2.5"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>` : ''}
+              ${p.isMain ? `<div style="position:absolute;top:-4px;left:-4px;background:#E50914;color:#fff;font-size:0.6rem;font-weight:800;padding:2px 6px;border-radius:999px;box-shadow:0 2px 6px rgba(229,9,20,0.6);">PRINCIPAL</div>` : ''}
+            </div>
+            <span style="color:#e2e8f0;font-size:15px;font-weight:600;text-align:center;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${p.name}</span>
           </div>`).join("");
 
         const addBtn = profiles.length < 5 ? `
-          <div class="kib-pcard" id="kib-add-profile-btn" style="display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;padding:16px;border-radius:8px;transition:background .2s;" onmouseover="this.style.background='rgba(229,9,20,.15)'" onmouseout="this.style.background='transparent'">
-            <div style="width:90px;height:90px;border-radius:12px;background:#1a1a1a;border:3px dashed #555;display:flex;align-items:center;justify-content:center;font-size:36px;color:#999;">+</div>
-            <span style="color:#999;font-size:15px;">Ajouter</span>
+          <div class="kib-pcard" id="kib-add-profile-btn" style="display:flex;flex-direction:column;align-items:center;gap:12px;cursor:pointer;padding:14px;border-radius:12px;transition:transform .2s,background .2s;" onmouseover="this.style.transform='scale(1.04)';this.style.background='rgba(255,255,255,0.06)'" onmouseout="this.style.transform='scale(1)';this.style.background='transparent'">
+            <div style="width:92px;height:92px;border-radius:16px;background:rgba(255,255,255,0.03);border:2px dashed rgba(255,255,255,0.2);display:flex;align-items:center;justify-content:center;color:#94a3b8;transition:border-color .2s;">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </div>
+            <span style="color:#94a3b8;font-size:15px;font-weight:600;">Ajouter</span>
           </div>` : "";
 
         overlay.innerHTML = `
-          <div style="margin-bottom:40px;">
-            <svg width="120" height="36" viewBox="0 0 120 36"><text x="10" y="30" font-size="30" font-weight="900" fill="#E50914" font-family="Arial,sans-serif">K</text><text x="38" y="30" font-size="22" font-weight="700" fill="#fff" font-family="Arial,sans-serif">ibangou</text></svg>
-          </div>
-          <h1 style="color:#fff;font-size:28px;font-weight:400;margin:0 0 32px;letter-spacing:-.5px;">Qui regarde ?</h1>
-          <div id="kib-profile-grid" style="display:flex;flex-wrap:wrap;gap:16px;justify-content:center;max-width:560px;margin-bottom:32px;">
-            ${profileCards}${addBtn}
-          </div>
-          <button id="kib-manage-profiles-btn" style="background:transparent;border:1px solid #aaa;color:#aaa;font-size:13px;padding:10px 24px;border-radius:4px;cursor:pointer;letter-spacing:1px;text-transform:uppercase;transition:color .2s,border-color .2s;" onmouseover="this.style.color='#fff';this.style.borderColor='#fff';" onmouseout="this.style.color='#aaa';this.style.borderColor='#aaa';">
-            Gérer les profils
+          <!-- Bouton retour -->
+          <button id="kib-profile-picker-back" type="button" aria-label="Retour à l'application" style="position:absolute;top:20px;left:20px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px 16px;border-radius:999px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px;cursor:pointer;backdrop-filter:blur(8px);transition:background .2s;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+            <span>Retour</span>
           </button>
 
-          <!-- Form create/edit profile (hidden by default) -->
-          <div id="kib-profile-form" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:100000;align-items:center;justify-content:center;">
-            <div style="background:#1f1f1f;border-radius:12px;padding:36px;width:min(400px,90vw);display:flex;flex-direction:column;gap:20px;">
-              <h2 id="kib-pform-title" style="color:#fff;margin:0;font-size:22px;">Nouveau profil</h2>
-              <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;">
-                ${AVATARS.map(a => `<span class="kib-av-opt" data-av="${a}" style="font-size:28px;cursor:pointer;padding:6px;border-radius:8px;border:2px solid transparent;transition:border-color .15s;" onmouseover="this.style.borderColor='#E50914'" onmouseout="if(!this.classList.contains('selected')) this.style.borderColor='transparent'">${a}</span>`).join("")}
+          <!-- Vrai logo KibangouTV -->
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
+            <img src="./logo.svg" alt="KibangouTV" width="48" height="48" style="filter:drop-shadow(0 4px 8px rgba(0,0,0,0.6));border-radius:10px;">
+            <div style="font-size:26px;font-weight:800;letter-spacing:0.5px;color:#fff;">Kibangou<span style="color:#E50914">TV</span></div>
+          </div>
+
+          <h1 style="color:#fff;font-size:28px;font-weight:700;margin:0 0 8px;letter-spacing:-.5px;text-align:center;">Qui regarde ?</h1>
+          <p style="color:#94A3B8;font-size:14px;margin:0 0 28px;text-align:center;">Sélectionnez votre profil pour accéder à vos flux favoris.</p>
+
+          <div id="kib-profile-grid" style="display:flex;flex-wrap:wrap;gap:18px;justify-content:center;max-width:580px;margin-bottom:28px;">
+            ${profileCards}${addBtn}
+          </div>
+
+          <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center;">
+            <button id="kib-manage-profiles-btn" style="background:transparent;border:1px solid rgba(255,255,255,0.25);color:#CBD5E1;font-size:13px;font-weight:600;padding:10px 22px;border-radius:6px;cursor:pointer;letter-spacing:0.5px;text-transform:uppercase;transition:color .2s,border-color .2s;" onmouseover="this.style.color='#fff';this.style.borderColor='#fff';" onmouseout="this.style.color='#CBD5E1';this.style.borderColor='rgba(255,255,255,0.25)';">
+              Gérer les profils
+            </button>
+          </div>
+
+          <!-- Limite d'écrans selon abonnement -->
+          <div style="margin-top:28px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:8px;padding:8px 16px;display:flex;align-items:center;gap:10px;max-width:480px;font-size:0.75rem;color:#94A3B8;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            <span>Formule active : <strong style="color:#38BDF8;">${planLabel}</strong>. Accès sécurisé multi-écrans.</span>
+          </div>
+
+          <!-- Formulaire Ajout / Édition profil -->
+          <div id="kib-profile-form" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:100000;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(6px);">
+            <div style="background:#181d29;border:1px solid rgba(255,255,255,0.12);border-radius:14px;padding:28px;width:min(440px,94vw);display:flex;flex-direction:column;gap:18px;box-shadow:0 20px 50px rgba(0,0,0,0.8);">
+              <h2 id="kib-pform-title" style="color:#fff;margin:0;font-size:20px;font-weight:700;">Nouveau profil</h2>
+
+              <!-- Choix d'avatars vectoriels -->
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                <span style="font-size:0.78rem;font-weight:600;color:#94A3B8;">Choisir une icône vectorielle :</span>
+                <div id="kib-avatar-opts-grid" style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+                  ${Object.values(KIB_AVATARS).map(av => `
+                    <div class="kib-av-choice" data-key="${av.id}" title="${av.label}" style="width:44px;height:44px;border-radius:10px;background:${av.bg};display:flex;align-items:center;justify-content:center;cursor:pointer;border:2.5px solid transparent;transition:border-color .15s,transform .15s;">
+                      ${av.svg}
+                    </div>
+                  `).join("")}
+                </div>
               </div>
-              <input id="kib-pform-name" placeholder="Nom du profil" maxlength="30" style="background:#333;border:none;border-radius:6px;padding:12px 16px;color:#fff;font-size:16px;outline:none;" />
-              <div style="display:flex;gap:12px;">
-                <button id="kib-pform-save" style="flex:1;background:#E50914;color:#fff;border:none;border-radius:6px;padding:12px;font-size:15px;font-weight:700;cursor:pointer;">Enregistrer</button>
-                <button id="kib-pform-cancel" style="flex:1;background:#333;color:#fff;border:none;border-radius:6px;padding:12px;font-size:15px;cursor:pointer;">Annuler</button>
+
+              <!-- Import avatar personnalisé VIP -->
+              <div style="background:rgba(255,255,255,0.03);border:1px dashed ${isVip ? 'rgba(229,9,20,0.5)' : 'rgba(255,255,255,0.12)'};border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;">
+                  <span style="font-size:0.78rem;font-weight:700;color:${isVip ? '#FCA5A5' : '#94A3B8'};display:flex;align-items:center;gap:6px;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    Photo de profil personnalisée
+                  </span>
+                  <span style="font-size:0.65rem;font-weight:700;padding:2px 6px;border-radius:4px;background:${isVip ? '#E50914' : '#334155'};color:#fff;">VIP</span>
+                </div>
+                ${isVip ? `
+                  <div style="display:flex;gap:8px;align-items:center;">
+                    <input type="file" id="kib-pform-file" accept="image/*" style="display:none;" />
+                    <button type="button" id="kib-pform-upload-btn" style="background:#262d3d;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:6px 12px;border-radius:6px;font-size:0.75rem;cursor:pointer;white-space:nowrap;">Choisir fichier</button>
+                    <input id="kib-pform-custom-url" placeholder="Ou URL d'image web..." style="flex:1;background:#262d3d;border:1px solid rgba(255,255,255,0.15);border-radius:6px;padding:6px 10px;color:#fff;font-size:0.75rem;outline:none;" />
+                  </div>
+                  <div id="kib-custom-preview-row" style="display:none;align-items:center;gap:10px;margin-top:4px;">
+                    <img id="kib-custom-preview-img" src="" alt="Aperçu" style="width:36px;height:36px;border-radius:8px;object-fit:cover;border:1.5px solid #E50914;" />
+                    <span style="font-size:0.72rem;color:#86EFAC;">Photo personnalisée prête</span>
+                    <button type="button" id="kib-custom-remove-btn" style="background:none;border:none;color:#EF4444;font-size:0.72rem;cursor:pointer;margin-left:auto;">Supprimer</button>
+                  </div>
+                ` : `
+                  <div style="font-size:0.72rem;color:#94A3B8;">L'import d'avatar photo personnalisé est réservé aux abonnés VIP / Pass Sans-Pubs.</div>
+                `}
               </div>
-              <p id="kib-pform-err" style="color:#E50914;margin:0;font-size:13px;min-height:18px;"></p>
+
+              <!-- Nom du profil -->
+              <div style="display:flex;flex-direction:column;gap:6px;">
+                <span style="font-size:0.78rem;font-weight:600;color:#94A3B8;">Nom du profil :</span>
+                <input id="kib-pform-name" placeholder="Ex: Papa, Salon, Enfants..." maxlength="30" style="background:#262d3d;border:1px solid rgba(255,255,255,0.15);border-radius:8px;padding:10px 14px;color:#fff;font-size:15px;outline:none;" />
+              </div>
+
+              <!-- Code PIN optionnel -->
+              <div style="display:flex;flex-direction:column;gap:6px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;">
+                  <span style="font-size:0.78rem;font-weight:600;color:#94A3B8;">Code PIN (Optionnel) :</span>
+                  <span style="font-size:0.7rem;color:#64748B;">4 chiffres pour verrouiller</span>
+                </div>
+                <input id="kib-pform-pin" type="password" maxlength="4" placeholder="Code secret (ex: 1234)" pattern="[0-9]*" inputmode="numeric" style="background:#262d3d;border:1px solid rgba(255,255,255,0.15);border-radius:8px;padding:10px 14px;color:#fff;font-size:15px;outline:none;letter-spacing:4px;" />
+              </div>
+
+              <div style="display:flex;gap:10px;margin-top:6px;">
+                <button id="kib-pform-save" style="flex:1;background:#E50914;color:#fff;border:none;border-radius:8px;padding:11px;font-size:15px;font-weight:700;cursor:pointer;transition:background .2s;">Enregistrer</button>
+                <button id="kib-pform-cancel" style="flex:1;background:#262d3d;color:#fff;border:none;border-radius:8px;padding:11px;font-size:15px;cursor:pointer;">Annuler</button>
+              </div>
+              <p id="kib-pform-err" style="color:#E50914;margin:0;font-size:13px;min-height:16px;text-align:center;"></p>
             </div>
           </div>
 
-          <!-- Manage/delete profiles panel (hidden by default) -->
-          <div id="kib-manage-panel" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:100000;align-items:center;justify-content:center;">
-            <div style="background:#1f1f1f;border-radius:12px;padding:36px;width:min(460px,92vw);display:flex;flex-direction:column;gap:20px;max-height:80vh;overflow-y:auto;">
-              <h2 style="color:#fff;margin:0;font-size:22px;">Gérer les profils</h2>
+          <!-- Modale de vérification Code PIN -->
+          <div id="kib-pin-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:100002;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(6px);">
+            <div style="background:#181d29;border:1px solid rgba(255,255,255,0.12);border-radius:14px;padding:28px;width:min(380px,92vw);display:flex;flex-direction:column;align-items:center;gap:18px;box-shadow:0 20px 50px rgba(0,0,0,0.8);">
+              <div id="kib-pin-target-avatar"></div>
+              <div style="text-align:center;">
+                <h3 style="color:#fff;margin:0 0 6px;font-size:18px;font-weight:700;">Code PIN requis</h3>
+                <p id="kib-pin-target-msg" style="color:#94A3B8;font-size:13px;margin:0;">Entrez le code secret pour ce profil.</p>
+              </div>
+              <input id="kib-pin-input" type="password" maxlength="4" placeholder="••••" pattern="[0-9]*" inputmode="numeric" style="background:#262d3d;border:2px solid rgba(229,9,20,0.5);border-radius:10px;padding:12px;color:#fff;font-size:24px;text-align:center;letter-spacing:10px;width:160px;outline:none;" />
+              <div style="display:flex;gap:10px;width:100%;">
+                <button id="kib-pin-confirm-btn" style="flex:1;background:#E50914;color:#fff;border:none;border-radius:8px;padding:11px;font-size:14px;font-weight:700;cursor:pointer;">Valider</button>
+                <button id="kib-pin-cancel-btn" style="flex:1;background:#262d3d;color:#fff;border:none;border-radius:8px;padding:11px;font-size:14px;cursor:pointer;">Annuler</button>
+              </div>
+              <p id="kib-pin-err" style="color:#E50914;margin:0;font-size:13px;min-height:16px;"></p>
+            </div>
+          </div>
+
+          <!-- Panneau Gérer / Supprimer les profils -->
+          <div id="kib-manage-panel" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:100000;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(6px);">
+            <div style="background:#181d29;border:1px solid rgba(255,255,255,0.12);border-radius:14px;padding:28px;width:min(480px,94vw);display:flex;flex-direction:column;gap:18px;max-height:85vh;overflow-y:auto;">
+              <h2 style="color:#fff;margin:0;font-size:20px;font-weight:700;">Gérer les profils</h2>
               <div id="kib-manage-list" style="display:flex;flex-direction:column;gap:10px;"></div>
-              <button id="kib-manage-close" style="background:#333;color:#fff;border:none;border-radius:6px;padding:12px;font-size:15px;cursor:pointer;">Fermer</button>
+              <button id="kib-manage-close" style="background:#262d3d;color:#fff;border:none;border-radius:8px;padding:12px;font-size:14px;font-weight:600;cursor:pointer;">Fermer</button>
             </div>
           </div>
         `;
 
         document.body.appendChild(overlay);
 
-        // Stored selected avatar
-        let selectedAvatar = AVATARS[0];
-        let editingProfileId = null;
-
-        function selectAvatar(av) {
-          selectedAvatar = av;
-          overlay.querySelectorAll(".kib-av-opt").forEach(el => {
-            el.style.borderColor = el.dataset.av === av ? "#E50914" : "transparent";
-            el.classList.toggle("selected", el.dataset.av === av);
+        const backBtn = overlay.querySelector("#kib-profile-picker-back");
+        if (backBtn) {
+          backBtn.addEventListener("click", () => {
+            const active = window.kibangouGetActiveProfile();
+            if (active) {
+              overlay.remove();
+            } else if (profiles.length > 0) {
+              sessionStorage.setItem("kibangou_active_profile", JSON.stringify(profiles[0]));
+              _updateProfileBadge(profiles[0]);
+              _finalUnlockApp(authType);
+            } else {
+              overlay.remove();
+            }
           });
         }
-        // Select first avatar initially
-        const firstAv = overlay.querySelector(".kib-av-opt");
-        if (firstAv) selectAvatar(firstAv.dataset.av);
 
-        overlay.querySelectorAll(".kib-av-opt").forEach(el => el.addEventListener("click", () => selectAvatar(el.dataset.av)));
+        let selectedAvatarKey = "avatar_1";
+        let customAvatarData = "";
+        let editingProfileId = null;
 
-        // Click profile → select it
+        function highlightAvatarChoice(key) {
+          selectedAvatarKey = key;
+          overlay.querySelectorAll(".kib-av-choice").forEach(el => {
+            const match = el.dataset.key === key;
+            el.style.borderColor = match ? "#E50914" : "transparent";
+            el.style.transform = match ? "scale(1.1)" : "scale(1)";
+          });
+        }
+        highlightAvatarChoice("avatar_1");
+
+        overlay.querySelectorAll(".kib-av-choice").forEach(el => {
+          el.addEventListener("click", () => {
+            highlightAvatarChoice(el.dataset.key);
+            customAvatarData = "";
+            const previewRow = overlay.querySelector("#kib-custom-preview-row");
+            if (previewRow) previewRow.style.display = "none";
+          });
+        });
+
+        const fileIn = overlay.querySelector("#kib-pform-file");
+        const uploadBtn = overlay.querySelector("#kib-pform-upload-btn");
+        const urlIn = overlay.querySelector("#kib-pform-custom-url");
+        const previewRow = overlay.querySelector("#kib-custom-preview-row");
+        const previewImg = overlay.querySelector("#kib-custom-preview-img");
+        const removeCustomBtn = overlay.querySelector("#kib-custom-remove-btn");
+
+        if (uploadBtn && fileIn) {
+          uploadBtn.addEventListener("click", () => fileIn.click());
+          fileIn.addEventListener("change", () => {
+            const file = fileIn.files && fileIn.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+              customAvatarData = e.target.result;
+              if (previewImg) previewImg.src = customAvatarData;
+              if (previewRow) previewRow.style.display = "flex";
+            };
+            reader.readAsDataURL(file);
+          });
+        }
+
+        if (urlIn) {
+          urlIn.addEventListener("input", () => {
+            const val = urlIn.value.trim();
+            if (val) {
+              customAvatarData = val;
+              if (previewImg) previewImg.src = val;
+              if (previewRow) previewRow.style.display = "flex";
+            }
+          });
+        }
+
+        if (removeCustomBtn) {
+          removeCustomBtn.addEventListener("click", () => {
+            customAvatarData = "";
+            if (urlIn) urlIn.value = "";
+            if (fileIn) fileIn.value = "";
+            if (previewRow) previewRow.style.display = "none";
+          });
+        }
+
         overlay.querySelectorAll(".kib-pcard[data-id]").forEach(card => {
           card.addEventListener("click", () => {
-            const profile = { id: card.dataset.id, name: card.dataset.name, avatar: card.dataset.avatar };
-            sessionStorage.setItem("kibangou_active_profile", JSON.stringify(profile));
-            _updateProfileBadge(profile);
+            const pId = card.dataset.id;
+            const targetProfile = profiles.find(p => p.id === pId);
+            if (!targetProfile) return;
+
+            if (targetProfile.pin) {
+              const pinModal = overlay.querySelector("#kib-pin-modal");
+              const pinInput = overlay.querySelector("#kib-pin-input");
+              const pinErr = overlay.querySelector("#kib-pin-err");
+              const avatarSlot = overlay.querySelector("#kib-pin-target-avatar");
+              const msg = overlay.querySelector("#kib-pin-target-msg");
+
+              if (avatarSlot) avatarSlot.innerHTML = window.kibangouRenderAvatar(targetProfile, 64);
+              if (msg) msg.textContent = `Entrez le code secret pour "${targetProfile.name}".`;
+              if (pinErr) pinErr.textContent = "";
+              if (pinInput) { pinInput.value = ""; }
+              if (pinModal) pinModal.style.display = "flex";
+              setTimeout(() => { if (pinInput) pinInput.focus(); }, 150);
+
+              const confirmPin = async () => {
+                const entered = pinInput.value.trim();
+                if (entered !== targetProfile.pin) {
+                  pinErr.textContent = "Code PIN incorrect.";
+                  pinInput.value = "";
+                  pinInput.focus();
+                  return;
+                }
+                pinModal.style.display = "none";
+                sessionStorage.setItem("kibangou_active_profile", JSON.stringify(targetProfile));
+                _updateProfileBadge(targetProfile);
+                _finalUnlockApp(authType);
+              };
+
+              const confirmBtn = overlay.querySelector("#kib-pin-confirm-btn");
+              const cancelBtn = overlay.querySelector("#kib-pin-cancel-btn");
+              if (confirmBtn) confirmBtn.onclick = confirmPin;
+              if (cancelBtn) cancelBtn.onclick = () => { pinModal.style.display = "none"; };
+              if (pinInput) {
+                pinInput.onkeydown = (e) => { if (e.key === "Enter") confirmPin(); };
+              }
+              return;
+            }
+
+            sessionStorage.setItem("kibangou_active_profile", JSON.stringify(targetProfile));
+            _updateProfileBadge(targetProfile);
             _finalUnlockApp(authType);
           });
         });
 
-        // Add profile button
         const addProfileBtn = overlay.querySelector("#kib-add-profile-btn");
         if (addProfileBtn) {
           addProfileBtn.addEventListener("click", () => {
             editingProfileId = null;
             overlay.querySelector("#kib-pform-title").textContent = "Nouveau profil";
             overlay.querySelector("#kib-pform-name").value = "";
+            overlay.querySelector("#kib-pform-pin").value = "";
             overlay.querySelector("#kib-pform-err").textContent = "";
-            selectAvatar(AVATARS[0]);
-            const formEl = overlay.querySelector("#kib-profile-form");
-            formEl.style.display = "flex";
+            highlightAvatarChoice("avatar_1");
+            customAvatarData = "";
+            if (previewRow) previewRow.style.display = "none";
+            overlay.querySelector("#kib-profile-form").style.display = "flex";
           });
         }
 
-        // Manage panel
-        overlay.querySelector("#kib-manage-profiles-btn").addEventListener("click", async () => {
-          await _refreshManagePanel(overlay, profiles, authType, AVATARS);
-          overlay.querySelector("#kib-manage-panel").style.display = "flex";
-        });
-        overlay.querySelector("#kib-manage-close").addEventListener("click", () => {
-          overlay.querySelector("#kib-manage-panel").style.display = "none";
-        });
-
-        // Form save
         overlay.querySelector("#kib-pform-save").addEventListener("click", async () => {
           const nameVal = overlay.querySelector("#kib-pform-name").value.trim();
+          const pinVal = overlay.querySelector("#kib-pform-pin").value.trim().replace(/\D/g, "").slice(0, 4);
           const errEl = overlay.querySelector("#kib-pform-err");
-          if (!nameVal) { errEl.textContent = "Le nom est requis."; return; }
+          if (!nameVal) { errEl.textContent = "Le nom du profil est requis."; return; }
           errEl.textContent = "";
-          const body = { name: nameVal, avatar: selectedAvatar };
+
+          const body = {
+            name: nameVal,
+            avatar: selectedAvatarKey,
+            customAvatar: customAvatarData || null,
+            pin: pinVal || null
+          };
           if (editingProfileId) body.id = editingProfileId;
+
           try {
             const r = await fetch("/api/auth?action=profile_save", {
               method: "POST", credentials: "same-origin",
@@ -1920,8 +2447,8 @@
               body: JSON.stringify(body)
             });
             const rj = await r.json();
-            if (!r.ok) { errEl.textContent = rj.error || "Erreur."; return; }
-            // Refresh profiles
+            if (!r.ok) { errEl.textContent = rj.error || "Erreur lors de l'enregistrement."; return; }
+
             const r2 = await fetch("/api/auth?action=profiles", { credentials: "same-origin", cache: "no-store" });
             if (r2.ok) profiles = (await r2.json()).profiles || [];
             overlay.querySelector("#kib-profile-form").style.display = "none";
@@ -1929,45 +2456,65 @@
           } catch { errEl.textContent = "Erreur réseau."; }
         });
 
-        // Form cancel
         overlay.querySelector("#kib-pform-cancel").addEventListener("click", () => {
           overlay.querySelector("#kib-profile-form").style.display = "none";
         });
+
+        overlay.querySelector("#kib-manage-profiles-btn").addEventListener("click", () => {
+          _refreshManagePanel(overlay, profiles, authType);
+          overlay.querySelector("#kib-manage-panel").style.display = "flex";
+        });
+        overlay.querySelector("#kib-manage-close").addEventListener("click", () => {
+          overlay.querySelector("#kib-manage-panel").style.display = "none";
+        });
       }
 
-      async function _refreshManagePanel(overlay, profiles, authType, AVATARS) {
+      function _refreshManagePanel(overlay, profiles, authType) {
         const list = overlay.querySelector("#kib-manage-list");
         list.innerHTML = "";
         profiles.forEach(p => {
           const row = document.createElement("div");
-          row.style.cssText = "display:flex;align-items:center;gap:12px;background:#2a2a2a;border-radius:8px;padding:12px 16px;";
+          row.style.cssText = "display:flex;align-items:center;gap:12px;background:#242b3a;border-radius:10px;padding:12px 14px;";
           row.innerHTML = `
-            <span style="font-size:28px;">${p.avatar}</span>
-            <span style="flex:1;color:#fff;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${p.name}</span>
-            <button data-del="${p.id}" style="background:#8B0000;color:#fff;border:none;border-radius:4px;padding:6px 12px;font-size:12px;cursor:pointer;">Supprimer</button>
+            ${window.kibangouRenderAvatar(p, 40)}
+            <div style="flex:1;min-width:0;">
+              <div style="color:#fff;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${p.name}</div>
+              <div style="font-size:11px;color:#94a3b8;">${p.isMain ? 'Profil Principal' : (p.pin ? 'Verrouillé par code PIN' : 'Profil Secondaire')}</div>
+            </div>
+            ${p.isMain ? `<span style="font-size:12px;color:#94a3b8;font-style:italic;">Non supprimable</span>` : `
+              <button data-del="${p.id}" style="background:#EF4444;color:#fff;border:none;border-radius:6px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;">Supprimer</button>
+            `}
           `;
           list.appendChild(row);
-          row.querySelector(`[data-del="${p.id}"]`).addEventListener("click", async () => {
-            if (!confirm(`Supprimer le profil "${p.name}" ?`)) return;
-            try {
-              await fetch("/api/auth?action=profile_delete", {
-                method: "POST", credentials: "same-origin",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ id: p.id })
-              });
-              const r2 = await fetch("/api/auth?action=profiles", { credentials: "same-origin", cache: "no-store" });
-              if (r2.ok) profiles = (await r2.json()).profiles || [];
-              overlay.querySelector("#kib-manage-panel").style.display = "none";
-              _renderProfilePicker(authType, profiles);
-            } catch {}
-          });
+
+          const delBtn = row.querySelector(`[data-del="${p.id}"]`);
+          if (delBtn) {
+            delBtn.addEventListener("click", async () => {
+              if (!confirm(`Supprimer définitivement le profil "${p.name}" ?`)) return;
+              try {
+                await fetch("/api/auth?action=profile_delete", {
+                  method: "POST", credentials: "same-origin",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ id: p.id })
+                });
+                const r2 = await fetch("/api/auth?action=profiles", { credentials: "same-origin", cache: "no-store" });
+                if (r2.ok) {
+                  const updated = (await r2.json()).profiles || [];
+                  overlay.querySelector("#kib-manage-panel").style.display = "none";
+                  _renderProfilePicker(authType, updated);
+                }
+              } catch {}
+            });
+          }
         });
       }
 
       function _updateProfileBadge(profile) {
-        const badge = document.getElementById("kib-profile-badge");
-        if (badge) badge.textContent = profile.avatar;
         try { sessionStorage.setItem("kibangou_active_profile", JSON.stringify(profile)); } catch {}
+        const slot = document.getElementById("kib-header-avatar-slot");
+        const nameEl = document.getElementById("kib-header-profile-name");
+        if (slot) slot.innerHTML = window.kibangouRenderAvatar(profile, 24);
+        if (nameEl && profile && profile.name) nameEl.textContent = profile.name;
       }
 
       function unlockApp(authType) {
@@ -3526,7 +4073,10 @@
         fbTab.type = "button";
         fbTab.id = "kibangou-football-tab";
         fbTab.className = "ep-pill";
-        fbTab.textContent = "⚽ Matchs en direct";
+        fbTab.style.display = "inline-flex";
+        fbTab.style.alignItems = "center";
+        fbTab.style.gap = "6px";
+        fbTab.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg><span>Matchs en direct</span>`;
         fbTab.addEventListener("click", (ev) => {
           ev.preventDefault();
           ev.stopPropagation();
@@ -3556,6 +4106,31 @@
           });
 
           const targetContainer = activeSettingsView.querySelector(".settings-groups") || activeSettingsView;
+
+          // Avertissement profil secondaire (seul le profil principal gère le compte)
+          const activeProf = window.kibangouGetActiveProfile();
+          let secNotice = activeSettingsView.querySelector("#settings-secondary-profile-notice");
+          if (activeProf && !activeProf.isMain) {
+            if (!secNotice) {
+              secNotice = document.createElement("div");
+              secNotice.id = "settings-secondary-profile-notice";
+              secNotice.style.cssText = "background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.3);border-radius:10px;padding:12px 16px;display:flex;align-items:center;gap:12px;margin-bottom:18px;";
+              secNotice.innerHTML = `
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2" style="flex-shrink:0;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                <div style="flex:1;font-size:0.82rem;color:#FDE68A;">
+                  <strong>Profil Secondaire (${escapeHtml(activeProf.name)})</strong> : Seul le profil Principal a les permissions complètes pour gérer les abonnements, les modes VIP et les paramètres du compte.
+                </div>
+                <button type="button" id="btn-sec-switch-main" style="background:#E50914;color:#fff;border:none;border-radius:6px;padding:6px 12px;font-size:0.75rem;font-weight:700;cursor:pointer;white-space:nowrap;">Changer de profil</button>
+              `;
+              const head = activeSettingsView.querySelector(".settings-head");
+              if (head) head.after(secNotice);
+              secNotice.querySelector("#btn-sec-switch-main")?.addEventListener("click", () => {
+                if (window.kibangouShowProfilePicker) window.kibangouShowProfilePicker();
+              });
+            }
+          } else if (secNotice) {
+            secNotice.remove();
+          }
 
           document.querySelectorAll("#settings-pro-adult-card").forEach((el, idx) => {
             if (!targetContainer.contains(el) || idx > 0) el.remove();
@@ -3748,8 +4323,9 @@
                 <div class="s-label">Session active<span class="s-sub">${escapeHtml(userLabel)}</span></div>
                 ${isLoggedIn
                   ? `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-                      <button type="button" id="btn-settings-profiles-action" class="kibangou-adult-link kibangou-adult-link-secondary" style="width:fit-content; border:1px solid rgba(229,9,20,0.4); background:rgba(229,9,20,0.12); color:#fff; cursor:pointer;">
-                        👥 Changer de profil (Netflix)
+                      <button type="button" id="btn-settings-profiles-action" class="kibangou-adult-link kibangou-adult-link-secondary" style="width:fit-content; border:1px solid rgba(229,9,20,0.4); background:rgba(229,9,20,0.12); color:#fff; cursor:pointer; display:inline-flex; align-items:center; gap:8px;">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        Changer de profil
                       </button>
                       <button type="button" id="btn-settings-logout-action" class="kibangou-adult-link kibangou-adult-link-secondary" style="width:fit-content; border:1px solid rgba(255,255,255,0.12); cursor:pointer;">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
@@ -3824,7 +4400,10 @@
       page.className = "kibangou-fullpage";
       page.innerHTML = `
         <div style="max-width:960px;margin:0 auto;display:flex;flex-direction:column;gap:16px;">
-          <h1 style="margin:0;color:#fff;font-size:1.55rem;font-weight:700;text-align:left;">⚽ Matchs de Football</h1>
+          <h1 style="margin:0;color:#fff;font-size:1.55rem;font-weight:700;text-align:left;display:flex;align-items:center;gap:10px;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+            <span>Matchs de Football</span>
+          </h1>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
             <div style="position:relative;flex:1;min-width:220px;max-width:340px;">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);pointer-events:none;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -3890,19 +4469,19 @@
               <div class="kibangou-s-row">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
                   <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;">
-                    ${m.homeLogo ? `<img src="${escapeHtml(m.homeLogo)}" alt="${escapeHtml(m.home)}" style="width:30px;height:30px;object-fit:contain;flex-shrink:0;">` : `<span style="width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,0.08);display:inline-flex;align-items:center;justify-content:center;font-size:13px;">⚽</span>`}
+                    ${m.homeLogo ? `<img src="${escapeHtml(m.homeLogo)}" alt="${escapeHtml(m.home)}" style="width:30px;height:30px;object-fit:contain;flex-shrink:0;">` : `<span style="width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,0.08);display:inline-flex;align-items:center;justify-content:center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></span>`}
                     <span style="color:#fff;font-weight:700;font-size:0.94rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(m.home)}</span>
                   </div>
                   <span style="color:#fff;font-weight:800;font-size:1.04rem;padding:4px 12px;border-radius:8px;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.1);flex-shrink:0;">${m.state === "pre" ? "VS" : `${escapeHtml(m.homeScore)} - ${escapeHtml(m.awayScore)}`}</span>
                   <div style="display:flex;align-items:center;justify-content:flex-end;gap:10px;flex:1;min-width:0;">
                     <span style="color:#fff;font-weight:700;font-size:0.94rem;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(m.away)}</span>
-                    ${m.awayLogo ? `<img src="${escapeHtml(m.awayLogo)}" alt="${escapeHtml(m.away)}" style="width:30px;height:30px;object-fit:contain;flex-shrink:0;">` : `<span style="width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,0.08);display:inline-flex;align-items:center;justify-content:center;font-size:13px;">⚽</span>`}
+                    ${m.awayLogo ? `<img src="${escapeHtml(m.awayLogo)}" alt="${escapeHtml(m.away)}" style="width:30px;height:30px;object-fit:contain;flex-shrink:0;">` : `<span style="width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,0.08);display:inline-flex;align-items:center;justify-content:center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></span>`}
                   </div>
                 </div>
                 <div style="font-size:0.78rem;color:#94A3B8;">${m.channels.length} chaîne(s) disponibles — Cliquez pour choisir une chaîne</div>
                 <!-- Kibangou Bet Pronostics -->
                 <div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.06);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                  <span style="font-size:0.75rem;font-weight:700;color:#CBD5E1;">🎲 Pronostic (10🪙) :</span>
+                  <span style="font-size:0.75rem;font-weight:700;color:#CBD5E1;display:flex;align-items:center;gap:6px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 8h.01M8 8h.01M8 16h.01M16 16h.01M12 12h.01"/></svg>Pronostic (10 coins) :</span>
                   <div style="display:flex;gap:6px;">
                     <button type="button" class="fb-bet-btn" data-match="${escapeHtml(m.id)}" data-pick="home" style="padding:4px 10px;border-radius:6px;background:rgba(229,9,20,0.12);border:1px solid rgba(229,9,20,0.3);color:#fff;font-size:0.72rem;font-weight:700;cursor:pointer;">1 (x1.85)</button>
                     <button type="button" class="fb-bet-btn" data-match="${escapeHtml(m.id)}" data-pick="draw" style="padding:4px 10px;border-radius:6px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#CBD5E1;font-size:0.72rem;font-weight:700;cursor:pointer;">N (x3.20)</button>
@@ -3940,7 +4519,7 @@
                 betBtn.style.background = "#22C55E";
                 betBtn.style.color = "#fff";
                 betBtn.textContent = `✓ ${betBtn.textContent}`;
-                showToast(`🎲 Pronostic validé (10🪙 misés sur ${pickLabel}) !`);
+                showToast(`Pronostic validé (10 coins misés sur ${pickLabel}) !`);
                 return;
               }
 
@@ -5105,16 +5684,22 @@
       if (!actions) { setTimeout(tryInject, 300); return; }
       if (document.getElementById("kib-coins-badge")) return;
 
-      // Bouton sélecteur de profils (style Netflix)
+      // Bouton sélecteur de profils adaptatif
       const profBtn = document.createElement("button");
       profBtn.id = "kib-profiles-header-btn";
       profBtn.type = "button";
-      profBtn.title = "Changer de profil (Qui regarde ?)";
-      profBtn.setAttribute("aria-label", "Changer de profil");
-      profBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;padding:4px 8px;border-radius:999px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#fff;font-size:0.78rem;cursor:pointer;margin-right:4px;";
-      profBtn.innerHTML = `👥 <span style="margin-left:3px;font-weight:600;">Profils</span>`;
-      profBtn.addEventListener("click", () => {
-        if (typeof window.kibangouShowProfilePicker === "function") window.kibangouShowProfilePicker();
+      profBtn.title = "Profils & Compte";
+      profBtn.setAttribute("aria-label", "Profils & Compte");
+      profBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#fff;font-size:0.78rem;cursor:pointer;margin-right:4px;";
+      profBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg><span style="font-weight:600;">Profils</span>`;
+      profBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof window.kibangouToggleProfileMenu === "function") {
+          window.kibangouToggleProfileMenu();
+        } else if (typeof window.kibangouShowProfilePicker === "function") {
+          window.kibangouShowProfilePicker();
+        }
       });
       actions.insertBefore(profBtn, actions.firstChild);
 
@@ -5122,7 +5707,8 @@
       btn.id = "kib-coins-badge";
       btn.type = "button";
       btn.setAttribute("aria-label", "Mon portefeuille de coins");
-      btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span id="kib-coins-count">0</span>🪙`;
+      btn.style.cssText = "display:none;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.3);color:#FDE047;font-size:0.78rem;cursor:pointer;margin-right:4px;";
+      btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2.5"><circle cx="12" cy="12" r="10" fill="rgba(245,158,11,0.2)"/><path d="M12 6v12M15 9.5H10.5a2 2 0 0 0 0 4h3a2 2 0 0 1 0 4H9"/></svg><span id="kib-coins-count" style="font-weight:700;">0</span>`;
       btn.addEventListener("click", () => window.kibReward?.openWallet());
       actions.insertBefore(btn, profBtn);
     }
@@ -5138,7 +5724,10 @@
     <div class="kib-modal">
       <div class="kib-modal-handle"></div>
       <div class="kib-modal-header">
-        <div class="kib-modal-title">🪙 Mon Portefeuille</div>
+        <div class="kib-modal-title" style="display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2"><path d="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4"/><path d="M4 6v12a2 2 0 0 0 2 2h14v-4"/><circle cx="18" cy="14" r="1"/></svg>
+          Mon Portefeuille
+        </div>
         <button class="kib-modal-close" id="kib-wallet-close" aria-label="Fermer">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
@@ -5146,7 +5735,7 @@
       <div class="kib-wallet-stats">
         <div class="kib-stat-box accent">
           <span class="kib-stat-val" id="kw-balance">–</span>
-          <span class="kib-stat-lbl">Solde</span>
+          <span class="kib-stat-lbl">Solde Coins</span>
         </div>
         <div class="kib-stat-box">
           <span class="kib-stat-val" id="kw-earned">–</span>
@@ -5159,33 +5748,33 @@
       </div>
 
       <!-- Gagner des coins - rewarded ad -->
-      <div class="kib-convert-title">🎬 Gagner des coins</div>
+      <div class="kib-convert-title">Gagner des coins</div>
       <div style="padding: 0 20px 10px; display:flex; gap:10px; flex-wrap:wrap;">
         <button type="button" id="kib-btn-watch-ad" class="kib-convert-btn" style="flex:1 1 auto; flex-direction:row; justify-content:center; gap:8px; padding:12px 16px;">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          <span style="font-size:0.9rem;font-weight:700;color:#fff;">Regarder une pub (+10🪙)</span>
+          <span style="font-size:0.9rem;font-weight:700;color:#fff;">Regarder une pub (+10 coins)</span>
         </button>
       </div>
 
       <!-- Conversion coins → temps -->
-      <div class="kib-convert-title" style="margin-top:4px;">🕐 Convertir en temps VIP</div>
+      <div class="kib-convert-title" style="margin-top:4px;">Convertir en temps VIP</div>
       <div class="kib-convert-grid" id="kw-convert-grid">
         <button type="button" class="kib-convert-btn" data-coins="20" data-min="15">
-          <span>20 🪙</span><span>→ 15 min VIP</span>
+          <span>20 coins</span><span>→ 15 min VIP</span>
         </button>
         <button type="button" class="kib-convert-btn" data-coins="50" data-min="45">
-          <span>50 🪙</span><span>→ 45 min VIP</span>
+          <span>50 coins</span><span>→ 45 min VIP</span>
         </button>
         <button type="button" class="kib-convert-btn" data-coins="100" data-min="120">
-          <span>100 🪙</span><span>→ 2h VIP</span>
+          <span>100 coins</span><span>→ 2h VIP</span>
         </button>
         <button type="button" class="kib-convert-btn" data-coins="250" data-min="360">
-          <span>250 🪙</span><span>→ 6h VIP</span>
+          <span>250 coins</span><span>→ 6h VIP</span>
         </button>
       </div>
 
       <!-- Transactions -->
-      <div class="kib-txn-title">📋 Historique</div>
+      <div class="kib-txn-title">Historique</div>
       <div id="kw-txn-list" style="max-height:220px; overflow-y:auto;">
         <div class="kib-txn-row"><span class="kib-txn-desc" style="color:#8E99A4;font-size:0.82rem;">Chargement…</span></div>
       </div>
@@ -5197,7 +5786,10 @@
     <div class="kib-modal">
       <div class="kib-modal-handle"></div>
       <div class="kib-modal-header">
-        <div class="kib-modal-title">🏆 Missions & Récompenses</div>
+        <div class="kib-modal-title" style="display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M7 4h10v6a5 5 0 0 1-10 0V4z"/></svg>
+          Missions & Récompenses
+        </div>
         <button class="kib-modal-close" id="kib-missions-close" aria-label="Fermer">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
@@ -5213,38 +5805,47 @@
     <div class="kib-modal">
       <div class="kib-modal-handle"></div>
       <div class="kib-modal-header">
-        <div class="kib-modal-title">🎁 Bonus Quotidien</div>
+        <div class="kib-modal-title" style="display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#EC4899" stroke-width="2"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
+          Bonus Quotidien
+        </div>
         <button class="kib-modal-close" id="kib-daily-close" aria-label="Fermer">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
       <!-- Streak 7 jours -->
-      <div class="kib-convert-title" style="padding-top:14px;">🔥 Série de connexion</div>
+      <div class="kib-convert-title" style="padding-top:14px;display:flex;align-items:center;gap:6px;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#F97316" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+        Série de connexion
+      </div>
       <div class="kib-streak-grid" id="kib-streak-grid"></div>
       <div style="padding:0 20px 8px; text-align:center; font-size:0.84rem; color:#94A3B8;" id="kib-streak-status">–</div>
       <button type="button" id="kib-claim-daily-btn" class="kib-chest-btn" style="margin:0 20px 16px; width:calc(100% - 40px);" disabled>
         Réclamer le bonus du jour
       </button>
       <!-- Coffre quotidien -->
-      <div class="kib-convert-title" style="border-top:1px solid rgba(255,255,255,0.07); padding-top:14px;">📦 Coffre quotidien</div>
+      <div class="kib-convert-title" style="border-top:1px solid rgba(255,255,255,0.07); padding-top:14px;display:flex;align-items:center;gap:6px;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#EAB308" stroke-width="2"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+        Coffre quotidien
+      </div>
       <div class="kib-chest-wrap">
         <div style="font-size:0.82rem;color:#8E99A4;text-align:center;max-width:280px;">
           Ouvrez le coffre une fois par jour pour gagner des coins ou du temps bonus.
         </div>
         <button type="button" id="kib-chest-btn" class="kib-chest-btn">
-          🎲 Ouvrir le coffre
+          Ouvrir le coffre
         </button>
         <div class="kib-chest-result" id="kib-chest-result" style="display:none;"></div>
       </div>
     </div>
   </div>
 
-  <!-- Rewarded Ad overlay (simulated flow) -->
+  <!-- Rewarded Ad overlay -->
   <div id="kib-rewarded-ad-backdrop">
     <div class="kib-rewarded-box">
       <div class="kib-rewarded-coins-badge">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
-        +10 🪙
+        +10 coins
       </div>
       <div class="kib-rewarded-title">Regarder une publicité</div>
       <div class="kib-rewarded-desc">
@@ -5271,14 +5872,17 @@
     <div class="kib-modal">
       <div class="kib-modal-handle"></div>
       <div class="kib-modal-header">
-        <div class="kib-modal-title">🎬 Débloquer ce contenu</div>
+        <div class="kib-modal-title" style="display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#E50914" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          Débloquer ce contenu
+        </div>
         <button class="kib-modal-close" id="kib-gate-close" aria-label="Fermer">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
       <div style="padding:16px 20px 8px; text-align:center;">
-        <div style="width:52px;height:52px;border-radius:16px;background:rgba(229,9,20,0.12);border:1px solid rgba(229,9,20,0.3);margin:0 auto 12px;display:flex;align-items:center;justify-content:center;font-size:26px;">
-          ⏱️
+        <div style="width:52px;height:52px;border-radius:16px;background:rgba(229,9,20,0.12);border:1px solid rgba(229,9,20,0.3);margin:0 auto 12px;display:flex;align-items:center;justify-content:center;">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#E50914" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         </div>
         <div style="font-weight:800;font-size:1.1rem;color:#fff;margin-bottom:6px;">Visionnage Gratuit avec KibangouTV</div>
         <div id="kib-gate-desc" style="font-size:0.84rem;color:#94A3B8;line-height:1.5;max-width:340px;margin:0 auto 14px;">
@@ -5292,10 +5896,10 @@
             ▶ Regarder 1 pub (+15 min gratuites)
           </button>
           <button type="button" id="kib-gate-missions-btn" class="kib-chest-btn" style="display:none;width:100%;font-size:0.92rem;padding:12px;background:linear-gradient(135deg,#3B82F6 0%,#1D4ED8 100%);box-shadow:0 4px 14px rgba(59,130,246,0.35);">
-            🏆 Remplir les Missions (Gagner du temps)
+            Remplir les Missions (Gagner du temps)
           </button>
           <button type="button" id="kib-gate-vip-btn" class="kib-convert-btn" style="width:100%;flex-direction:row;justify-content:center;gap:8px;padding:12px;border-color:rgba(255,255,255,0.14);background:rgba(255,255,255,0.05);">
-            <span>⭐ Passer au Mode VIP</span>
+            <span>Passer au Mode VIP</span>
             <span style="font-size:0.8rem;color:#CBD5E1;">(Sans pub dès 200 FCFA)</span>
           </button>
         </div>
@@ -5408,7 +6012,7 @@
       ]);
 
       const w = walData?.wallet || {};
-      document.getElementById('kw-balance').textContent = `${w.coins ?? 0} 🪙`;
+      document.getElementById('kw-balance').textContent = `${w.coins ?? 0} coins`;
       document.getElementById('kw-earned').textContent = `${w.earned ?? 0}`;
       document.getElementById('kw-viewing').textContent = `${w.viewingMinutes ?? 0}`;
 
@@ -5423,7 +6027,7 @@
       if (grid) {
         grid.innerHTML = rates.map(r => {
           const h = r.minutes >= 60 ? `${Math.round(r.minutes/60)}h` : `${r.minutes} min`;
-          return `<button type="button" class="kib-convert-btn" data-coins="${r.coins}" data-min="${r.minutes}"><span>${r.coins} 🪙</span><span>→ ${h} VIP</span></button>`;
+          return `<button type="button" class="kib-convert-btn" data-coins="${r.coins}" data-min="${r.minutes}"><span>${r.coins} coins</span><span>→ ${h} VIP</span></button>`;
         }).join('');
         grid.querySelectorAll('.kib-convert-btn').forEach(btn => {
           btn.addEventListener('click', () => redeemCoins(Number(btn.dataset.coins), Number(btn.dataset.min)));
@@ -5443,7 +6047,7 @@
         const dateStr = t.date ? new Date(t.date).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }) : '';
         return `<div class="kib-txn-row">
           <div><div class="kib-txn-desc">${t.description || t.type || '–'}</div><div class="kib-txn-date">${dateStr}</div></div>
-          <span class="kib-txn-amt ${plus ? 'plus' : 'minus'}">${plus ? '+' : ''}${t.amount} 🪙</span>
+          <span class="kib-txn-amt ${plus ? 'plus' : 'minus'}">${plus ? '+' : ''}${t.amount} coins</span>
         </div>`;
       }).join('');
     }
@@ -5565,7 +6169,7 @@
           document.getElementById('kib-rewarded-ad-backdrop')?.classList.remove('open');
 
           if (verify.success) {
-            showToastKib(`+${verify.coinsAwarded ?? 10} 🪙 crédités sur votre portefeuille !`);
+            showToastKib(`+${verify.coinsAwarded ?? 10} coins crédités sur votre portefeuille !`);
             await refreshCoinsBadge();
             // Réclamer aussi la mission "watch_ad" si elle existe
             claimMissionSilent('watch_ad');
@@ -5611,12 +6215,20 @@
         return;
       }
       const ICONS = {
-        daily_login: '📅', watch_ad: '📺', watch_3_ads: '🎬', watch_5_ads: '🏆',
-        complete_profile: '👤', streak_7: '🔥', whatsapp_group: '💬', facebook_follow: '👍',
-        tiktok_follow: '🎵', referral: '👥', quiz: '🧠',
+        daily_login: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+        watch_ad: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#E50914" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>',
+        watch_3_ads: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#E50914" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/></svg>',
+        watch_5_ads: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M7 4h10v6a5 5 0 0 1-10 0V4z"/></svg>',
+        complete_profile: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+        streak_7: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F97316" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>',
+        whatsapp_group: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>',
+        facebook_follow: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3B82F6" stroke-width="2"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>',
+        tiktok_follow: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#EC4899" stroke-width="2"><path d="M9 12a4 4 0 1 0 4 4V4a5 5 0 0 0 5 5"/></svg>',
+        referral: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A855F7" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+        quiz: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#EAB308" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
       };
       list.innerHTML = missions.map(m => {
-        const icon = ICONS[m.id] || '🎯';
+        const icon = ICONS[m.id] || '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>';
         const claimed = m.claimedToday;
         return `<div class="kib-mission-row">
           <div class="kib-mission-icon">${icon}</div>
@@ -5624,7 +6236,7 @@
             <div class="kib-mission-name">${m.name}</div>
             <div class="kib-mission-desc">${m.description}</div>
           </div>
-          <span class="kib-mission-coins">${m.reward}🪙</span>
+          <span class="kib-mission-coins">+${m.reward} coins</span>
           <button type="button" class="kib-claim-btn ${claimed ? 'claimed' : ''}"
             data-mid="${m.id}" ${claimed ? 'disabled' : ''}>
             ${claimed ? '✓ Fait' : 'Réclamer'}
@@ -5642,7 +6254,7 @@
           if (data2.success) {
             btn.classList.add('claimed');
             btn.textContent = '✓ Fait';
-            showToastKib(`+${data2.coinsAwarded ?? '?'} 🪙 ! Mission accomplie.`);
+            showToastKib(`+${data2.coinsAwarded ?? '?'} coins crédités ! Mission accomplie.`);
             await refreshCoinsBadge();
           } else {
             btn.disabled = false;
@@ -5685,16 +6297,16 @@
         const isToday = i === streak && canClaim;
         return `<div class="kib-streak-day ${done ? 'done' : ''} ${isToday ? 'today' : ''}">
           <span>${DAYS[i]}</span>
-          <span class="kib-day-coins">${coins}🪙</span>
-          <span>${done ? '✓' : (isToday ? '👆' : `J${day}`)}</span>
+          <span class="kib-day-coins">+${coins}</span>
+          <span>${done ? '✓' : (isToday ? 'Dispo' : `J${day}`)}</span>
         </div>`;
       }).join('');
 
       if (canClaim) {
         const nextReward = STREAK_REWARDS[Math.min(streak, 6)];
-        status.textContent = `🎁 Bonus disponible : +${nextReward} coins !`;
+        status.textContent = `Bonus disponible : +${nextReward} coins !`;
         claimBtn.disabled = false;
-        claimBtn.textContent = `Réclamer +${nextReward} 🪙`;
+        claimBtn.textContent = `Réclamer +${nextReward} coins`;
       } else {
         const h = data?.hoursUntilNext;
         status.textContent = h ? `Revenir dans ${h}h pour le prochain bonus.` : `Série : ${streak} jour(s) de connexion.`;
@@ -5715,7 +6327,7 @@
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
       });
       if (data.success) {
-        showToastKib(`+${data.coinsAwarded} 🪙 — Jour ${data.streakDay} de connexion !`);
+        showToastKib(`+${data.coinsAwarded} coins — Jour ${data.streakDay} de connexion !`);
         await refreshCoinsBadge();
         await loadDailyBonus();
       } else {
@@ -5734,10 +6346,10 @@
       if (data.success && result) {
         const prize = data.prize;
         let txt = '';
-        if (prize.type === 'coins') txt = `+${prize.amount} 🪙`;
+        if (prize.type === 'coins') txt = `+${prize.amount} coins`;
         else if (prize.type === 'viewing_minutes') txt = `+${prize.amount} min VIP`;
         else txt = prize.type;
-        result.textContent = `🎉 ${txt} !`;
+        result.textContent = `${txt} débloqués !`;
         result.style.display = 'block';
         showToastKib(`Coffre ouvert : ${txt} !`);
         await refreshCoinsBadge();
@@ -5749,7 +6361,6 @@
 
     /* ===================== SETTINGS CARD ===================== */
     function injectWalletSettingsCard() {
-      // Cherche le container des settings et injecte la carte portefeuille
       function tryInject() {
         const containers = document.querySelectorAll('.settings-groups, [data-zone="v"]');
         const targetContainer = containers.length ? containers[0].parentElement || document.querySelector('.settings-view') : null;
@@ -5769,11 +6380,11 @@
             <span class="s-group-title">Coins & Récompenses</span>
           </div>
           <div class="kibangou-s-row">
-            <div class="s-label">Mon Portefeuille <span class="kib-wallet-inline-bal">${coins} 🪙</span><span class="s-sub">Regardez des publicités, accomplissez des missions et gagnez des coins.</span></div>
+            <div class="s-label">Mon Portefeuille <span class="kib-wallet-inline-bal">${coins} coins</span><span class="s-sub">Regardez des publicités, accomplissez des missions et gagnez des coins.</span></div>
             <div class="kibangou-adult-links">
               <button type="button" id="btn-open-wallet-settings" class="kibangou-adult-link kibangou-adult-link-secondary" style="border:1px solid rgba(255,255,255,0.12);cursor:pointer;">Mon Portefeuille →</button>
-              <button type="button" id="btn-open-missions-settings" class="kibangou-adult-link kibangou-adult-link-secondary" style="border:1px solid rgba(255,255,255,0.12);cursor:pointer;">Missions 🏆</button>
-              <button type="button" id="btn-open-daily-settings" class="kibangou-adult-link kibangou-adult-link-secondary" style="border:1px solid rgba(255,255,255,0.12);cursor:pointer;">Bonus Quotidien 🎁</button>
+              <button type="button" id="btn-open-missions-settings" class="kibangou-adult-link kibangou-adult-link-secondary" style="border:1px solid rgba(255,255,255,0.12);cursor:pointer;">Missions →</button>
+              <button type="button" id="btn-open-daily-settings" class="kibangou-adult-link kibangou-adult-link-secondary" style="border:1px solid rgba(255,255,255,0.12);cursor:pointer;">Bonus Quotidien →</button>
             </div>
           </div>
         `;
@@ -5807,7 +6418,7 @@
         // Affiche un toast discret (ne pas déclencher automatiquement le claim — l'utilisateur doit cliquer)
         // On notifie juste
         const nextReward = STREAK_REWARDS[Math.min(dailyData.streak ?? 0, 6)];
-        setTimeout(() => showToastKib(`🎁 Bonus quotidien disponible : +${nextReward} 🪙`), 2000);
+        setTimeout(() => showToastKib(`Bonus quotidien disponible : +${nextReward} coins`), 2000);
       }
     }
 
@@ -5897,7 +6508,7 @@
           u.adFreeUntil = Math.max(Date.now(), Number(u.adFreeUntil || 0)) + 15 * 60000;
           localStorage.setItem('kibangoutv_user', JSON.stringify(u));
         } catch {}
-        showToastKib('🎬 +15 minutes de visionnage débloquées !');
+        showToastKib('+15 minutes de visionnage débloquées !');
         // Relancer le contenu bloqué
         if (window.__kibangouPendingPlayTarget) {
           const t = window.__kibangouPendingPlayTarget;

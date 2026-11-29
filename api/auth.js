@@ -4,7 +4,17 @@ import { checkRateLimit, signHmacToken, verifyHmacToken } from "./_security.js";
 
 const COOKIE_NAME = "kibangou_session";
 const SESSION_TTL_SEC = 60 * 60 * 24 * 30; // 30 jours
-const MAX_ACTIVE_SESSIONS = 3;
+
+function getMaxScreens(uRec) {
+  const now = Date.now();
+  if ((uRec?.noAdsVipUntil && uRec.noAdsVipUntil > now) || (uRec?.adultVipUntil && uRec.adultVipUntil > now)) {
+    return 4;
+  }
+  if (uRec?.adFreeUntil && uRec.adFreeUntil > now) {
+    return 2;
+  }
+  return 1;
+}
 
 function signToken(payloadObj) {
   return signHmacToken(payloadObj);
@@ -15,10 +25,11 @@ function verifyToken(token) {
 }
 
 function registerUserSession(uRec, sid) {
+  const max = getMaxScreens(uRec);
   const list = Array.isArray(uRec.activeSessions) ? uRec.activeSessions.filter(Boolean) : [];
   const next = list.filter((id) => id !== sid);
   next.push(sid);
-  uRec.activeSessions = next.slice(-MAX_ACTIVE_SESSIONS);
+  uRec.activeSessions = next.slice(-max);
   return uRec.activeSessions;
 }
 
@@ -117,10 +128,22 @@ export async function GET(request) {
 
   if (action === "profiles") {
     const cookies = parseCookies(request.headers.get("cookie") || "");
-    const tok = verifyToken(cookies[COOKIE_NAME]);
+    const bearer = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+    const tok = verifyToken(cookies[COOKIE_NAME] || bearer);
     if (!tok || !tok.email) return Response.json({ error: "Non authentifié." }, { status: 401, headers: { "Cache-Control": "no-store" } });
-    const profiles = await storeGet(`kibangou_profiles_${tok.email}`, []);
-    return Response.json({ profiles: Array.isArray(profiles) ? profiles : [] }, { status: 200, headers: { "Cache-Control": "no-store" } });
+    let profiles = await storeGet(`kibangou_profiles_${tok.email}`, []);
+    if (!Array.isArray(profiles) || profiles.length === 0) {
+      const initialProfile = {
+        id: "prf_main",
+        name: tok.name || tok.email.split("@")[0],
+        avatar: "avatar_1",
+        isMain: true,
+        createdAt: Date.now()
+      };
+      profiles = [initialProfile];
+      await storeSet(`kibangou_profiles_${tok.email}`, profiles);
+    }
+    return Response.json({ profiles }, { status: 200, headers: { "Cache-Control": "no-store" } });
   }
 
   if (action === "me") {
@@ -141,11 +164,12 @@ export async function GET(request) {
         { status: 200, headers: { "Set-Cookie": buildClearCookie(isHttps), "Cache-Control": "no-store" } }
       );
     }
+    const maxScreens = getMaxScreens(uRec);
     return Response.json(
       {
         authenticated: true,
         activeDevices: Array.isArray(uRec.activeSessions) ? uRec.activeSessions.length : 1,
-        maxDevices: MAX_ACTIVE_SESSIONS,
+        maxDevices: maxScreens,
         user: {
           email: session.email,
           name: session.name || session.email.split("@")[0],
@@ -276,6 +300,17 @@ export async function GET(request) {
       registerUserSession(users[gEmail], sid);
       await saveUsers(users);
 
+      const existingProfiles = await storeGet(`kibangou_profiles_${gEmail}`, null);
+      if (!Array.isArray(existingProfiles) || existingProfiles.length === 0) {
+        await storeSet(`kibangou_profiles_${gEmail}`, [{
+          id: "prf_main",
+          name: profile.name || gEmail.split("@")[0],
+          avatar: "avatar_1",
+          isMain: true,
+          createdAt: Date.now()
+        }]);
+      }
+
       const sessionToken = signToken({
         email: profile.email,
         name: profile.name || profile.email.split("@")[0],
@@ -362,6 +397,102 @@ export async function POST(request) {
   }
 
   const body = await request.json().catch(() => null);
+
+  if (action === "profile_save") {
+    const cookies = parseCookies(request.headers.get("cookie") || "");
+    const bearer = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+    const tok = verifyToken(cookies[COOKIE_NAME] || bearer);
+    if (!tok || !tok.email) return Response.json({ error: "Non authentifié." }, { status: 401 });
+
+    const name = String(body?.name || "").trim().slice(0, 30);
+    const avatar = String(body?.avatar || "avatar_1").trim().slice(0, 50);
+    const customAvatar = String(body?.customAvatar || "").trim().slice(0, 100000);
+    const pin = String(body?.pin || "").trim().replace(/\D/g, "").slice(0, 4);
+    const isKids = Boolean(body?.isKids);
+
+    if (!name) return Response.json({ error: "Nom de profil requis." }, { status: 400 });
+
+    const users = await loadUsers();
+    const uRec = users[String(tok.email).toLowerCase()] || {};
+    const isVip = Boolean(
+      (uRec.noAdsVipUntil && uRec.noAdsVipUntil > Date.now()) ||
+      (uRec.adultVipUntil && uRec.adultVipUntil > Date.now()) ||
+      (uRec.adFreeUntil && uRec.adFreeUntil > Date.now())
+    );
+
+    let profiles = (await storeGet(`kibangou_profiles_${tok.email}`, [])) || [];
+    if (!Array.isArray(profiles)) profiles = [];
+
+    const isFirstProfile = profiles.length === 0;
+    const id = body?.id || `prf_${Date.now()}`;
+    const existingIdx = profiles.findIndex((p) => p.id === id);
+
+    if (profiles.length >= 5 && existingIdx < 0) {
+      return Response.json({ error: "Maximum 5 profils autorisés." }, { status: 400 });
+    }
+
+    const isMain = existingIdx >= 0 ? Boolean(profiles[existingIdx].isMain) : isFirstProfile;
+    const existingPin = existingIdx >= 0 ? profiles[existingIdx].pin : null;
+
+    const entry = {
+      id,
+      name,
+      avatar: (isVip && customAvatar) ? "custom" : avatar,
+      customAvatar: isVip ? customAvatar : null,
+      pin: pin ? pin : (body?.pin === null || body?.removePin ? null : existingPin),
+      isMain,
+      isKids,
+      createdAt: existingIdx >= 0 ? profiles[existingIdx].createdAt : Date.now(),
+      updatedAt: Date.now()
+    };
+
+    if (existingIdx >= 0) {
+      profiles[existingIdx] = entry;
+    } else {
+      profiles.push(entry);
+    }
+
+    await storeSet(`kibangou_profiles_${tok.email}`, profiles);
+    return Response.json({ ok: true, profile: entry, profiles }, { status: 200 });
+  }
+
+  if (action === "profile_delete") {
+    const cookies = parseCookies(request.headers.get("cookie") || "");
+    const bearer = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+    const tok = verifyToken(cookies[COOKIE_NAME] || bearer);
+    if (!tok || !tok.email) return Response.json({ error: "Non authentifié." }, { status: 401 });
+
+    const targetId = String(body?.id || "");
+    let profiles = (await storeGet(`kibangou_profiles_${tok.email}`, [])) || [];
+    if (!Array.isArray(profiles)) profiles = [];
+
+    const target = profiles.find((p) => p.id === targetId);
+    if (target?.isMain) {
+      return Response.json({ error: "Le profil principal ne peut pas être supprimé." }, { status: 400 });
+    }
+
+    profiles = profiles.filter((p) => p.id !== targetId);
+    await storeSet(`kibangou_profiles_${tok.email}`, profiles);
+    return Response.json({ ok: true, profiles }, { status: 200 });
+  }
+
+  if (action === "profile_verify_pin") {
+    const cookies = parseCookies(request.headers.get("cookie") || "");
+    const bearer = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+    const tok = verifyToken(cookies[COOKIE_NAME] || bearer);
+    if (!tok || !tok.email) return Response.json({ error: "Non authentifié." }, { status: 401 });
+
+    const targetId = String(body?.id || "");
+    const pin = String(body?.pin || "").trim().replace(/\D/g, "");
+    const profiles = (await storeGet(`kibangou_profiles_${tok.email}`, [])) || [];
+    const p = profiles.find((pr) => pr.id === targetId);
+    if (!p) return Response.json({ error: "Profil introuvable." }, { status: 404 });
+    if (!p.pin || p.pin === pin) {
+      return Response.json({ ok: true }, { status: 200 });
+    }
+    return Response.json({ error: "Code PIN incorrect." }, { status: 403 });
+  }
+
   const email = String(body?.email || "").trim().toLowerCase();
   const password = String(body?.password || "");
   const name = String(body?.name || "").trim();
@@ -392,6 +523,15 @@ export async function POST(request) {
       lastSeen: Date.now()
     };
     await saveUsers(users);
+
+    // Auto-création du premier profil principal
+    await storeSet(`kibangou_profiles_${email}`, [{
+      id: "prf_main",
+      name: name || email.split("@")[0],
+      avatar: "avatar_1",
+      isMain: true,
+      createdAt: Date.now()
+    }]);
   } else if (action === "login") {
     const existing = users[email];
     if (existing) {
@@ -418,31 +558,18 @@ export async function POST(request) {
       };
       await saveUsers(users);
     }
-  } else if (action === "profile_save") {
-    const tok = verifyToken(cookies[COOKIE_NAME]);
-    if (!tok || !tok.email) return Response.json({ error: "Non authentifié." }, { status: 401 });
-    const body = await request.json().catch(() => ({}));
-    const name = String(body.name || "").trim().slice(0, 30);
-    const avatar = String(body.avatar || "🎬").slice(0, 2);
-    if (!name) return Response.json({ error: "Nom requis." }, { status: 400 });
-    const profiles = (await storeGet(`kibangou_profiles_${tok.email}`, [])) || [];
-    if (profiles.length >= 5 && !body.id) return Response.json({ error: "Maximum 5 profils." }, { status: 400 });
-    const id = body.id || `prf_${Date.now()}`;
-    const existing = profiles.findIndex((p) => p.id === id);
-    const entry = { id, name, avatar, createdAt: existing >= 0 ? profiles[existing].createdAt : Date.now() };
-    if (existing >= 0) profiles[existing] = entry;
-    else profiles.push(entry);
-    await storeSet(`kibangou_profiles_${tok.email}`, profiles);
-    return Response.json({ ok: true, profile: entry }, { status: 200 });
 
-  } else if (action === "profile_delete") {
-    const tok = verifyToken(cookies[COOKIE_NAME]);
-    if (!tok || !tok.email) return Response.json({ error: "Non authentifié." }, { status: 401 });
-    const body = await request.json().catch(() => ({}));
-    const profiles = ((await storeGet(`kibangou_profiles_${tok.email}`, [])) || []).filter((p) => p.id !== body.id);
-    await storeSet(`kibangou_profiles_${tok.email}`, profiles);
-    return Response.json({ ok: true }, { status: 200 });
-
+    // Si l'utilisateur n'a pas encore de profil, en créer un automatiquement
+    const existingProfiles = await storeGet(`kibangou_profiles_${email}`, null);
+    if (!Array.isArray(existingProfiles) || existingProfiles.length === 0) {
+      await storeSet(`kibangou_profiles_${email}`, [{
+        id: "prf_main",
+        name: (users[email] && users[email].name) || email.split("@")[0],
+        avatar: "avatar_1",
+        isMain: true,
+        createdAt: Date.now()
+      }]);
+    }
   } else {
     return Response.json({ error: "Action invalide." }, { status: 400 });
   }
