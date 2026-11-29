@@ -148,32 +148,52 @@ export default async function handler(req, res) {
 
     if (q.football === "1" || sp.get("football") === "1") {
       const sportChannels = [];
-      for (const rel of ["kibangou-addon/catalog/live/canal_congo.json", "kibangou-addon/catalog/live/bein.json"]) {
-        try {
-          const p = path.join(process.cwd(), rel);
-          if (!fs.existsSync(p)) continue;
-          const d = JSON.parse(fs.readFileSync(p, "utf8"));
-          const src = rel.includes("bein.json") ? "bein" : "canal_congo";
-          for (const it of d.items || []) {
-            if (it && it.id && it.name) {
-              let rawLogo = it.images?.logo || it.images?.poster || it.logo || "";
-              if (rawLogo.startsWith("/live2/")) rawLogo = `https://vavoo.to${rawLogo}`;
-              sportChannels.push({ id: it.id, name: it.name, src, logo: rawLogo || "/logo.svg" });
-            }
+      const seenChannelIds = new Set();
+      const liveDir = path.join(process.cwd(), "kibangou-addon", "catalog", "live");
+      try {
+        if (fs.existsSync(liveDir)) {
+          const liveFiles = fs.readdirSync(liveDir).filter((f) => f.endsWith(".json"));
+          for (const file of liveFiles) {
+            try {
+              const p = path.join(liveDir, file);
+              const d = JSON.parse(fs.readFileSync(p, "utf8"));
+              const src = file.replace(/\.json$/i, "");
+              const itemsList = Array.isArray(d.items) ? d.items : Array.isArray(d) ? d : [];
+              for (const it of itemsList) {
+                if (it && it.id && it.name && !seenChannelIds.has(it.id)) {
+                  seenChannelIds.add(it.id);
+                  let rawLogo = it.images?.logo || it.images?.poster || it.logo || "";
+                  if (rawLogo.startsWith("/live2/")) rawLogo = `https://vavoo.to${rawLogo}`;
+                  sportChannels.push({
+                    id: it.id,
+                    name: it.name,
+                    src,
+                    logo: rawLogo || "/logo.svg",
+                    url: it.url || "",
+                    tags: Array.isArray(it.tags) ? it.tags : [],
+                    category: it.category || it.group || "",
+                    country: it.country || "",
+                    description: it.description || ""
+                  });
+                }
+              }
+            } catch {}
           }
-        } catch {}
-      }
+        }
+      } catch {}
 
       const normalizeChName = (name) =>
         String(name || "")
           .toLowerCase()
-          .replace(/^[a-z]{2}\|\s*/i, "")
-          .replace(/\b(fhd|hd|sd|4k|uhd|hevc)\b/gi, "")
+          .replace(/^[a-z0-9-]+\|\s*/i, "")
+          .replace(/\[[^\]]*\]/g, "")
+          .replace(/\b(fhd|hd|sd|4k|uhd|hevc|50\s*fps|hq)\b/gi, "")
           .replace(/\(\d+\)/g, "")
+          .replace(/\b0+(\d+)\b/g, "$1")
           .replace(/\s+/g, " ")
           .trim();
 
-      const matchPopflixChannels = (evChannels, slug) => {
+      const matchPopflixChannels = (evChannels) => {
         const out = [];
         const seen = new Set();
         for (const ch of evChannels || []) {
@@ -184,17 +204,18 @@ export default async function handler(req, res) {
             if (seen.has(local.id)) continue;
             const localNorm = normalizeChName(local.name);
             if (
+              localNorm === norm ||
               localNorm.includes(norm) ||
               norm.includes(localNorm) ||
               (tokens.length >= 2 && tokens.every((t) => localNorm.includes(t)))
             ) {
               seen.add(local.id);
               out.push(local);
-              if (out.length >= 8) return out;
+              if (out.length >= 10) return out;
             }
           }
         }
-        return out.length > 0 ? out : matchCh(slug);
+        return out;
       };
 
       const matchCh = (slug) => {
@@ -229,7 +250,7 @@ export default async function handler(req, res) {
         });
         if (pr.ok) {
           const pData = await pr.json();
-          matches = (pData.events || []).slice(0, 60).map((ev, idx) => {
+          matches = (pData.events || []).map((ev, idx) => {
             const detail = String(ev.detail || ev.clock || "").trim();
             const isFt = /^ft$/i.test(detail) || /^final/i.test(detail);
             const isLiveClock = /\d+'/.test(String(ev.clock || "")) || /^ht$/i.test(detail) || /^live$/i.test(detail);
@@ -248,9 +269,13 @@ export default async function handler(req, res) {
               state,
               date: pData.date || today,
               status: isFt ? "Terminé" : (ev.clock || detail || "À venir"),
-              channels: matchPopflixChannels(ev.channels, srcHint)
+              channels: matchPopflixChannels(ev.channels)
             };
-          }).sort((a, b) => (a.state === "in" ? 0 : a.state === "pre" ? 1 : 2) - (b.state === "in" ? 0 : b.state === "pre" ? 1 : 2));
+          }).sort((a, b) => {
+            const stateDiff = (a.state === "in" ? 0 : a.state === "pre" ? 1 : 2) - (b.state === "in" ? 0 : b.state === "pre" ? 1 : 2);
+            if (stateDiff !== 0) return stateDiff;
+            return (b.channels?.length > 0 ? 1 : 0) - (a.channels?.length > 0 ? 1 : 0);
+          }).slice(0, 80);
         }
       } catch {}
 
