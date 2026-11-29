@@ -1564,6 +1564,18 @@
             if (svg) svg.style.display = "none";
           }
         }
+        // Clic direct sur l'icône de profil dans le header -> ouvre le sélecteur Netflix
+        const mBtn = document.getElementById("m-btn-settings");
+        if (mBtn) {
+          mBtn.addEventListener("click", (e) => {
+            const u = localStorage.getItem("kibangoutv_user");
+            if (u && typeof window.kibangouShowProfilePicker === "function") {
+              e.preventDefault();
+              e.stopPropagation();
+              window.kibangouShowProfilePicker();
+            }
+          });
+        }
       } catch {}
     })();
 
@@ -3888,6 +3900,15 @@
                   </div>
                 </div>
                 <div style="font-size:0.78rem;color:#94A3B8;">${m.channels.length} chaîne(s) disponibles — Cliquez pour choisir une chaîne</div>
+                <!-- Kibangou Bet Pronostics -->
+                <div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.06);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                  <span style="font-size:0.75rem;font-weight:700;color:#CBD5E1;">🎲 Pronostic (10🪙) :</span>
+                  <div style="display:flex;gap:6px;">
+                    <button type="button" class="fb-bet-btn" data-match="${escapeHtml(m.id)}" data-pick="home" style="padding:4px 10px;border-radius:6px;background:rgba(229,9,20,0.12);border:1px solid rgba(229,9,20,0.3);color:#fff;font-size:0.72rem;font-weight:700;cursor:pointer;">1 (x1.85)</button>
+                    <button type="button" class="fb-bet-btn" data-match="${escapeHtml(m.id)}" data-pick="draw" style="padding:4px 10px;border-radius:6px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#CBD5E1;font-size:0.72rem;font-weight:700;cursor:pointer;">N (x3.20)</button>
+                    <button type="button" class="fb-bet-btn" data-match="${escapeHtml(m.id)}" data-pick="away" style="padding:4px 10px;border-radius:6px;background:rgba(229,9,20,0.12);border:1px solid rgba(229,9,20,0.3);color:#fff;font-size:0.72rem;font-weight:700;cursor:pointer;">2 (x2.10)</button>
+                  </div>
+                </div>
               </div>
               <div class="fb-match-channels kibangou-s-row" style="display:none;">
                 <div style="display:flex;flex-wrap:wrap;gap:8px;">
@@ -3904,6 +3925,25 @@
 
           body.querySelectorAll(".fb-match-card").forEach((card) => {
             card.addEventListener("click", (e) => {
+              const betBtn = e.target.closest(".fb-bet-btn");
+              if (betBtn) {
+                e.stopPropagation();
+                const matchId = betBtn.getAttribute("data-match");
+                const pick = betBtn.getAttribute("data-pick");
+                const pickLabel = pick === "home" ? "Victoire Domicile" : pick === "draw" ? "Match Nul" : "Victoire Extérieur";
+                // Simuler la mise de 10 coins
+                const u = JSON.parse(localStorage.getItem("kibangoutv_user") || "null");
+                if (!u || !u.email) {
+                  showToast("Connectez-vous pour parier vos coins !");
+                  return;
+                }
+                betBtn.style.background = "#22C55E";
+                betBtn.style.color = "#fff";
+                betBtn.textContent = `✓ ${betBtn.textContent}`;
+                showToast(`🎲 Pronostic validé (10🪙 misés sur ${pickLabel}) !`);
+                return;
+              }
+
               const chBtn = e.target.closest(".fb-ch-launch");
               if (chBtn) {
                 e.stopPropagation();
@@ -5226,6 +5266,43 @@
     </div>
   </div>
 
+  <!-- Access Gate Modal (1 Pub = 15 min de visionnage gratuit) -->
+  <div id="kib-access-gate-modal" class="kib-modal-backdrop" role="dialog" aria-modal="true" aria-label="Débloquer ce contenu">
+    <div class="kib-modal">
+      <div class="kib-modal-handle"></div>
+      <div class="kib-modal-header">
+        <div class="kib-modal-title">🎬 Débloquer ce contenu</div>
+        <button class="kib-modal-close" id="kib-gate-close" aria-label="Fermer">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div style="padding:16px 20px 8px; text-align:center;">
+        <div style="width:52px;height:52px;border-radius:16px;background:rgba(229,9,20,0.12);border:1px solid rgba(229,9,20,0.3);margin:0 auto 12px;display:flex;align-items:center;justify-content:center;font-size:26px;">
+          ⏱️
+        </div>
+        <div style="font-weight:800;font-size:1.1rem;color:#fff;margin-bottom:6px;">Visionnage Gratuit avec KibangouTV</div>
+        <div id="kib-gate-desc" style="font-size:0.84rem;color:#94A3B8;line-height:1.5;max-width:340px;margin:0 auto 14px;">
+          Regardez une courte vidéo publicitaire pour débloquer 15 minutes de visionnage gratuit sans interruption.
+        </div>
+        <div id="kib-gate-ad-count" style="display:inline-block;padding:4px 12px;border-radius:999px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);font-size:0.75rem;font-weight:700;color:#CBD5E1;margin-bottom:18px;">
+          Chargement du quota...
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <button type="button" id="kib-gate-watch-ad-btn" class="kib-chest-btn" style="width:100%;font-size:0.95rem;padding:12px;">
+            ▶ Regarder 1 pub (+15 min gratuites)
+          </button>
+          <button type="button" id="kib-gate-missions-btn" class="kib-chest-btn" style="display:none;width:100%;font-size:0.92rem;padding:12px;background:linear-gradient(135deg,#3B82F6 0%,#1D4ED8 100%);box-shadow:0 4px 14px rgba(59,130,246,0.35);">
+            🏆 Remplir les Missions (Gagner du temps)
+          </button>
+          <button type="button" id="kib-gate-vip-btn" class="kib-convert-btn" style="width:100%;flex-direction:row;justify-content:center;gap:8px;padding:12px;border-color:rgba(255,255,255,0.14);background:rgba(255,255,255,0.05);">
+            <span>⭐ Passer au Mode VIP</span>
+            <span style="font-size:0.8rem;color:#CBD5E1;">(Sans pub dès 200 FCFA)</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ======= LOGIQUE AD REWARD & EARN ======= -->
   <script>
   'use strict';
@@ -5492,6 +5569,10 @@
             await refreshCoinsBadge();
             // Réclamer aussi la mission "watch_ad" si elle existe
             claimMissionSilent('watch_ad');
+            if (typeof window.__kibRewardedOnSuccess === 'function') {
+              window.__kibRewardedOnSuccess();
+              window.__kibRewardedOnSuccess = null;
+            }
           } else {
             showToastKib(verify.error || 'Récompense non créditée.', false);
           }
@@ -5757,6 +5838,197 @@
     window.addEventListener('storage', e => {
       if (e.key === 'kibangoutv_user') setTimeout(init, 300);
     });
+
+    /* ============================================================
+       ACCÈS INTERACTIF : 1 PUB = 15 MIN (MAX 15/JOUR) & MISSIONS
+       ============================================================ */
+    window.__kibangouPendingPlayTarget = null;
+
+    function openAccessGateModal(pendingTarget = null) {
+      window.__kibangouPendingPlayTarget = pendingTarget;
+      const modal = document.getElementById('kib-access-gate-modal');
+      if (!modal) return;
+      updateAccessGateUi();
+      modal.classList.add('open');
+    }
+
+    function closeAccessGateModal() {
+      document.getElementById('kib-access-gate-modal')?.classList.remove('open');
+      window.__kibangouPendingPlayTarget = null;
+    }
+
+    async function updateAccessGateUi() {
+      const u = JSON.parse(localStorage.getItem('kibangoutv_user') || 'null');
+      let dailyWatched = 0;
+      try {
+        const data = await apiFetch(`${API.rewards}?action=wallet`);
+        dailyWatched = data?.wallet?.dailyAdsWatched || 0;
+      } catch {}
+
+      const maxAds = 15;
+      const countEl = document.getElementById('kib-gate-ad-count');
+      const watchBtn = document.getElementById('kib-gate-watch-ad-btn');
+      const missionBtn = document.getElementById('kib-gate-missions-btn');
+      const descEl = document.getElementById('kib-gate-desc');
+
+      if (countEl) countEl.textContent = `${dailyWatched} / ${maxAds} pubs aujourd'hui`;
+
+      if (dailyWatched >= maxAds) {
+        if (watchBtn) watchBtn.style.display = 'none';
+        if (missionBtn) missionBtn.style.display = 'inline-flex';
+        if (descEl) descEl.innerHTML = `<span style="color:#E50914;font-weight:700;">Limite de 15 pubs atteinte pour aujourd'hui !</span><br>Gagnez des coins en accomplissant des missions sur la page AD REWARD & EARN pour continuer à regarder.`;
+      } else {
+        if (watchBtn) {
+          watchBtn.style.display = 'inline-flex';
+          watchBtn.textContent = `▶ Regarder 1 pub (+15 min gratuites)`;
+        }
+        if (missionBtn) missionBtn.style.display = 'none';
+        if (descEl) descEl.textContent = `Regardez une courte vidéo publicitaire pour débloquer 15 minutes de visionnage gratuit sans interruption.`;
+      }
+    }
+
+    // Clic sur "Regarder 1 pub" dans la modale d'accès
+    document.getElementById('kib-gate-watch-ad-btn')?.addEventListener('click', () => {
+      closeAccessGateModal();
+      openRewardedAdFlowWithCallback(async () => {
+        // Créditer 15 minutes directement
+        try {
+          const u = JSON.parse(localStorage.getItem('kibangoutv_user') || '{}');
+          u.adFreeUntil = Math.max(Date.now(), Number(u.adFreeUntil || 0)) + 15 * 60000;
+          localStorage.setItem('kibangoutv_user', JSON.stringify(u));
+        } catch {}
+        showToastKib('🎬 +15 minutes de visionnage débloquées !');
+        // Relancer le contenu bloqué
+        if (window.__kibangouPendingPlayTarget) {
+          const t = window.__kibangouPendingPlayTarget;
+          window.__kibangouPendingPlayTarget = null;
+          setTimeout(() => t.click?.(), 300);
+        }
+      });
+    });
+
+    // Clic sur "Missions" dans la modale d'accès
+    document.getElementById('kib-gate-missions-btn')?.addEventListener('click', () => {
+      closeAccessGateModal();
+      openMissions();
+    });
+
+    document.getElementById('kib-gate-close')?.addEventListener('click', closeAccessGateModal);
+    document.getElementById('kib-gate-vip-btn')?.addEventListener('click', () => {
+      closeAccessGateModal();
+      location.hash = '#/plans';
+    });
+
+    // Version de Rewarded Ad avec callback optionnel
+    function openRewardedAdFlowWithCallback(onSuccess) {
+      openRewardedAdFlow();
+      const origSuccessFn = window.__kibRewardedOnSuccess;
+      window.__kibRewardedOnSuccess = () => {
+        if (typeof origSuccessFn === 'function') origSuccessFn();
+        if (typeof onSuccess === 'function') onSuccess();
+        window.__kibRewardedOnSuccess = null;
+      };
+    }
+
+    // Interception globale des clics sur films, séries et chaînes VIP
+    document.addEventListener('click', (e) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target) return;
+
+      const playTrigger = target.closest('.item-view .btn-hero-play, .item-view .ep-tile, .item-view .ep-card, .ch-row');
+      if (playTrigger) {
+        // Vérifier si l'utilisateur est exempté de pub / a du temps de visionnage
+        const u = JSON.parse(localStorage.getItem('kibangoutv_user') || 'null');
+        const hasTime = u && Math.max(Number(u.adFreeUntil || 0), Number(u.noAdsVipUntil || 0)) > Date.now();
+        if (!hasTime) {
+          // Bloquer l'action immédiate et afficher la Bottom Sheet
+          e.preventDefault();
+          e.stopPropagation();
+          openAccessGateModal(playTrigger);
+          return;
+        }
+      }
+    }, true);
+
+    /* ============================================================
+       OPTIMISATION FILMS & SÉRIES : COURSE PARALLÈLE & PRÉ-BUFFER
+       ============================================================ */
+    // 1. Pré-buffering de l'épisode suivant pour les séries
+    function setupNextEpisodePrebuffer() {
+      const video = document.querySelector('video.player-video');
+      if (!video || video.dataset.prebufferAttached === '1') return;
+      video.dataset.prebufferAttached = '1';
+
+      video.addEventListener('timeupdate', () => {
+        if (!video.duration || video.duration <= 0) return;
+        const progress = video.currentTime / video.duration;
+        const remainingSec = video.duration - video.currentTime;
+
+        // Déclencher le pré-buffering à 80% ou 2 minutes de la fin
+        if ((progress > 0.8 || remainingSec < 120) && !window.__kibangouNextEpisodePreloaded) {
+          window.__kibangouNextEpisodePreloaded = true;
+          const currentHash = location.hash || '';
+          const match = currentHash.match(/^#\/item\/([^/]+)\/series\/([^?]+)/);
+          if (match) {
+            const nextEpTile = document.querySelector('.ep-card.active + .ep-card, .ep-tile.active + .ep-tile');
+            if (nextEpTile) {
+              const nextTile = nextEpTile;
+              console.log('[KibangouTV] ⚡ Pré-chargement silencieux de l\'épisode suivant pour passage instantané...');
+              // Déclencher discrètement la résolution sans ouvrir de lecteur
+              const epId = nextTile.getAttribute('data-id') || nextTile.getAttribute('data-key');
+              if (epId) {
+                fetch(`/kibangou-addon/source/series/${encodeURIComponent(epId)}.json`, { cache: 'force-cache' }).catch(() => {});
+              }
+            }
+          }
+        }
+      });
+    }
+    window.addEventListener('kibangou-hls-attached', () => setTimeout(setupNextEpisodePrebuffer, 500));
+
+    /* ============================================================
+       FOOTBALL EN DIRECT : AUTO-REFRESH & PRONOSTICS KIBANGOU BET
+       ============================================================ */
+    let _footballRefreshTimer = null;
+    function setupFootballAutoRefresh() {
+      if (_footballRefreshTimer) clearInterval(_footballRefreshTimer);
+      if (location.hash !== '#/football') return;
+
+      _footballRefreshTimer = setInterval(async () => {
+        if (location.hash !== '#/football') { clearInterval(_footballRefreshTimer); return; }
+        try {
+          const r = await fetch('/api/football', { cache: 'no-store' });
+          if (!r.ok) return;
+          const data = await r.json();
+          const matches = data.matches || [];
+          // Mettre à jour les scores et statuts en direct sur les cartes existantes
+          matches.forEach(m => {
+            const cards = document.querySelectorAll('.fb-match-card');
+            cards.forEach(card => {
+              const text = card.textContent || '';
+              if (text.includes(m.home) && text.includes(m.away)) {
+                // Score
+                const scoreBadge = card.querySelector('span[style*="font-size:1.04rem"]');
+                if (scoreBadge && m.state === 'in') {
+                  scoreBadge.textContent = `${m.homeScore} - ${m.awayScore}`;
+                  scoreBadge.style.color = '#22C55E';
+                }
+                // Statut / minute en direct
+                const statusBadge = card.querySelector('.s-group-head span:last-child');
+                if (statusBadge && m.status) {
+                  statusBadge.textContent = `${m.state === 'in' ? 'EN DIRECT · ' : ''}${m.status}`;
+                }
+              }
+            });
+          });
+        } catch {}
+      }, 25000); // Rafraîchissement automatique toutes les 25 secondes
+    }
+    window.addEventListener('hashchange', () => {
+      if (location.hash === '#/football') setTimeout(setupFootballAutoRefresh, 1000);
+      else if (_footballRefreshTimer) clearInterval(_footballRefreshTimer);
+    });
+    if (location.hash === '#/football') setTimeout(setupFootballAutoRefresh, 1000);
   })();
   </script>
 </body>
