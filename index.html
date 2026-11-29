@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
@@ -1523,155 +1523,157 @@
           <line x1="21" y1="21" x2="16.2" y2="16.2"></line>
         </svg>
       </a>
-      <button type="button" class="m-header-icon-btn m-header-profile-btn" id="m-btn-profiles" title="Profils & Compte" aria-label="Profils & Compte" style="position:relative;display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);color:#fff;cursor:pointer;transition:background 0.2s,border-color 0.2s;">
-        <span id="kib-header-avatar-slot" style="width:24px;height:24px;border-radius:6px;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-            <circle cx="12" cy="7" r="4"></circle>
-          </svg>
+      <button type="button" id="m-btn-profile-avatar" title="Mon Profil" aria-label="Mon Profil" style="width:34px;height:34px;border-radius:50%;border:2px solid rgba(229,9,20,0.6);background:rgba(255,255,255,0.06);padding:0;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;box-shadow:0 2px 8px rgba(0,0,0,0.5);transition:transform 0.15s, border-color 0.15s;">
+        <span id="kib-header-avatar-slot" style="width:100%;height:100%;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:18px;">
+          👨‍🦱
         </span>
-        <span id="kib-header-profile-name" style="font-size:0.75rem;font-weight:600;max-width:75px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;">Profils</span>
-        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="color:#94A3B8;flex-shrink:0;"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
     </div>
   </header>
 
-  <!-- Menu Adaptatif Profils (Dropdown sur Desktop / Bottom Sheet sur Mobile) -->
-  <div id="kib-profile-menu-backdrop" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.65);backdrop-filter:blur(4px);z-index:9998;"></div>
-  <div id="kib-profile-menu" class="kib-adaptive-profile-menu" style="display:none;" role="menu" aria-label="Menu du profil">
-    <div class="kib-menu-drag-handle" style="display:none;"></div>
-    <!-- Entête Profil Actif -->
-    <div id="kib-menu-active-head" style="display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,0.08);">
-      <div id="kib-menu-avatar-slot" style="width:46px;height:46px;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(0,0,0,0.4);flex-shrink:0;"></div>
-      <div style="flex:1;min-width:0;">
-        <div style="display:flex;align-items:center;gap:6px;">
-          <div id="kib-menu-pname" style="color:#fff;font-size:0.95rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Principal</div>
-          <span id="kib-menu-pbadge" style="font-size:0.65rem;font-weight:700;padding:2px 6px;border-radius:4px;background:#E50914;color:#fff;white-space:nowrap;">Principal</span>
-        </div>
-        <div id="kib-menu-pemail" style="color:#94A3B8;font-size:0.75rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">–</div>
-      </div>
-      <button type="button" id="kib-menu-close-btn" style="background:none;border:none;color:#94A3B8;cursor:pointer;padding:4px;" aria-label="Fermer le menu">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+  <!-- Modal Latéral Droit (Profile Drawer) -->
+  <div id="kib-profile-drawer-backdrop" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.65);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);z-index:99998;opacity:0;transition:opacity 0.25s ease;"></div>
+  <aside id="kib-profile-drawer" class="kib-profile-right-drawer" style="display:none;" role="dialog" aria-label="Menu Profil et Compte">
+    <!-- Header Drawer -->
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:18px 20px;border-bottom:1px solid rgba(255,255,255,0.08);">
+      <div style="font-size:1.05rem;font-weight:800;color:#fff;letter-spacing:-0.01em;">Mon Profil</div>
+      <button type="button" id="kib-drawer-close-btn" style="background:rgba(255,255,255,0.08);border:none;color:#CBD5E1;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background 0.15s;" aria-label="Fermer">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
 
-    <!-- Limite d'écrans selon abonnement -->
-    <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;margin:8px 0;">
-      <div style="display:flex;align-items:center;gap:8px;">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-        <span style="font-size:0.75rem;color:#94A3B8;">Écrans simultanés :</span>
+    <!-- Active Profile Card -->
+    <div style="padding:22px 20px;display:flex;flex-direction:column;align-items:center;text-align:center;border-bottom:1px solid rgba(255,255,255,0.08);background:rgba(255,255,255,0.02);">
+      <div id="kib-drawer-avatar-slot" style="width:68px;height:68px;border-radius:50%;border:3px solid #E50914;overflow:hidden;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 20px rgba(229,9,20,0.35);margin-bottom:12px;background:#151C24;"></div>
+      <div style="display:flex;align-items:center;gap:8px;justify-content:center;margin-bottom:4px;">
+        <span id="kib-drawer-pname" style="color:#fff;font-size:1.1rem;font-weight:800;">Principal</span>
+        <span id="kib-drawer-pbadge" style="font-size:0.68rem;font-weight:700;padding:2px 7px;border-radius:999px;background:#E50914;color:#fff;">Principal</span>
       </div>
-      <span id="kib-menu-screens-txt" style="font-size:0.75rem;font-weight:700;color:#38BDF8;">1 / 1 (Gratuit)</span>
+      <div id="kib-drawer-pemail" style="color:#94A3B8;font-size:0.78rem;">–</div>
+
+      <!-- Live Screens Indicator -->
+      <div style="margin-top:14px;width:100%;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          <span style="font-size:0.78rem;color:#94A3B8;">Écrans autorisés</span>
+        </div>
+        <span id="kib-drawer-screens-txt" style="font-size:0.78rem;font-weight:700;color:#38BDF8;">1 / 1 (Gratuit)</span>
+      </div>
     </div>
 
-    <!-- Actions du Menu -->
-    <div style="display:flex;flex-direction:column;gap:5px;">
+    <!-- Navigation Drawer Actions -->
+    <div style="padding:16px 14px;display:flex;flex-direction:column;gap:6px;flex:1;overflow-y:auto;">
       <!-- Changer de profil -->
-      <button type="button" id="kib-menu-switch-profile" class="kib-menu-action-item" style="display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:8px;background:transparent;border:none;color:#fff;cursor:pointer;text-align:left;width:100%;transition:background 0.15s;">
-        <div style="width:30px;height:30px;border-radius:7px;background:rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <button type="button" id="kib-drawer-switch-profile" class="kib-drawer-item">
+        <div class="kib-drawer-icon" style="background:rgba(255,255,255,0.08);color:#fff;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
         </div>
         <div style="flex:1;">
-          <div style="font-size:0.83rem;font-weight:600;">Changer de profil</div>
-          <div style="font-size:0.7rem;color:#94A3B8;">Qui regarde KibangouTV ?</div>
+          <div style="font-size:0.86rem;font-weight:600;color:#fff;">Changer de profil</div>
+          <div style="font-size:0.72rem;color:#94A3B8;">Basculer ou créer un profil</div>
         </div>
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
       </button>
 
-      <!-- Mon Compte (visible / réservé au profil Principal) -->
-      <button type="button" id="kib-menu-account-btn" class="kib-menu-action-item" style="display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:8px;background:transparent;border:none;color:#fff;cursor:pointer;text-align:left;width:100%;transition:background 0.15s;">
-        <div style="width:30px;height:30px;border-radius:7px;background:rgba(229,9,20,0.12);display:flex;align-items:center;justify-content:center;color:#E50914;flex-shrink:0;">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <!-- Mon Portefeuille (Page Complète) -->
+      <button type="button" id="kib-drawer-wallet-btn" class="kib-drawer-item">
+        <div class="kib-drawer-icon" style="background:rgba(245,158,11,0.15);color:#F59E0B;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v12M15 9.5H10.5a2 2 0 0 0 0 4h3a2 2 0 0 1 0 4H9"/></svg>
+        </div>
+        <div style="flex:1;">
+          <div style="font-size:0.86rem;font-weight:600;color:#fff;">Mon Portefeuille</div>
+          <div style="font-size:0.72rem;color:#F59E0B;" id="kib-drawer-coins-txt">Coins & Récompenses</div>
+        </div>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+
+      <!-- Mon Compte (Settings) -->
+      <button type="button" id="kib-drawer-account-btn" class="kib-drawer-item">
+        <div class="kib-drawer-icon" style="background:rgba(229,9,20,0.12);color:#E50914;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </div>
         <div style="flex:1;">
           <div style="display:flex;align-items:center;gap:6px;">
-            <span style="font-size:0.83rem;font-weight:600;">Mon Compte</span>
-            <span id="kib-menu-account-lock-badge" style="display:none;font-size:0.65rem;color:#F59E0B;padding:1px 5px;border-radius:4px;background:rgba(245,158,11,0.12);">Principal seul</span>
+            <span style="font-size:0.86rem;font-weight:600;color:#fff;">Mon Compte</span>
+            <span id="kib-drawer-account-lock" style="display:none;font-size:0.65rem;color:#F59E0B;padding:1px 5px;border-radius:4px;background:rgba(245,158,11,0.12);">Principal</span>
           </div>
-          <div style="font-size:0.7rem;color:#94A3B8;">Abonnements, Formules & Paramètres</div>
+          <div style="font-size:0.72rem;color:#94A3B8;">Abonnements & Formules</div>
         </div>
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
       </button>
 
-      <!-- Code PIN du profil -->
-      <button type="button" id="kib-menu-pin-btn" class="kib-menu-action-item" style="display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:8px;background:transparent;border:none;color:#fff;cursor:pointer;text-align:left;width:100%;transition:background 0.15s;">
-        <div style="width:30px;height:30px;border-radius:7px;background:rgba(245,158,11,0.12);display:flex;align-items:center;justify-content:center;color:#F59E0B;flex-shrink:0;">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      <!-- Code PIN -->
+      <button type="button" id="kib-drawer-pin-btn" class="kib-drawer-item">
+        <div class="kib-drawer-icon" style="background:rgba(56,189,248,0.12);color:#38BDF8;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
         </div>
         <div style="flex:1;">
-          <div style="font-size:0.83rem;font-weight:600;">Verrouillage Code PIN</div>
-          <div id="kib-menu-pin-status" style="font-size:0.7rem;color:#94A3B8;">Sécuriser ce profil</div>
+          <div style="font-size:0.86rem;font-weight:600;color:#fff;">Code PIN</div>
+          <div id="kib-drawer-pin-status" style="font-size:0.72rem;color:#94A3B8;">Sécuriser ce profil</div>
         </div>
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
       </button>
 
       <!-- Déconnexion -->
-      <button type="button" id="kib-menu-logout-btn" class="kib-menu-action-item" style="display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:8px;background:transparent;border:none;color:#F87171;cursor:pointer;text-align:left;width:100%;transition:background 0.15s;margin-top:2px;border-top:1px solid rgba(255,255,255,0.06);">
-        <div style="width:30px;height:30px;border-radius:7px;background:rgba(239,68,68,0.12);display:flex;align-items:center;justify-content:center;color:#EF4444;flex-shrink:0;">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      <button type="button" id="kib-drawer-logout-btn" class="kib-drawer-item" style="margin-top:auto;border-top:1px solid rgba(255,255,255,0.08);padding-top:14px;">
+        <div class="kib-drawer-icon" style="background:rgba(239,68,68,0.12);color:#EF4444;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
         </div>
         <div style="flex:1;">
-          <div style="font-size:0.83rem;font-weight:600;">Déconnexion</div>
-          <div style="font-size:0.7rem;color:#EF4444;opacity:0.8;">Quitter cette session</div>
+          <div style="font-size:0.86rem;font-weight:600;color:#F87171;">Déconnexion</div>
+          <div style="font-size:0.72rem;color:#EF4444;opacity:0.8;">Quitter cette session</div>
         </div>
       </button>
     </div>
-  </div>
+  </aside>
   <style>
-    .kib-adaptive-profile-menu {
+    .kib-profile-right-drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 320px;
+      max-width: 86vw;
+      background: rgba(14, 19, 24, 0.96);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border-left: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: -10px 0 35px rgba(0, 0, 0, 0.85);
+      z-index: 99999;
+      display: flex !important;
+      flex-direction: column !important;
       box-sizing: border-box;
+      transform: translateX(100%);
+      transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
       font-family: system-ui, -apple-system, sans-serif;
     }
-    @media (min-width: 768px) {
-      .kib-adaptive-profile-menu {
-        position: fixed;
-        top: 56px;
-        right: 16px;
-        width: 320px;
-        background: #141822;
-        border: 1px solid rgba(255,255,255,0.12);
-        border-radius: 14px;
-        box-shadow: 0 16px 40px rgba(0,0,0,0.75);
-        z-index: 9999;
-        padding: 16px;
-        animation: kibMenuFade .2s ease-out;
-      }
+    .kib-profile-right-drawer.open {
+      transform: translateX(0) !important;
     }
-    @media (max-width: 767px) {
-      .kib-adaptive-profile-menu {
-        position: fixed;
-        bottom: 0;
-        left: 0;
-        right: 0;
-        width: 100%;
-        max-height: 85vh;
-        background: #12151d;
-        border-top: 1px solid rgba(255,255,255,0.15);
-        border-radius: 20px 20px 0 0;
-        box-shadow: 0 -10px 30px rgba(0,0,0,0.85);
-        z-index: 9999;
-        padding: 12px 18px 24px;
-        animation: kibSlideUp .25s cubic-bezier(0.16, 1, 0.3, 1);
-      }
-      .kib-adaptive-profile-menu .kib-menu-drag-handle {
-        display: block !important;
-        width: 40px;
-        height: 4px;
-        background: rgba(255,255,255,0.25);
-        border-radius: 999px;
-        margin: 0 auto 12px;
-      }
+    .kib-drawer-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      text-align: left;
+      width: 100%;
+      transition: background 0.15s;
     }
-    .kib-menu-action-item:hover {
-      background: rgba(255,255,255,0.06) !important;
+    .kib-drawer-item:hover {
+      background: rgba(255, 255, 255, 0.06);
     }
-    @keyframes kibSlideUp {
-      from { transform: translateY(100%); }
-      to { transform: translateY(0); }
-    }
-    @keyframes kibMenuFade {
-      from { opacity: 0; transform: translateY(-8px); }
-      to { opacity: 1; transform: translateY(0); }
+    .kib-drawer-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
     }
   </style>
 
@@ -1692,65 +1694,31 @@
     /* ========================================================
        LOGIQUE D'AUTHENTIFICATION ET SECURITE
        ======================================================== */
-    // Collection d'avatars vectoriels SVG HD (remplace les emojis par des visuels 3D/vectoriels épurés)
+    // Avatars de profils (Emojis circulaires dynamiques + photo personnalisée VIP)
     const KIB_AVATARS = {
-      avatar_1: {
-        id: "avatar_1",
-        label: "Ciné Rouge",
-        bg: "linear-gradient(135deg, #E50914 0%, #990000 100%)",
-        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="60%" height="60%"><rect x="2" y="2" width="20" height="20" rx="2.5"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="17" y1="7" x2="22" y2="7"/></svg>`
-      },
-      avatar_2: {
-        id: "avatar_2",
-        label: "VIP Gold",
-        bg: "linear-gradient(135deg, #F59E0B 0%, #B45309 100%)",
-        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="60%" height="60%"><path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/></svg>`
-      },
-      avatar_3: {
-        id: "avatar_3",
-        label: "Cyber Bleu",
-        bg: "linear-gradient(135deg, #2563EB 0%, #1E40AF 100%)",
-        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="60%" height="60%"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`
-      },
-      avatar_4: {
-        id: "avatar_4",
-        label: "Émeraude Star",
-        bg: "linear-gradient(135deg, #10B981 0%, #047857 100%)",
-        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="60%" height="60%"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`
-      },
-      avatar_5: {
-        id: "avatar_5",
-        label: "Kids Jeunesse",
-        bg: "linear-gradient(135deg, #8B5CF6 0%, #6D28D9 100%)",
-        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="60%" height="60%"><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="15" y1="13" x2="15.01" y2="13"/><line x1="18" y1="11" x2="18.01" y2="11"/><rect x="2" y="6" width="20" height="12" rx="6"/></svg>`
-      },
-      avatar_6: {
-        id: "avatar_6",
-        label: "Artiste Magenta",
-        bg: "linear-gradient(135deg, #EC4899 0%, #BE185D 100%)",
-        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="60%" height="60%"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`
-      }
+      avatar_1: { id: "avatar_1", emoji: "👨‍🦱", label: "Principal", bg: "linear-gradient(135deg, #E50914 0%, #990000 100%)" },
+      avatar_2: { id: "avatar_2", emoji: "👩", label: "Maman", bg: "linear-gradient(135deg, #EC4899 0%, #BE185D 100%)" },
+      avatar_3: { id: "avatar_3", emoji: "🧒", label: "Enfants", bg: "linear-gradient(135deg, #3B82F6 0%, #1D4ED8 100%)" },
+      avatar_4: { id: "avatar_4", emoji: "🎬", label: "Cinéphile", bg: "linear-gradient(135deg, #10B981 0%, #047857 100%)" },
+      avatar_5: { id: "avatar_5", emoji: "👑", label: "VIP King", bg: "linear-gradient(135deg, #F59E0B 0%, #B45309 100%)" },
+      avatar_6: { id: "avatar_6", emoji: "⭐", label: "Étoile", bg: "linear-gradient(135deg, #8B5CF6 0%, #6D28D9 100%)" }
     };
 
     window.kibangouRenderAvatar = function(p, size = 32) {
-      if (!p) return `<div style="width:${size}px;height:${size}px;border-radius:8px;background:#334155;display:inline-flex;align-items:center;justify-content:center;"><svg width="${Math.round(size*0.6)}" height="${Math.round(size*0.6)}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></div>`;
+      if (!p) {
+        return `<div style="width:${size}px;height:${size}px;border-radius:50%;background:#334155;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;"><span style="font-size:${Math.round(size*0.52)}px;">👤</span></div>`;
+      }
       if (p.customAvatar) {
         const safeUrl = String(p.customAvatar).replace(/"/g, '&quot;');
-        return `<div style="width:${size}px;height:${size}px;border-radius:8px;overflow:hidden;background:#1e293b;border:1.5px solid rgba(255,255,255,0.2);display:inline-flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.3);flex-shrink:0;">
-          <img src="${safeUrl}" alt="${(p.name||'').replace(/"/g, '&quot;')}" style="width:100%;height:100%;object-fit:cover;" onerror="this.parentElement.style.background='#E50914';this.style.display='none'" />
+        return `<div style="width:${size}px;height:${size}px;border-radius:50%;overflow:hidden;background:#1e293b;border:1.5px solid rgba(255,255,255,0.25);display:inline-flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.35);flex-shrink:0;">
+          <img src="${safeUrl}" alt="${(p.name||'').replace(/"/g, '&quot;')}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" onerror="this.parentElement.style.background='#E50914';this.style.display='none'" />
         </div>`;
       }
-      let key = p.avatar;
-      if (!KIB_AVATARS[key]) {
-        if (key === "🎭" || key === "avatar_2") key = "avatar_2";
-        else if (key === "⚡" || key === "avatar_3") key = "avatar_3";
-        else if (key === "🌟" || key === "avatar_4") key = "avatar_4";
-        else if (key === "🎮" || key === "avatar_5") key = "avatar_5";
-        else if (key === "🔥" || key === "avatar_6") key = "avatar_6";
-        else key = "avatar_1";
-      }
+      let key = p.avatar || "avatar_1";
       const def = KIB_AVATARS[key] || KIB_AVATARS.avatar_1;
-      return `<div style="width:${size}px;height:${size}px;border-radius:8px;background:${def.bg};display:inline-flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.3);flex-shrink:0;">${def.svg}</div>`;
+      const emoji = def ? def.emoji : (key.length <= 4 ? key : "👨‍🦱");
+      const bg = def ? def.bg : "linear-gradient(135deg, #E50914 0%, #990000 100%)";
+      return `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${bg};display:inline-flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.35);flex-shrink:0;overflow:hidden;font-size:${Math.round(size*0.54)}px;line-height:1;user-select:none;">${emoji}</div>`;
     };
 
     window.kibangouGetActiveProfile = function() {
@@ -1760,30 +1728,29 @@
       } catch { return null; }
     };
 
-    // Initialisation et gestion du menu adaptatif des profils
-    (function initProfileMenu() {
+    // Initialisation et gestion du tiroir latéral droit des profils (Modal Latéral Droit)
+    (function initProfileDrawer() {
       function refreshHeaderAvatar() {
         const p = window.kibangouGetActiveProfile() || { id: "prf_main", name: "Principal", avatar: "avatar_1", isMain: true };
         const slot = document.getElementById("kib-header-avatar-slot");
-        const nameEl = document.getElementById("kib-header-profile-name");
-        if (slot) slot.innerHTML = window.kibangouRenderAvatar(p, 24);
-        if (nameEl) nameEl.textContent = p.name || "Profil";
+        if (slot) slot.innerHTML = window.kibangouRenderAvatar(p, 34);
       }
 
-      function updateMenuData() {
+      function updateDrawerData() {
         const p = window.kibangouGetActiveProfile() || { id: "prf_main", name: "Principal", avatar: "avatar_1", isMain: true };
         const u = window.kibAuthUser || JSON.parse(localStorage.getItem("kibangoutv_user") || "{}");
         const isMain = Boolean(p.isMain);
 
-        const slot = document.getElementById("kib-menu-avatar-slot");
-        const nameEl = document.getElementById("kib-menu-pname");
-        const badgeEl = document.getElementById("kib-menu-pbadge");
-        const emailEl = document.getElementById("kib-menu-pemail");
-        const screensTxt = document.getElementById("kib-menu-screens-txt");
-        const lockBadge = document.getElementById("kib-menu-account-lock-badge");
-        const pinStatus = document.getElementById("kib-menu-pin-status");
+        const slot = document.getElementById("kib-drawer-avatar-slot");
+        const nameEl = document.getElementById("kib-drawer-pname");
+        const badgeEl = document.getElementById("kib-drawer-pbadge");
+        const emailEl = document.getElementById("kib-drawer-pemail");
+        const screensTxt = document.getElementById("kib-drawer-screens-txt");
+        const lockBadge = document.getElementById("kib-drawer-account-lock");
+        const pinStatus = document.getElementById("kib-drawer-pin-status");
+        const coinsTxt = document.getElementById("kib-drawer-coins-txt");
 
-        if (slot) slot.innerHTML = window.kibangouRenderAvatar(p, 46);
+        if (slot) slot.innerHTML = window.kibangouRenderAvatar(p, 68);
         if (nameEl) nameEl.textContent = p.name || "Principal";
         if (badgeEl) {
           badgeEl.textContent = isMain ? "Principal" : "Secondaire";
@@ -1808,62 +1775,86 @@
         }
 
         if (lockBadge) lockBadge.style.display = isMain ? "none" : "inline";
-        if (pinStatus) pinStatus.textContent = p.pin ? "Protégé par code PIN" : "Ajouter un code PIN";
-      }
+        if (pinStatus) pinStatus.textContent = p.pin ? "Verrouillé par code PIN" : "Sécuriser par code PIN";
 
-      function toggleMenu(show) {
-        const menu = document.getElementById("kib-profile-menu");
-        const backdrop = document.getElementById("kib-profile-menu-backdrop");
-        if (!menu) return;
-        const willShow = typeof show === "boolean" ? show : menu.style.display === "none";
-        if (willShow) {
-          updateMenuData();
-          menu.style.display = "flex";
-          if (backdrop) backdrop.style.display = "block";
-        } else {
-          menu.style.display = "none";
-          if (backdrop) backdrop.style.display = "none";
+        if (coinsTxt) {
+          const c = u._coins || u.coins || 0;
+          coinsTxt.textContent = `${c} coins disponibles`;
         }
       }
 
-      window.kibangouToggleProfileMenu = toggleMenu;
+      function toggleDrawer(show) {
+        const drawer = document.getElementById("kib-profile-drawer");
+        const backdrop = document.getElementById("kib-profile-drawer-backdrop");
+        if (!drawer) return;
+        const willShow = typeof show === "boolean" ? show : !drawer.classList.contains("open");
+        if (willShow) {
+          updateDrawerData();
+          drawer.style.display = "flex";
+          if (backdrop) {
+            backdrop.style.display = "block";
+            requestAnimationFrame(() => { backdrop.style.opacity = "1"; });
+          }
+          requestAnimationFrame(() => {
+            drawer.classList.add("open");
+          });
+        } else {
+          drawer.classList.remove("open");
+          if (backdrop) {
+            backdrop.style.opacity = "0";
+            setTimeout(() => { backdrop.style.display = "none"; }, 250);
+          }
+          setTimeout(() => {
+            if (!drawer.classList.contains("open")) drawer.style.display = "none";
+          }, 280);
+        }
+      }
+
+      window.kibangouToggleProfileMenu = toggleDrawer;
+      window.kibangouToggleProfileDrawer = toggleDrawer;
 
       document.addEventListener("DOMContentLoaded", () => {
         refreshHeaderAvatar();
 
-        const btn = document.getElementById("m-btn-profiles");
+        const btn = document.getElementById("m-btn-profile-avatar");
         if (btn) btn.addEventListener("click", (e) => {
           e.preventDefault();
           e.stopPropagation();
-          toggleMenu();
+          toggleDrawer();
         });
 
-        const closeBtn = document.getElementById("kib-menu-close-btn");
-        if (closeBtn) closeBtn.addEventListener("click", () => toggleMenu(false));
+        const closeBtn = document.getElementById("kib-drawer-close-btn");
+        if (closeBtn) closeBtn.addEventListener("click", () => toggleDrawer(false));
 
-        const backdrop = document.getElementById("kib-profile-menu-backdrop");
-        if (backdrop) backdrop.addEventListener("click", () => toggleMenu(false));
+        const backdrop = document.getElementById("kib-profile-drawer-backdrop");
+        if (backdrop) backdrop.addEventListener("click", () => toggleDrawer(false));
 
-        const switchBtn = document.getElementById("kib-menu-switch-profile");
+        const switchBtn = document.getElementById("kib-drawer-switch-profile");
         if (switchBtn) switchBtn.addEventListener("click", () => {
-          toggleMenu(false);
+          toggleDrawer(false);
           if (typeof window.kibangouShowProfilePicker === "function") window.kibangouShowProfilePicker();
         });
 
-        const accBtn = document.getElementById("kib-menu-account-btn");
+        const walletBtn = document.getElementById("kib-drawer-wallet-btn");
+        if (walletBtn) walletBtn.addEventListener("click", () => {
+          toggleDrawer(false);
+          location.hash = "#/wallet";
+        });
+
+        const accBtn = document.getElementById("kib-drawer-account-btn");
         if (accBtn) accBtn.addEventListener("click", () => {
           const p = window.kibangouGetActiveProfile();
           if (p && !p.isMain) {
             alert("Accès réservé au profil Principal. Pour gérer le compte et les abonnements, basculez d'abord sur le profil Principal.");
             return;
           }
-          toggleMenu(false);
+          toggleDrawer(false);
           location.hash = "#/settings";
         });
 
-        const pinBtn = document.getElementById("kib-menu-pin-btn");
+        const pinBtn = document.getElementById("kib-drawer-pin-btn");
         if (pinBtn) pinBtn.addEventListener("click", () => {
-          toggleMenu(false);
+          toggleDrawer(false);
           const p = window.kibangouGetActiveProfile();
           if (!p) return;
           const currentPin = p.pin || "";
@@ -1886,9 +1877,9 @@
           }).catch(() => alert("Erreur réseau."));
         });
 
-        const logoutBtn = document.getElementById("kib-menu-logout-btn");
+        const logoutBtn = document.getElementById("kib-drawer-logout-btn");
         if (logoutBtn) logoutBtn.addEventListener("click", () => {
-          toggleMenu(false);
+          toggleDrawer(false);
           if (confirm("Voulez-vous vraiment vous déconnecter ?")) {
             fetch("/api/auth?action=logout", { method: "POST" }).finally(() => {
               sessionStorage.removeItem("kibangou_active_profile");
@@ -4479,13 +4470,16 @@
                   </div>
                 </div>
                 <div style="font-size:0.78rem;color:#94A3B8;">${m.channels.length} chaîne(s) disponibles — Cliquez pour choisir une chaîne</div>
-                <!-- Kibangou Bet Pronostics -->
-                <div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.06);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                  <span style="font-size:0.75rem;font-weight:700;color:#CBD5E1;display:flex;align-items:center;gap:6px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 8h.01M8 8h.01M8 16h.01M16 16h.01M12 12h.01"/></svg>Pronostic (10 coins) :</span>
-                  <div style="display:flex;gap:6px;">
-                    <button type="button" class="fb-bet-btn" data-match="${escapeHtml(m.id)}" data-pick="home" style="padding:4px 10px;border-radius:6px;background:rgba(229,9,20,0.12);border:1px solid rgba(229,9,20,0.3);color:#fff;font-size:0.72rem;font-weight:700;cursor:pointer;">1 (x1.85)</button>
-                    <button type="button" class="fb-bet-btn" data-match="${escapeHtml(m.id)}" data-pick="draw" style="padding:4px 10px;border-radius:6px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#CBD5E1;font-size:0.72rem;font-weight:700;cursor:pointer;">N (x3.20)</button>
-                    <button type="button" class="fb-bet-btn" data-match="${escapeHtml(m.id)}" data-pick="away" style="padding:4px 10px;border-radius:6px;background:rgba(229,9,20,0.12);border:1px solid rgba(229,9,20,0.3);color:#fff;font-size:0.72rem;font-weight:700;cursor:pointer;">2 (x2.10)</button>
+                <!-- Kibangou Bet Pronostics (Cotes Dynamiques) -->
+                <div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.06);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                  <span style="font-size:0.75rem;font-weight:700;color:#CBD5E1;display:flex;align-items:center;gap:6px;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 8h.01M8 8h.01M8 16h.01M16 16h.01M12 12h.01"/></svg>
+                    Parier (1 N 2) :
+                  </span>
+                  <div class="fb-odds-group" data-match="${escapeHtml(m.id)}" style="display:flex;gap:6px;">
+                    <button type="button" class="fb-bet-btn" data-match="${escapeHtml(m.id)}" data-pick="home" data-odds="1.85" style="padding:5px 12px;border-radius:8px;background:#151C24;border:1px solid rgba(255,255,255,0.12);color:#CBD5E1;font-size:0.75rem;font-weight:700;cursor:pointer;transition:all 0.15s;">1 (x1.85)</button>
+                    <button type="button" class="fb-bet-btn" data-match="${escapeHtml(m.id)}" data-pick="draw" data-odds="3.20" style="padding:5px 12px;border-radius:8px;background:#151C24;border:1px solid rgba(255,255,255,0.12);color:#CBD5E1;font-size:0.75rem;font-weight:700;cursor:pointer;transition:all 0.15s;">N (x3.20)</button>
+                    <button type="button" class="fb-bet-btn" data-match="${escapeHtml(m.id)}" data-pick="away" data-odds="2.10" style="padding:5px 12px;border-radius:8px;background:#151C24;border:1px solid rgba(255,255,255,0.12);color:#CBD5E1;font-size:0.75rem;font-weight:700;cursor:pointer;transition:all 0.15s;">2 (x2.10)</button>
                   </div>
                 </div>
               </div>
@@ -4502,6 +4496,9 @@
             </div>
           `).join("");
 
+          // Mise à jour visuelle des boutons sélectionnés
+          updateOddsButtonsUi();
+
           body.querySelectorAll(".fb-match-card").forEach((card) => {
             card.addEventListener("click", (e) => {
               const betBtn = e.target.closest(".fb-bet-btn");
@@ -4509,17 +4506,9 @@
                 e.stopPropagation();
                 const matchId = betBtn.getAttribute("data-match");
                 const pick = betBtn.getAttribute("data-pick");
-                const pickLabel = pick === "home" ? "Victoire Domicile" : pick === "draw" ? "Match Nul" : "Victoire Extérieur";
-                // Simuler la mise de 10 coins
-                const u = JSON.parse(localStorage.getItem("kibangoutv_user") || "null");
-                if (!u || !u.email) {
-                  showToast("Connectez-vous pour parier vos coins !");
-                  return;
-                }
-                betBtn.style.background = "#22C55E";
-                betBtn.style.color = "#fff";
-                betBtn.textContent = `✓ ${betBtn.textContent}`;
-                showToast(`Pronostic validé (10 coins misés sur ${pickLabel}) !`);
+                const odds = parseFloat(betBtn.getAttribute("data-odds") || "1.85");
+                const matchObj = matches.find(x => x.id === matchId);
+                toggleBetSelection(matchObj, pick, odds);
                 return;
               }
 
@@ -4537,6 +4526,387 @@
               if (chBox) chBox.style.display = chBox.style.display === "flex" ? "none" : "flex";
             });
           });
+        };
+
+        // --- MOTEUR DE PARIS SPORTIFS COMBINÉS & PANIER FLOTTANT ---
+        window.__kibBetslip = window.__kibBetslip || { selections: new Map(), stake: 20 };
+
+        function toggleBetSelection(matchObj, pick, odds) {
+          if (!matchObj) return;
+          const matchId = matchObj.id;
+          const current = window.__kibBetslip.selections.get(matchId);
+
+          if (current && current.pick === pick) {
+            // Désélectionner (toggle off)
+            window.__kibBetslip.selections.delete(matchId);
+          } else {
+            // Remplacer ou ajouter : RÈGLE ABSOLUE = 1 SEULE CONDITION PAR MATCH DANS LE PANIER
+            const pickLabel = pick === "home" ? `1 (${matchObj.home})` : pick === "draw" ? "N (Match Nul)" : `2 (${matchObj.away})`;
+            window.__kibBetslip.selections.set(matchId, {
+              matchId,
+              home: matchObj.home,
+              away: matchObj.away,
+              league: matchObj.league,
+              pick,
+              pickLabel,
+              odds: Number(odds) || 1.85
+            });
+          }
+
+          updateOddsButtonsUi();
+          updateFloatingBetslipBtn();
+          renderBetslipDrawer();
+        }
+
+        function updateOddsButtonsUi() {
+          page.querySelectorAll(".fb-bet-btn").forEach((btn) => {
+            const mId = btn.getAttribute("data-match");
+            const pick = btn.getAttribute("data-pick");
+            const sel = window.__kibBetslip.selections.get(mId);
+
+            if (sel && sel.pick === pick) {
+              btn.style.background = "rgba(245,158,11,0.18)";
+              btn.style.borderColor = "#F59E0B";
+              btn.style.color = "#FDE047";
+              btn.style.boxShadow = "0 0 10px rgba(245,158,11,0.25)";
+            } else {
+              btn.style.background = "#151C24";
+              btn.style.borderColor = "rgba(255,255,255,0.12)";
+              btn.style.color = "#CBD5E1";
+              btn.style.boxShadow = "none";
+            }
+          });
+        }
+
+        // Création du bouton flottant "Ticket de Paris"
+        let floatingBtn = document.getElementById("fb-floating-betslip-btn");
+        if (!floatingBtn) {
+          floatingBtn = document.createElement("button");
+          floatingBtn.id = "fb-floating-betslip-btn";
+          floatingBtn.type = "button";
+          floatingBtn.style.cssText = "position:fixed;bottom:82px;right:20px;z-index:9999;display:none;align-items:center;gap:8px;padding:12px 18px;border-radius:999px;background:linear-gradient(135deg,#F59E0B 0%,#D97706 100%);color:#0E1318;font-weight:800;font-size:0.92rem;box-shadow:0 8px 24px rgba(245,158,11,0.4);border:none;cursor:pointer;transition:transform 0.15s, opacity 0.15s;";
+          floatingBtn.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z"/></svg><span id="fb-floating-betslip-text">Ticket (0)</span>`;
+          floatingBtn.addEventListener("click", () => toggleBetslipDrawer(true));
+          document.body.appendChild(floatingBtn);
+        }
+
+        function calculateTotalOdds() {
+          const list = Array.from(window.__kibBetslip.selections.values());
+          if (!list.length) return 1.0;
+          return list.reduce((acc, cur) => acc * (cur.odds || 1.0), 1.0);
+        }
+
+        function updateFloatingBetslipBtn() {
+          const count = window.__kibBetslip.selections.size;
+          const totalOdds = calculateTotalOdds();
+          if (floatingBtn) {
+            if (count > 0) {
+              floatingBtn.style.display = "flex";
+              document.getElementById("fb-floating-betslip-text").textContent = `Ticket (${count}) · Cote x${totalOdds.toFixed(2)}`;
+            } else {
+              floatingBtn.style.display = "none";
+            }
+          }
+        }
+
+        // Création du Drawer de Panier / Ticket de paris
+        let drawer = document.getElementById("fb-betslip-drawer");
+        let drawerBackdrop = document.getElementById("fb-betslip-backdrop");
+        if (!drawer) {
+          drawerBackdrop = document.createElement("div");
+          drawerBackdrop.id = "fb-betslip-backdrop";
+          drawerBackdrop.style.cssText = "display:none;position:fixed;inset:0;background:rgba(0,0,0,0.65);backdrop-filter:blur(4px);z-index:99998;opacity:0;transition:opacity 0.25s;";
+          drawerBackdrop.addEventListener("click", () => toggleBetslipDrawer(false));
+          document.body.appendChild(drawerBackdrop);
+
+          drawer = document.createElement("aside");
+          drawer.id = "fb-betslip-drawer";
+          drawer.style.cssText = "display:none;position:fixed;top:0;right:0;bottom:0;width:380px;max-width:92vw;background:#151C24;border-left:1px solid rgba(255,255,255,0.1);z-index:99999;box-shadow:-10px 0 40px rgba(0,0,0,0.7);transform:translateX(100%);transition:transform 0.25s cubic-bezier(0.16,1,0.3,1);display:flex;flex-direction:column;";
+          document.body.appendChild(drawer);
+        }
+
+        let _activeBetslipTab = "slip"; // "slip" | "history"
+
+        function toggleBetslipDrawer(open) {
+          if (open) {
+            drawer.style.display = "flex";
+            drawerBackdrop.style.display = "block";
+            requestAnimationFrame(() => {
+              drawerBackdrop.style.opacity = "1";
+              drawer.style.transform = "translateX(0)";
+            });
+            renderBetslipDrawer();
+          } else {
+            drawerBackdrop.style.opacity = "0";
+            drawer.style.transform = "translateX(100%)";
+            setTimeout(() => {
+              drawer.style.display = "none";
+              drawerBackdrop.style.display = "none";
+            }, 250);
+          }
+        }
+
+        function renderBetslipDrawer() {
+          if (!drawer) return;
+          const count = window.__kibBetslip.selections.size;
+          const totalOdds = calculateTotalOdds();
+          const stake = window.__kibBetslip.stake || 20;
+          const potentialGain = Math.round(stake * totalOdds);
+
+          let uObj = null;
+          try { uObj = JSON.parse(localStorage.getItem("kibangoutv_user") || "null"); } catch {}
+          const userCoins = uObj?._coins ?? 0;
+
+          drawer.innerHTML = `
+            <!-- Header Drawer -->
+            <div style="padding:16px 20px;border-bottom:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:space-between;">
+              <div style="display:flex;gap:12px;">
+                <button type="button" id="fb-tab-slip" style="background:none;border:none;font-size:0.98rem;font-weight:800;color:${_activeBetslipTab === "slip" ? "#F59E0B" : "#94A3B8"};cursor:pointer;border-bottom:2px solid ${_activeBetslipTab === "slip" ? "#F59E0B" : "transparent"};padding-bottom:4px;">
+                  Mon Panier (${count})
+                </button>
+                <button type="button" id="fb-tab-hist" style="background:none;border:none;font-size:0.98rem;font-weight:800;color:${_activeBetslipTab === "history" ? "#F59E0B" : "#94A3B8"};cursor:pointer;border-bottom:2px solid ${_activeBetslipTab === "history" ? "#F59E0B" : "transparent"};padding-bottom:4px;">
+                  Mes Tickets
+                </button>
+              </div>
+              <button type="button" id="fb-betslip-close" style="background:rgba(255,255,255,0.06);border:none;color:#94A3B8;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+
+            <!-- Body -->
+            <div style="flex:1;overflow-y:auto;padding:16px 20px;">
+              ${_activeBetslipTab === "slip" ? renderCouponTabContent(count, totalOdds, stake, potentialGain, userCoins) : renderHistoryTabContent()}
+            </div>
+          `;
+
+          // Bind tabs
+          drawer.querySelector("#fb-tab-slip")?.addEventListener("click", () => { _activeBetslipTab = "slip"; renderBetslipDrawer(); });
+          drawer.querySelector("#fb-tab-hist")?.addEventListener("click", () => { _activeBetslipTab = "history"; renderBetslipDrawer(); });
+          drawer.querySelector("#fb-betslip-close")?.addEventListener("click", () => toggleBetslipDrawer(false));
+
+          if (_activeBetslipTab === "slip") {
+            // Bind remove item
+            drawer.querySelectorAll(".fb-remove-pick").forEach((btn) => {
+              btn.addEventListener("click", () => {
+                const mid = btn.getAttribute("data-mid");
+                window.__kibBetslip.selections.delete(mid);
+                updateOddsButtonsUi();
+                updateFloatingBetslipBtn();
+                renderBetslipDrawer();
+              });
+            });
+
+            // Bind Vider tout
+            drawer.querySelector("#fb-clear-all-picks")?.addEventListener("click", () => {
+              window.__kibBetslip.selections.clear();
+              updateOddsButtonsUi();
+              updateFloatingBetslipBtn();
+              renderBetslipDrawer();
+            });
+
+            // Bind Quick Stake Chips
+            drawer.querySelectorAll(".fb-stake-chip").forEach((chip) => {
+              chip.addEventListener("click", () => {
+                const val = chip.getAttribute("data-val");
+                const num = val === "max" ? Math.max(10, userCoins) : Number(val);
+                window.__kibBetslip.stake = num;
+                renderBetslipDrawer();
+              });
+            });
+
+            // Stake Input
+            const stakeInput = drawer.querySelector("#fb-stake-input");
+            if (stakeInput) {
+              stakeInput.addEventListener("input", () => {
+                window.__kibBetslip.stake = Math.max(1, Number(stakeInput.value) || 10);
+                const newOdds = calculateTotalOdds();
+                const newGain = Math.round(window.__kibBetslip.stake * newOdds);
+                const gainEl = drawer.querySelector("#fb-potential-gain");
+                if (gainEl) gainEl.textContent = `${newGain.toLocaleString("fr-FR")} coins`;
+              });
+            }
+
+            // Bouton Valider
+            drawer.querySelector("#fb-submit-ticket-btn")?.addEventListener("click", async () => {
+              const u = JSON.parse(localStorage.getItem("kibangoutv_user") || "null");
+              if (!u || !u.email) {
+                showToast("Connectez-vous pour valider votre ticket !");
+                if (typeof window.__kibangouOpenAuthModal === "function") {
+                  window.__kibangouOpenAuthModal("Connectez-vous pour parier");
+                }
+                return;
+              }
+              const currentStake = window.__kibBetslip.stake || 20;
+              const selectionsArr = Array.from(window.__kibBetslip.selections.values());
+              if (!selectionsArr.length) {
+                showToast("Sélectionnez au moins un match !");
+                return;
+              }
+
+              const submitBtn = drawer.querySelector("#fb-submit-ticket-btn");
+              if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = "Validation..."; }
+
+              try {
+                const res = await fetch("/api/rewards?action=bet_place", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    stake: currentStake,
+                    selections: selectionsArr,
+                    totalOdds: totalOdds.toFixed(2),
+                    ticketId: `ticket_${Date.now()}`
+                  })
+                });
+                const data = await res.json().catch(() => ({}));
+
+                if (res.ok && data.success) {
+                  // Sauvegarder dans l'historique local des tickets
+                  const tickets = JSON.parse(localStorage.getItem("kibangou_tickets_history") || "[]");
+                  tickets.unshift({
+                    id: data.ticketId || `ticket_${Date.now()}`,
+                    date: Date.now(),
+                    stake: currentStake,
+                    totalOdds: totalOdds.toFixed(2),
+                    potentialGain: Math.round(currentStake * totalOdds),
+                    selections: selectionsArr,
+                    status: "En attente"
+                  });
+                  localStorage.setItem("kibangou_tickets_history", JSON.stringify(tickets));
+
+                  // Mettre à jour l'utilisateur local
+                  if (data.newBalance !== undefined) {
+                    u._coins = data.newBalance;
+                    localStorage.setItem("kibangoutv_user", JSON.stringify(u));
+                    const badge = document.getElementById("kib-coins-count");
+                    if (badge) badge.textContent = String(data.newBalance);
+                  }
+
+                  showToast(`🎉 Ticket validé ! Gain potentiel : ${Math.round(currentStake * totalOdds)} coins`);
+                  window.__kibBetslip.selections.clear();
+                  updateOddsButtonsUi();
+                  updateFloatingBetslipBtn();
+                  _activeBetslipTab = "history";
+                  renderBetslipDrawer();
+                } else {
+                  showToast(data.error || "Erreur lors de la validation du ticket.");
+                  if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = `Valider mon ticket (${currentStake} coins)`; }
+                }
+              } catch (e) {
+                showToast("Erreur de connexion au serveur.");
+                if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = `Valider mon ticket (${currentStake} coins)`; }
+              }
+            });
+          }
+        }
+
+        function renderCouponTabContent(count, totalOdds, stake, potentialGain, userCoins) {
+          if (count === 0) {
+            return `
+              <div style="padding:40px 10px;text-align:center;color:#94A3B8;">
+                <div style="width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,0.05);display:flex;align-items:center;justify-content:center;margin:0 auto 12px;">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z"/></svg>
+                </div>
+                <div style="font-weight:700;color:#fff;margin-bottom:6px;">Votre panier est vide</div>
+                <div style="font-size:0.82rem;line-height:1.4;">Cliquez sur les cotes d'un match (1, N, 2) pour composer votre combiné.</div>
+              </div>
+            `;
+          }
+
+          const picksHtml = Array.from(window.__kibBetslip.selections.values()).map(sel => `
+            <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:12px 14px;margin-bottom:10px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+                <span style="font-size:0.75rem;color:#94A3B8;font-weight:600;">${escapeHtml(sel.league || "Football")}</span>
+                <button type="button" class="fb-remove-pick" data-mid="${escapeHtml(sel.matchId)}" style="background:none;border:none;color:#94A3B8;cursor:pointer;padding:2px;font-size:0.9rem;" title="Supprimer">✕</button>
+              </div>
+              <div style="font-size:0.88rem;font-weight:700;color:#fff;margin-bottom:6px;">${escapeHtml(sel.home)} vs ${escapeHtml(sel.away)}</div>
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <span style="font-size:0.8rem;color:#FDE047;font-weight:700;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.25);padding:2px 8px;border-radius:6px;">${escapeHtml(sel.pickLabel)}</span>
+                <span style="font-size:0.86rem;font-weight:800;color:#fff;">x${sel.odds.toFixed(2)}</span>
+              </div>
+            </div>
+          `).join("");
+
+          return `
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+              <span style="font-size:0.82rem;color:#CBD5E1;font-weight:700;">${count} sélection${count > 1 ? "s (Combiné)" : " (Simple)"}</span>
+              <button type="button" id="fb-clear-all-picks" style="background:none;border:none;color:#EF4444;font-size:0.78rem;font-weight:700;cursor:pointer;">Vider le ticket</button>
+            </div>
+
+            <!-- Liste des sélections -->
+            <div style="margin-bottom:16px;">${picksHtml}</div>
+
+            <!-- Récapitulatif & Mise -->
+            <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:12px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <span style="font-size:0.86rem;color:#94A3B8;">Cote totale :</span>
+                <span style="font-size:1.15rem;font-weight:800;color:#F59E0B;">x${totalOdds.toFixed(2)}</span>
+              </div>
+
+              <div>
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+                  <span style="font-size:0.82rem;color:#94A3B8;">Mise (Coins) :</span>
+                  <span style="font-size:0.75rem;color:#CBD5E1;">Solde : <b>${userCoins} coins</b></span>
+                </div>
+                <input type="number" id="fb-stake-input" value="${stake}" min="5" step="5" style="width:100%;box-sizing:border-box;padding:9px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.12);background:#0E1318;color:#fff;font-weight:700;font-size:0.95rem;outline:none;">
+              </div>
+
+              <!-- Quick chips -->
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="fb-stake-chip" data-val="10" style="flex:1;padding:5px 0;border-radius:6px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);color:#CBD5E1;font-size:0.75rem;font-weight:700;cursor:pointer;">10</button>
+                <button type="button" class="fb-stake-chip" data-val="50" style="flex:1;padding:5px 0;border-radius:6px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);color:#CBD5E1;font-size:0.75rem;font-weight:700;cursor:pointer;">50</button>
+                <button type="button" class="fb-stake-chip" data-val="100" style="flex:1;padding:5px 0;border-radius:6px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);color:#CBD5E1;font-size:0.75rem;font-weight:700;cursor:pointer;">100</button>
+                <button type="button" class="fb-stake-chip" data-val="250" style="flex:1;padding:5px 0;border-radius:6px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);color:#CBD5E1;font-size:0.75rem;font-weight:700;cursor:pointer;">250</button>
+                <button type="button" class="fb-stake-chip" data-val="max" style="flex:1;padding:5px 0;border-radius:6px;background:rgba(245,158,11,0.15);border:1px solid rgba(245,158,11,0.3);color:#FDE047;font-size:0.75rem;font-weight:800;cursor:pointer;">Max</button>
+              </div>
+
+              <!-- Gain potentiel -->
+              <div style="display:flex;align-items:center;justify-content:space-between;border-top:1px solid rgba(255,255,255,0.08);padding-top:10px;">
+                <span style="font-size:0.86rem;color:#94A3B8;font-weight:600;">Gain potentiel :</span>
+                <span id="fb-potential-gain" style="font-size:1.15rem;font-weight:800;color:#22C55E;">${potentialGain.toLocaleString("fr-FR")} coins</span>
+              </div>
+            </div>
+
+            <button type="button" id="fb-submit-ticket-btn" style="margin-top:16px;width:100%;padding:13px;border-radius:12px;background:linear-gradient(135deg,#F59E0B 0%,#D97706 100%);color:#0E1318;font-weight:800;font-size:0.95rem;border:none;cursor:pointer;box-shadow:0 4px 16px rgba(245,158,11,0.35);transition:opacity 0.15s;">
+              Valider mon ticket (${stake} coins)
+            </button>
+          `;
+        }
+
+        function renderHistoryTabContent() {
+          const tickets = JSON.parse(localStorage.getItem("kibangou_tickets_history") || "[]");
+          if (!tickets.length) {
+            return `
+              <div style="padding:40px 10px;text-align:center;color:#94A3B8;">
+                <div style="font-weight:700;color:#fff;margin-bottom:6px;">Aucun ticket enregistré</div>
+                <div style="font-size:0.82rem;">Placez des paris sur les matchs pour les voir apparaître ici.</div>
+              </div>
+            `;
+          }
+
+          return tickets.map(t => {
+            const dateStr = new Date(t.date).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+            const selHtml = (t.selections || []).map(s => `
+              <div style="display:flex;justify-content:space-between;font-size:0.78rem;padding:3px 0;">
+                <span style="color:#CBD5E1;">${escapeHtml(s.home)} vs ${escapeHtml(s.away)} (${escapeHtml(s.pickLabel)})</span>
+                <span style="color:#F59E0B;font-weight:700;">x${Number(s.odds).toFixed(2)}</span>
+              </div>
+            `).join("");
+
+            return `
+              <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:12px;margin-bottom:12px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.06);padding-bottom:6px;">
+                  <span style="font-size:0.74rem;color:#94A3B8;">${dateStr}</span>
+                  <span style="font-size:0.72rem;font-weight:800;padding:2px 7px;border-radius:6px;background:rgba(245,158,11,0.15);color:#F59E0B;">${escapeHtml(t.status || "En cours")}</span>
+                </div>
+                <div style="margin-bottom:8px;">${selHtml}</div>
+                <div style="display:flex;align-items:center;justify-content:space-between;border-top:1px solid rgba(255,255,255,0.06);padding-top:6px;font-size:0.82rem;">
+                  <span style="color:#94A3B8;">Mise : <b style="color:#fff;">${t.stake} coins</b> (Cote x${t.totalOdds})</span>
+                  <span style="color:#22C55E;font-weight:800;">Gain : ${Number(t.potentialGain).toLocaleString("fr-FR")} coins</span>
+                </div>
+              </div>
+            `;
+          }).join("");
+        }
         };
 
         filterSelect.addEventListener("change", () => {
@@ -4964,12 +5334,272 @@
       });
     }
 
+    async function openWalletPage() {
+      const existing = document.getElementById("kibangou-wallet-page");
+      if (existing) existing.remove();
+      const page = document.createElement("div");
+      page.id = "kibangou-wallet-page";
+      page.className = "kibangou-fullpage";
+
+      page.innerHTML = `
+        <div style="max-width:880px;margin:0 auto;display:flex;flex-direction:column;gap:18px;">
+          <!-- Top Bar -->
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+            <div style="display:flex;align-items:center;gap:12px;">
+              <button type="button" id="kib-wallet-back-btn" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);color:#fff;width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;cursor:pointer;" aria-label="Retour">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+              </button>
+              <div>
+                <h1 style="margin:0;font-size:1.55rem;font-weight:800;color:#fff;letter-spacing:-0.01em;">Mon Portefeuille</h1>
+                <div style="font-size:0.82rem;color:#94A3B8;">Coins KibangouTV, Visionnage VIP & Historique</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Solde & Stats Cards -->
+          <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:14px;">
+            <div class="s-group" style="margin:0;padding:20px;background:#151C24;border:1px solid rgba(245,158,11,0.25);">
+              <div style="font-size:0.8rem;font-weight:700;color:#CBD5E1;margin-bottom:8px;display:flex;align-items:center;gap:8px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M12 6v12M15 9.5H10.5a2 2 0 0 0 0 4h3a2 2 0 0 1 0 4H9"/></svg>
+                <span>Solde de Coins</span>
+              </div>
+              <div id="wp-balance" style="font-size:2rem;font-weight:800;color:#FDE047;">–</div>
+              <div style="font-size:0.75rem;color:#94A3B8;margin-top:4px;">Gagnés via pubs et missions</div>
+            </div>
+
+            <div class="s-group" style="margin:0;padding:20px;background:#151C24;">
+              <div style="font-size:0.8rem;font-weight:700;color:#CBD5E1;margin-bottom:8px;display:flex;align-items:center;gap:8px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                <span>Total Cumulé Gagné</span>
+              </div>
+              <div id="wp-earned" style="font-size:1.8rem;font-weight:800;color:#fff;">–</div>
+              <div style="font-size:0.75rem;color:#94A3B8;margin-top:4px;">Total des récompenses obtenues</div>
+            </div>
+
+            <div class="s-group" style="margin:0;padding:20px;background:#151C24;">
+              <div style="font-size:0.8rem;font-weight:700;color:#CBD5E1;margin-bottom:8px;display:flex;align-items:center;gap:8px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                <span>Statut Visionnage Sans Pub</span>
+              </div>
+              <div id="wp-vip-status" style="font-size:1.15rem;font-weight:800;color:#38BDF8;">Chargement...</div>
+              <div id="wp-vip-sub" style="font-size:0.75rem;color:#94A3B8;margin-top:4px;">Visionnage fluide garanti</div>
+            </div>
+          </div>
+
+          <!-- Actions Rapides -->
+          <div class="s-group" style="margin:0;padding:18px 20px;background:#151C24;">
+            <div class="s-group-head" style="margin-bottom:12px;">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#E50914" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+              <span class="s-group-title">Gagner des Coins & Bonus</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));gap:10px;">
+              <button type="button" id="wp-btn-watch-ad" style="display:flex;align-items:center;justify-content:center;gap:8px;padding:12px 14px;border-radius:12px;background:#E50914;color:#fff;font-weight:700;font-size:0.88rem;cursor:pointer;border:none;box-shadow:0 4px 14px rgba(229,9,20,0.35);">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <span>Regarder 1 pub (+10 coins)</span>
+              </button>
+              <button type="button" id="wp-btn-missions" style="display:flex;align-items:center;justify-content:center;gap:8px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#fff;font-weight:700;font-size:0.88rem;cursor:pointer;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M7 4h10v6a5 5 0 0 1-10 0V4z"/></svg>
+                <span>Missions & Défis</span>
+              </button>
+              <button type="button" id="wp-btn-daily" style="display:flex;align-items:center;justify-content:center;gap:8px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#fff;font-weight:700;font-size:0.88rem;cursor:pointer;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#EC4899" stroke-width="2"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/></svg>
+                <span>Bonus Quotidien (7j)</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Section Conversion Coins → Temps VIP -->
+          <div class="s-group" style="margin:0;padding:18px 20px;background:#151C24;">
+            <div class="s-group-head" style="margin-bottom:6px;">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              <span class="s-group-title">Convertir mes Coins en Temps VIP Sans Pub</span>
+            </div>
+            <div style="font-size:0.8rem;color:#94A3B8;margin-bottom:14px;">Activez le mode VIP immédiatement sans carte bancaire ni Mobile Money.</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(140px, 1fr));gap:10px;" id="wp-convert-grid">
+              <!-- Rempli dynamiquement -->
+            </div>
+          </div>
+
+          <!-- Historique des Transactions -->
+          <div class="s-group" style="margin:0;padding:18px 20px;background:#151C24;">
+            <div class="s-group-head" style="justify-content:space-between;margin-bottom:12px;">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2"><path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="10"/></svg>
+                <span class="s-group-title">Historique des Transactions</span>
+              </div>
+              <button type="button" id="wp-refresh-history" style="background:none;border:none;color:#94A3B8;font-size:0.75rem;cursor:pointer;font-weight:600;">Actualiser</button>
+            </div>
+            <div id="wp-txn-list" style="display:flex;flex-direction:column;gap:8px;">
+              <div style="padding:14px;text-align:center;color:#94A3B8;font-size:0.84rem;">Chargement des transactions...</div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const fbHost = document.querySelector(".sidebar")?.parentElement || document.body;
+      fbHost.appendChild(page);
+
+      // Back navigation
+      page.querySelector("#kib-wallet-back-btn")?.addEventListener("click", () => {
+        if (history.length > 1) history.back();
+        else location.hash = "#/";
+      });
+
+      // Actions
+      page.querySelector("#wp-btn-watch-ad")?.addEventListener("click", () => window.kibReward?.openRewardedAdFlow());
+      page.querySelector("#wp-btn-missions")?.addEventListener("click", () => window.kibReward?.openMissions());
+      page.querySelector("#wp-btn-daily")?.addEventListener("click", () => window.kibReward?.openDailyBonus());
+      page.querySelector("#wp-refresh-history")?.addEventListener("click", () => loadWalletPageData(page));
+
+      await loadWalletPageData(page);
+    }
+
+    async function loadWalletPageData(page) {
+      let uObj = null;
+      try { uObj = JSON.parse(localStorage.getItem("kibangoutv_user") || "null"); } catch {}
+
+      if (!uObj?.email) {
+        page.querySelector("#wp-balance").textContent = "0 coin";
+        page.querySelector("#wp-earned").textContent = "0";
+        page.querySelector("#wp-vip-status").textContent = "Non connecté";
+        page.querySelector("#wp-txn-list").innerHTML = '<div style="padding:14px;text-align:center;color:#94A3B8;font-size:0.84rem;">Connectez-vous pour consulter votre solde et votre historique.</div>';
+        return;
+      }
+
+      // VIP Status calculation
+      const vipUntil = Math.max(Number(uObj.adFreeUntil || 0), Number(uObj.noAdsVipUntil || 0));
+      const isVip = vipUntil > Date.now();
+      const statusEl = page.querySelector("#wp-vip-status");
+      const subEl = page.querySelector("#wp-vip-sub");
+
+      if (isVip) {
+        const remainingMs = vipUntil - Date.now();
+        const remHours = Math.floor(remainingMs / 3600000);
+        const remMin = Math.floor((remainingMs % 3600000) / 60000);
+        statusEl.textContent = "Actif (Sans pub)";
+        statusEl.style.color = "#22C55E";
+        subEl.textContent = `Temps restant : ${remHours > 0 ? `${remHours}h ` : ""}${remMin} min`;
+      } else {
+        statusEl.textContent = "Inactif";
+        statusEl.style.color = "#94A3B8";
+        subEl.textContent = "0 min sans pub disponible";
+      }
+
+      try {
+        const [walRes, txRes, cfgRes] = await Promise.all([
+          fetch("/api/rewards?action=wallet", { credentials: "same-origin" }).then(r => r.json()).catch(() => ({})),
+          fetch("/api/rewards?action=history", { credentials: "same-origin" }).then(r => r.json()).catch(() => ({})),
+          fetch("/api/rewards?action=config", { credentials: "same-origin" }).then(r => r.json()).catch(() => ({}))
+        ]);
+
+        const w = walRes?.wallet || {};
+        const coins = w.coins ?? uObj._coins ?? 0;
+        page.querySelector("#wp-balance").textContent = `${coins.toLocaleString("fr-FR")} coins`;
+        page.querySelector("#wp-earned").textContent = `${(w.earned ?? 0).toLocaleString("fr-FR")}`;
+
+        // Conversion grid
+        const rates = cfgRes?.config?.conversionRates || [
+          { coins: 20, minutes: 15 },
+          { coins: 50, minutes: 45 },
+          { coins: 100, minutes: 120 },
+          { coins: 250, minutes: 360 },
+          { coins: 500, minutes: 1440 }
+        ];
+
+        const grid = page.querySelector("#wp-convert-grid");
+        if (grid) {
+          grid.innerHTML = rates.map(r => {
+            const h = r.minutes >= 60 ? `${Math.round(r.minutes/60)}h` : `${r.minutes} min`;
+            return `
+              <button type="button" class="wp-redeem-btn" data-coins="${r.coins}" data-min="${r.minutes}" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,0.1);background:rgba(255,255,255,0.04);color:#fff;cursor:pointer;transition:all 0.15s;">
+                <span style="font-size:0.95rem;font-weight:800;color:#FDE047;">${r.coins} coins</span>
+                <span style="font-size:0.75rem;color:#CBD5E1;font-weight:600;">→ ${h} VIP</span>
+              </button>
+            `;
+          }).join("");
+
+          grid.querySelectorAll(".wp-redeem-btn").forEach(btn => {
+            btn.addEventListener("click", async () => {
+              const reqCoins = Number(btn.getAttribute("data-coins"));
+              const reqMin = Number(btn.getAttribute("data-min"));
+              btn.disabled = true;
+              btn.style.opacity = "0.5";
+
+              try {
+                const res = await fetch("/api/rewards?action=redeem", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ coins: reqCoins })
+                });
+                const d = await res.json().catch(() => ({}));
+                if (res.ok && d.success) {
+                  showToast(`✓ ${reqCoins} coins convertis en ${reqMin >= 60 ? `${Math.round(reqMin/60)}h` : `${reqMin} min`} VIP !`);
+                  try {
+                    const u = JSON.parse(localStorage.getItem("kibangoutv_user") || "{}");
+                    u.adFreeUntil = d.newAdFreeUntil || (Date.now() + reqMin * 60000);
+                    u._coins = d.newBalance;
+                    localStorage.setItem("kibangoutv_user", JSON.stringify(u));
+                  } catch {}
+                  await loadWalletPageData(page);
+                } else {
+                  showToast(d.error || "Solde insuffisant pour cette conversion.");
+                }
+              } catch (e) {
+                showToast("Erreur lors de la conversion.");
+              } finally {
+                btn.disabled = false;
+                btn.style.opacity = "1";
+              }
+            });
+          });
+        }
+
+        // Transactions list (ZÉRO "undefined coins")
+        const txns = txRes?.transactions || [];
+        const txnList = page.querySelector("#wp-txn-list");
+        if (txnList) {
+          if (!txns.length) {
+            txnList.innerHTML = '<div style="padding:14px;text-align:center;color:#94A3B8;font-size:0.84rem;">Aucune transaction enregistrée pour le moment.</div>';
+          } else {
+            txnList.innerHTML = txns.slice(0, 30).map(t => {
+              const amt = Number(t.amount ?? t.coins ?? 0);
+              const isPlus = amt > 0;
+              const rawDate = t.date ?? t.ts;
+              let dateStr = "";
+              if (rawDate) {
+                try {
+                  dateStr = new Date(rawDate).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+                } catch {}
+              }
+              const desc = t.description || t.note || t.type || "Récompense";
+
+              return `
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);">
+                  <div>
+                    <div style="font-size:0.86rem;font-weight:700;color:#fff;">${escapeHtml(desc)}</div>
+                    <div style="font-size:0.74rem;color:#94A3B8;margin-top:2px;">${escapeHtml(dateStr)}</div>
+                  </div>
+                  <span style="font-size:0.92rem;font-weight:800;color:${isPlus ? "#22C55E" : "#EF4444"};">
+                    ${isPlus ? "+" : ""}${amt} coins
+                  </span>
+                </div>
+              `;
+            }).join("");
+          }
+        }
+      } catch (err) {
+        console.warn("Wallet page load error:", err);
+      }
+    }
+
     function syncCustomPages() {
       const h = location.hash || "";
       if (h === "#/football") openFootballPage();
       else document.getElementById("kibangou-football-page")?.remove();
       if (h === "#/plans") openPlansPage();
       else document.getElementById("kibangou-plans-page")?.remove();
+      if (h === "#/wallet") openWalletPage();
+      else document.getElementById("kibangou-wallet-page")?.remove();
     }
     window.addEventListener("hashchange", syncCustomPages);
     syncCustomPages();
@@ -5684,33 +6314,21 @@
       if (!actions) { setTimeout(tryInject, 300); return; }
       if (document.getElementById("kib-coins-badge")) return;
 
-      // Bouton sélecteur de profils adaptatif
-      const profBtn = document.createElement("button");
-      profBtn.id = "kib-profiles-header-btn";
-      profBtn.type = "button";
-      profBtn.title = "Profils & Compte";
-      profBtn.setAttribute("aria-label", "Profils & Compte");
-      profBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#fff;font-size:0.78rem;cursor:pointer;margin-right:4px;";
-      profBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg><span style="font-weight:600;">Profils</span>`;
-      profBtn.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (typeof window.kibangouToggleProfileMenu === "function") {
-          window.kibangouToggleProfileMenu();
-        } else if (typeof window.kibangouShowProfilePicker === "function") {
-          window.kibangouShowProfilePicker();
-        }
-      });
-      actions.insertBefore(profBtn, actions.firstChild);
-
       const btn = document.createElement("button");
       btn.id = "kib-coins-badge";
       btn.type = "button";
       btn.setAttribute("aria-label", "Mon portefeuille de coins");
-      btn.style.cssText = "display:none;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.3);color:#FDE047;font-size:0.78rem;cursor:pointer;margin-right:4px;";
+      btn.style.cssText = "display:none;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.3);color:#FDE047;font-size:0.78rem;cursor:pointer;margin-right:6px;";
       btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2.5"><circle cx="12" cy="12" r="10" fill="rgba(245,158,11,0.2)"/><path d="M12 6v12M15 9.5H10.5a2 2 0 0 0 0 4h3a2 2 0 0 1 0 4H9"/></svg><span id="kib-coins-count" style="font-weight:700;">0</span>`;
-      btn.addEventListener("click", () => window.kibReward?.openWallet());
-      actions.insertBefore(btn, profBtn);
+      btn.addEventListener("click", () => {
+        location.hash = "#/wallet";
+      });
+      const avatarBtn = document.getElementById("m-btn-profile-avatar");
+      if (avatarBtn) {
+        actions.insertBefore(btn, avatarBtn);
+      } else {
+        actions.appendChild(btn);
+      }
     }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", tryInject);
     else tryInject();
@@ -5868,39 +6486,38 @@
   </div>
 
   <!-- Access Gate Modal (1 Pub = 15 min de visionnage gratuit) -->
-  <div id="kib-access-gate-modal" class="kib-modal-backdrop" role="dialog" aria-modal="true" aria-label="Débloquer ce contenu">
-    <div class="kib-modal">
+  <div id="kib-access-gate-modal" class="kib-modal-backdrop" role="dialog" aria-modal="true" aria-label="Débloquer ce contenu" style="background:rgba(0,0,0,0.65);backdrop-filter:blur(25px);-webkit-backdrop-filter:blur(25px);">
+    <div class="kib-modal" style="background:rgba(21,28,36,0.88);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);border:1px solid rgba(255,255,255,0.12);box-shadow:0 24px 60px rgba(0,0,0,0.7);border-radius:24px;max-width:420px;">
       <div class="kib-modal-handle"></div>
-      <div class="kib-modal-header">
-        <div class="kib-modal-title" style="display:flex;align-items:center;gap:8px;">
+      <div class="kib-modal-header" style="border-bottom:1px solid rgba(255,255,255,0.08);padding:14px 20px;">
+        <div class="kib-modal-title" style="display:flex;align-items:center;gap:8px;font-size:1rem;color:#fff;font-weight:700;">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#E50914" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          Débloquer ce contenu
+          Débloquer la lecture
         </div>
         <button class="kib-modal-close" id="kib-gate-close" aria-label="Fermer">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
-      <div style="padding:16px 20px 8px; text-align:center;">
-        <div style="width:52px;height:52px;border-radius:16px;background:rgba(229,9,20,0.12);border:1px solid rgba(229,9,20,0.3);margin:0 auto 12px;display:flex;align-items:center;justify-content:center;">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#E50914" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <div style="padding:16px 20px 20px;text-align:center;">
+        <div style="width:48px;height:48px;border-radius:50%;background:rgba(229,9,20,0.12);border:1px solid rgba(229,9,20,0.25);margin:0 auto 10px;display:flex;align-items:center;justify-content:center;">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E50914" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         </div>
-        <div style="font-weight:800;font-size:1.1rem;color:#fff;margin-bottom:6px;">Visionnage Gratuit avec KibangouTV</div>
-        <div id="kib-gate-desc" style="font-size:0.84rem;color:#94A3B8;line-height:1.5;max-width:340px;margin:0 auto 14px;">
-          Regardez une courte vidéo publicitaire pour débloquer 15 minutes de visionnage gratuit sans interruption.
+        <div style="font-weight:800;font-size:1.05rem;color:#fff;margin-bottom:4px;">15 minutes de direct gratuit</div>
+        <div id="kib-gate-desc" style="font-size:0.82rem;color:#94A3B8;line-height:1.4;margin-bottom:12px;">
+          Regardez 1 courte vidéo pour lancer la lecture sans coupure.
         </div>
-        <div id="kib-gate-ad-count" style="display:inline-block;padding:4px 12px;border-radius:999px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);font-size:0.75rem;font-weight:700;color:#CBD5E1;margin-bottom:18px;">
+        <div id="kib-gate-ad-count" style="display:inline-block;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);font-size:0.72rem;font-weight:700;color:#CBD5E1;margin-bottom:16px;">
           Chargement du quota...
         </div>
         <div style="display:flex;flex-direction:column;gap:10px;">
-          <button type="button" id="kib-gate-watch-ad-btn" class="kib-chest-btn" style="width:100%;font-size:0.95rem;padding:12px;">
-            ▶ Regarder 1 pub (+15 min gratuites)
+          <button type="button" id="kib-gate-watch-ad-btn" style="width:100%;display:flex;align-items:center;justify-content:center;text-align:center;padding:13px 16px;border-radius:12px;background:#E50914;color:#fff;font-weight:700;font-size:0.95rem;cursor:pointer;border:none;box-shadow:0 4px 14px rgba(229,9,20,0.35);transition:transform 0.15s, opacity 0.15s;">
+            ▶ Regarder la pub (15 min gratuites)
           </button>
-          <button type="button" id="kib-gate-missions-btn" class="kib-chest-btn" style="display:none;width:100%;font-size:0.92rem;padding:12px;background:linear-gradient(135deg,#3B82F6 0%,#1D4ED8 100%);box-shadow:0 4px 14px rgba(59,130,246,0.35);">
+          <button type="button" id="kib-gate-missions-btn" style="display:none;width:100%;align-items:center;justify-content:center;text-align:center;padding:12px 16px;border-radius:12px;background:linear-gradient(135deg,#3B82F6 0%,#1D4ED8 100%);color:#fff;font-weight:700;font-size:0.92rem;cursor:pointer;border:none;">
             Remplir les Missions (Gagner du temps)
           </button>
-          <button type="button" id="kib-gate-vip-btn" class="kib-convert-btn" style="width:100%;flex-direction:row;justify-content:center;gap:8px;padding:12px;border-color:rgba(255,255,255,0.14);background:rgba(255,255,255,0.05);">
-            <span>Passer au Mode VIP</span>
-            <span style="font-size:0.8rem;color:#CBD5E1;">(Sans pub dès 200 FCFA)</span>
+          <button type="button" id="kib-gate-vip-btn" style="width:100%;display:flex;align-items:center;justify-content:center;text-align:center;padding:11px 16px;border-radius:12px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.04);color:#CBD5E1;font-size:0.84rem;font-weight:600;cursor:pointer;transition:background 0.15s;">
+            Passer au Mode VIP (Sans pub dès 200 FCFA)
           </button>
         </div>
       </div>
@@ -5993,8 +6610,7 @@
 
     /* ===================== WALLET ===================== */
     async function openWallet() {
-      openModal('kib-wallet-modal');
-      await loadWallet();
+      location.hash = '#/wallet';
     }
 
     async function loadWallet() {
@@ -6043,11 +6659,13 @@
         return;
       }
       txnList.innerHTML = txns.slice(0, 20).map(t => {
-        const plus = t.amount > 0;
-        const dateStr = t.date ? new Date(t.date).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }) : '';
+        const amt = Number(t.amount ?? t.coins ?? 0);
+        const plus = amt > 0;
+        const rawDate = t.date ?? t.ts;
+        const dateStr = rawDate ? new Date(rawDate).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }) : '';
         return `<div class="kib-txn-row">
-          <div><div class="kib-txn-desc">${t.description || t.type || '–'}</div><div class="kib-txn-date">${dateStr}</div></div>
-          <span class="kib-txn-amt ${plus ? 'plus' : 'minus'}">${plus ? '+' : ''}${t.amount} coins</span>
+          <div><div class="kib-txn-desc">${t.description || t.note || t.type || '–'}</div><div class="kib-txn-date">${dateStr}</div></div>
+          <span class="kib-txn-amt ${plus ? 'plus' : 'minus'}">${plus ? '+' : ''}${amt} coins</span>
         </div>`;
       }).join('');
     }
@@ -6469,12 +7087,8 @@
     }
 
     async function updateAccessGateUi() {
-      const u = JSON.parse(localStorage.getItem('kibangoutv_user') || 'null');
-      let dailyWatched = 0;
-      try {
-        const data = await apiFetch(`${API.rewards}?action=wallet`);
-        dailyWatched = data?.wallet?.dailyAdsWatched || 0;
-      } catch {}
+      const todayStr = new Date().toISOString().slice(0, 10);
+      let dailyWatched = Number(localStorage.getItem('kib_stream_ads_' + todayStr) || 0);
 
       const maxAds = 15;
       const countEl = document.getElementById('kib-gate-ad-count');
@@ -6486,42 +7100,77 @@
 
       if (dailyWatched >= maxAds) {
         if (watchBtn) watchBtn.style.display = 'none';
-        if (missionBtn) missionBtn.style.display = 'inline-flex';
-        if (descEl) descEl.innerHTML = `<span style="color:#E50914;font-weight:700;">Limite de 15 pubs atteinte pour aujourd'hui !</span><br>Gagnez des coins en accomplissant des missions sur la page AD REWARD & EARN pour continuer à regarder.`;
+        if (missionBtn) {
+          missionBtn.style.display = 'inline-flex';
+          missionBtn.style.justifyContent = 'center';
+        }
+        if (descEl) descEl.innerHTML = `<span style="color:#E50914;font-weight:700;">Limite de 15 pubs atteinte pour aujourd'hui !</span><br>Gagnez des coins ou passez VIP pour continuer.`;
       } else {
         if (watchBtn) {
-          watchBtn.style.display = 'inline-flex';
-          watchBtn.textContent = `▶ Regarder 1 pub (+15 min gratuites)`;
+          watchBtn.style.display = 'flex';
+          watchBtn.disabled = false;
+          watchBtn.innerHTML = `▶ Regarder la pub (15 min gratuites)`;
         }
         if (missionBtn) missionBtn.style.display = 'none';
-        if (descEl) descEl.textContent = `Regardez une courte vidéo publicitaire pour débloquer 15 minutes de visionnage gratuit sans interruption.`;
+        if (descEl) descEl.textContent = `Regardez 1 courte vidéo pour lancer la lecture sans coupure.`;
       }
     }
 
-    // Clic sur "Regarder 1 pub" dans la modale d'accès
+    // Clic DIRECT sur "Regarder 1 pub" dans la modale d'accès : AUCUNE MODALE INTERMÉDIAIRE !
+    let _directAdTimer = null;
     document.getElementById('kib-gate-watch-ad-btn')?.addEventListener('click', () => {
-      closeAccessGateModal();
-      openRewardedAdFlowWithCallback(async () => {
-        // Créditer 15 minutes directement
-        try {
-          const u = JSON.parse(localStorage.getItem('kibangoutv_user') || '{}');
-          u.adFreeUntil = Math.max(Date.now(), Number(u.adFreeUntil || 0)) + 15 * 60000;
-          localStorage.setItem('kibangoutv_user', JSON.stringify(u));
-        } catch {}
-        showToastKib('+15 minutes de visionnage débloquées !');
-        // Relancer le contenu bloqué
-        if (window.__kibangouPendingPlayTarget) {
-          const t = window.__kibangouPendingPlayTarget;
-          window.__kibangouPendingPlayTarget = null;
-          setTimeout(() => t.click?.(), 300);
+      const btn = document.getElementById('kib-gate-watch-ad-btn');
+      if (!btn || btn.disabled) return;
+
+      btn.disabled = true;
+      let count = 8;
+      btn.innerHTML = `<span style="display:flex;align-items:center;justify-content:center;gap:6px;">⏳ Déblocage en cours... <b>${count}s</b></span>`;
+
+      // Ouverture publicitaire discrète Adsterra pour monétisation
+      const adUrl = 'https://www.effectiveratecpm.com/eqy75k66?key=d2fa0b56b39e9e6b2b31f07be4cd5b9b';
+      let adWin = null;
+      try {
+        adWin = window.open(adUrl, 'kibangou_ad_stream', 'width=420,height=340,toolbar=no,location=no');
+      } catch {}
+
+      if (_directAdTimer) clearInterval(_directAdTimer);
+      _directAdTimer = setInterval(() => {
+        count--;
+        if (count > 0) {
+          btn.innerHTML = `<span style="display:flex;align-items:center;justify-content:center;gap:6px;">⏳ Déblocage en cours... <b>${count}s</b></span>`;
+        } else {
+          clearInterval(_directAdTimer);
+          _directAdTimer = null;
+          try { adWin?.close(); } catch {}
+
+          // 1. Créditer 15 minutes de streaming gratuit (SÉPARÉ des coins du wallet)
+          const todayStr = new Date().toISOString().slice(0, 10);
+          let prev = Number(localStorage.getItem('kib_stream_ads_' + todayStr) || 0);
+          localStorage.setItem('kib_stream_ads_' + todayStr, String(prev + 1));
+
+          try {
+            const u = JSON.parse(localStorage.getItem('kibangoutv_user') || '{}');
+            u.adFreeUntil = Math.max(Date.now(), Number(u.adFreeUntil || 0)) + 15 * 60000;
+            localStorage.setItem('kibangoutv_user', JSON.stringify(u));
+          } catch {}
+
+          closeAccessGateModal();
+          showToastKib('✓ 15 minutes de visionnage débloquées !');
+
+          // 2. Lancer immédiatement et directement le contenu vidéo bloqué !
+          if (window.__kibangouPendingPlayTarget) {
+            const target = window.__kibangouPendingPlayTarget;
+            window.__kibangouPendingPlayTarget = null;
+            setTimeout(() => target.click?.(), 250);
+          }
         }
-      });
+      }, 1000);
     });
 
     // Clic sur "Missions" dans la modale d'accès
     document.getElementById('kib-gate-missions-btn')?.addEventListener('click', () => {
       closeAccessGateModal();
-      openMissions();
+      location.hash = '#/wallet';
     });
 
     document.getElementById('kib-gate-close')?.addEventListener('click', closeAccessGateModal);

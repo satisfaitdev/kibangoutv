@@ -135,7 +135,16 @@ async function saveWallet(email, wallet) {
 
 async function appendTxn(txn) {
   const list = (await storeGet(KEY_TXNS, [])) || [];
-  list.unshift(txn);
+  const normalized = {
+    ...txn,
+    amount: txn.amount != null ? txn.amount : (txn.coins != null ? txn.coins : 0),
+    coins: txn.coins != null ? txn.coins : (txn.amount != null ? txn.amount : 0),
+    date: txn.date || txn.ts || Date.now(),
+    ts: txn.ts || txn.date || Date.now(),
+    description: txn.description || txn.note || txn.type || "Transaction",
+    note: txn.note || txn.description || txn.type || "Transaction"
+  };
+  list.unshift(normalized);
   await storeSet(KEY_TXNS, list.slice(0, MAX_TXNS));
 }
 
@@ -147,7 +156,7 @@ async function creditCoins(email, amount, note, type, ref) {
 
   await appendTxn({
     id: `tx_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`,
-    email, type, coins: +amount, note, ref, ts: Date.now()
+    email, type, coins: +amount, amount: +amount, note, description: note, ref, ts: Date.now(), date: Date.now()
   });
   return wallet.coins;
 }
@@ -310,7 +319,16 @@ export async function GET(request) {
 
   if (action === "wallet" || !action) {
     const wallet = await getWallet(email);
-    const txns   = ((await storeGet(KEY_TXNS, [])) || []).filter(t => t.email === email).slice(0, 50);
+    const rawTxns = ((await storeGet(KEY_TXNS, [])) || []).filter(t => t.email === email).slice(0, 50);
+    const txns = rawTxns.map(t => ({
+      ...t,
+      amount: t.amount != null ? t.amount : (t.coins != null ? t.coins : 0),
+      coins: t.coins != null ? t.coins : (t.amount != null ? t.amount : 0),
+      date: t.date || t.ts || Date.now(),
+      ts: t.ts || t.date || Date.now(),
+      description: t.description || t.note || t.type || "Transaction",
+      note: t.note || t.description || t.type || "Transaction"
+    }));
     const cfg    = { ...DEFAULT_CONFIG, ...(await storeGet(KEY_MON_CFG, {})) };
     return Response.json(
       { wallet, transactions: txns, conversionRates: cfg.conversionRates },
@@ -320,7 +338,15 @@ export async function GET(request) {
 
   if (action === "history") {
     const all  = (await storeGet(KEY_TXNS, [])) || [];
-    const mine = all.filter(t => t.email === email).slice(0, 100);
+    const mine = all.filter(t => t.email === email).slice(0, 100).map(t => ({
+      ...t,
+      amount: t.amount != null ? t.amount : (t.coins != null ? t.coins : 0),
+      coins: t.coins != null ? t.coins : (t.amount != null ? t.amount : 0),
+      date: t.date || t.ts || Date.now(),
+      ts: t.ts || t.date || Date.now(),
+      description: t.description || t.note || t.type || "Transaction",
+      note: t.note || t.description || t.type || "Transaction"
+    }));
     return Response.json({ transactions: mine }, { headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
@@ -586,8 +612,9 @@ export async function POST(request) {
 
     const cfg = { ...DEFAULT_CONFIG, ...(await storeGet(KEY_MON_CFG, {})) };
     const dur = Number(durationSec) || 0;
-    if (dur < cfg.minAdDurationSec) {
-      return Response.json({ error: `Durée insuffisante (${cfg.minAdDurationSec}s min).` }, { status: 400, headers: cors });
+    const minRequired = Math.max(5, (cfg.minAdDurationSec || 10) - 2);
+    if (dur < minRequired) {
+      return Response.json({ error: `Durée insuffisante (${minRequired}s min).` }, { status: 400, headers: cors });
     }
 
     sessions[sessionId].verified   = true;
@@ -610,20 +637,63 @@ export async function POST(request) {
     await saveWallet(email, wallet);
 
     await appendTxn({
-      id: `rwd_${sessionId}`, email, type: "rewarded_ad", coins: +reward,
-      note: `Pub récompensée (${adSess.adType || "rewarded"})`, ts: Date.now()
+      id: `rwd_${sessionId}`, email, type: "rewarded_ad", coins: +reward, amount: +reward,
+      note: `Pub récompensée (${adSess.adType || "rewarded"})`, description: "Pub récompensée", ts: Date.now(), date: Date.now()
     });
 
     return Response.json(
       {
         ok: true,
+        success: true,
         coinsEarned:     reward,
+        coinsAwarded:    reward,
         newBalance:      wallet.coins,
         dailyAdsWatched: wallet.dailyAdsWatched,
         dailyRemaining:  Math.max(0, cfg.maxRewardedAdsPerDay - wallet.dailyAdsWatched)
       },
       { headers: { ...cors, "Cache-Control": "no-store" } }
     );
+  }
+
+  if (action === "bet_place") {
+    const session = getSession(request);
+    if (!session?.email) return Response.json({ error: "Connexion requise pour parier." }, { status: 401, headers: cors });
+    const email = String(session.email).toLowerCase();
+    const body = await request.json().catch(() => ({}));
+    const { stake, selections, totalOdds, ticketId } = body;
+    const stakeCoins = Math.max(1, Number(stake) || 10);
+
+    const wallet = await getWallet(email);
+    if ((wallet.coins || 0) < stakeCoins) {
+      return Response.json({ error: `Solde insuffisant (${wallet.coins || 0} coins disponibles).`, balance: wallet.coins || 0 }, { status: 400, headers: cors });
+    }
+
+    wallet.coins = (wallet.coins || 0) - stakeCoins;
+    wallet.spent = (wallet.spent || 0) + stakeCoins;
+    await saveWallet(email, wallet);
+
+    const tId = ticketId || `ticket_${Date.now()}`;
+    const selCount = Array.isArray(selections) ? selections.length : 1;
+    const note = `Pari sportif #${tId.slice(-6)} (${selCount} match${selCount > 1 ? 's' : ''} • Cote ${totalOdds || '1.00'})`;
+
+    await appendTxn({
+      id: `bet_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`,
+      email,
+      type: "bet_placed",
+      coins: -stakeCoins,
+      amount: -stakeCoins,
+      note,
+      description: note,
+      ts: Date.now(),
+      date: Date.now()
+    });
+
+    return Response.json({
+      ok: true,
+      success: true,
+      newBalance: wallet.coins,
+      ticketId: tId
+    }, { headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
   if (action === "redeem") {

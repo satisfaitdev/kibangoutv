@@ -1,58 +1,68 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="100%" height="100%">
   <defs>
-    <!-- Rouge 3D brillant : highlight → rouge vif → rouge foncé -->
-    <linearGradient id="kRed3D" x1="20%" y1="0%" x2="80%" y2="100%">
-      <stop offset="0%"   stop-color="#FF6B6B" />
-      <stop offset="30%"  stop-color="#FF0000" />
-      <stop offset="70%"  stop-color="#CC0000" />
-      <stop offset="100%" stop-color="#7A0000" />
+    <!-- Dégradé Rouge 3D cinéma vibrant -->
+    <linearGradient id="kRed3D" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%"   stop-color="#FF4D4D" />
+      <stop offset="25%"  stop-color="#E50914" />
+      <stop offset="65%"  stop-color="#B20710" />
+      <stop offset="100%" stop-color="#660005" />
     </linearGradient>
-    <!-- Reflet brillant -->
+
+    <!-- Reflet brillant spéculaire -->
     <linearGradient id="kShine" x1="0%" y1="0%" x2="60%" y2="60%">
-      <stop offset="0%"   stop-color="#FFFFFF" stop-opacity="0.55" />
+      <stop offset="0%"   stop-color="#FFFFFF" stop-opacity="0.65" />
+      <stop offset="50%"  stop-color="#FFFFFF" stop-opacity="0.15" />
       <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
     </linearGradient>
-    <!-- Ombre portée pour effet 3D -->
-    <filter id="shadow3d" x="-15%" y="-15%" width="140%" height="140%">
-      <feDropShadow dx="4" dy="6" stdDeviation="6" flood-color="#550000" flood-opacity="0.7" />
+
+    <!-- Dégradé fond de carte élégant -->
+    <linearGradient id="kBgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"   stop-color="#14181F" />
+      <stop offset="100%" stop-color="#07090C" />
+    </linearGradient>
+
+    <!-- Ombre 3D profonde -->
+    <filter id="shadow3d" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="3" dy="6" stdDeviation="5" flood-color="#000000" flood-opacity="0.85" />
+      <feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="#E50914" flood-opacity="0.35" />
     </filter>
-    <!-- Glow rouge subtil -->
-    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="4" result="blur" />
+
+    <!-- Lueur play button -->
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3" result="blur" />
       <feComposite in="SourceGraphic" in2="blur" operator="over" />
     </filter>
   </defs>
 
-  <!-- Fond arrondi sombre -->
-  <rect x="10" y="10" width="180" height="180" rx="40" fill="#0E0E0E" stroke="#CC0000" stroke-width="3" />
+  <!-- Fond plein cadre 100% de l'espace sans bordure blanche -->
+  <rect width="200" height="200" rx="44" fill="url(#kBgGrad)" />
+  <rect x="1" y="1" width="198" height="198" rx="43" fill="none" stroke="#E50914" stroke-width="2.2" stroke-opacity="0.4" />
 
-  <!-- Groupe principal K avec ombre 3D -->
+  <!-- Groupe K stylisé plein format -->
   <g filter="url(#shadow3d)">
-    <!-- Pilier gauche vertical du K -->
-    <rect x="46" y="40" width="24" height="120" rx="12" fill="url(#kRed3D)" />
-    <!-- Reflet brillant pilier -->
-    <rect x="46" y="40" width="12" height="120" rx="10" fill="url(#kShine)" />
+    <!-- Pilier vertical du K -->
+    <rect x="28" y="24" width="28" height="152" rx="14" fill="url(#kRed3D)" />
+    <!-- Reflet pilier -->
+    <rect x="28" y="24" width="12" height="152" rx="10" fill="url(#kShine)" />
 
-    <!-- Branche diagonale HAUTE du K -->
-    <path d="M70 100 L138 44 C144 38 154 44 154 54 L154 68 C154 74 150 80 144 84 L98 112 Z"
+    <!-- Branche haute du K -->
+    <path d="M 56 98 L 146 26 C 154 20 166 26 166 36 L 166 52 C 166 60 161 67 154 72 L 96 114 Z"
           fill="url(#kRed3D)" />
     <!-- Reflet branche haute -->
-    <path d="M80 94 L130 56 C134 52 142 54 144 60 L138 66 L90 100 Z"
+    <path d="M 66 92 L 140 34 C 146 30 154 32 156 38 L 150 44 L 84 98 Z"
           fill="url(#kShine)" />
 
-    <!-- Branche diagonale BASSE du K -->
-    <path d="M76 102 L128 148 C134 154 142 156 150 156 L158 156 C165 156 168 148 163 142 L110 90 Z"
+    <!-- Branche basse du K -->
+    <path d="M 62 102 L 142 166 C 150 172 160 174 168 174 L 174 174 C 182 174 185 164 179 158 L 112 92 Z"
           fill="url(#kRed3D)" />
     <!-- Reflet branche basse -->
-    <path d="M82 110 L110 136 C116 142 124 146 128 146 L118 150 C112 148 104 142 98 136 L76 110 Z"
+    <path d="M 72 110 L 126 154 C 132 160 142 164 148 164 L 138 168 C 130 166 122 160 114 154 L 68 110 Z"
           fill="url(#kShine)" />
   </g>
 
-  <!-- Bouton PLAY centré dans le creux du K -->
+  <!-- Bouton PLAY centré luminescent -->
   <g filter="url(#glow)">
-    <!-- Cercle sombre du play -->
-    <circle cx="102" cy="100" r="20" fill="#1A0000" stroke="#FF0000" stroke-width="2" opacity="0.9" />
-    <!-- Triangle play blanc brillant -->
-    <polygon points="95,90 95,110 118,100" fill="#FFFFFF" opacity="0.95" />
+    <circle cx="110" cy="100" r="23" fill="#120002" stroke="#FF1A24" stroke-width="2.5" />
+    <polygon points="103,88 103,112 125,100" fill="#FFFFFF" opacity="0.98" />
   </g>
 </svg>
