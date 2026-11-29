@@ -475,29 +475,21 @@
       .kib-lang-pill { font-size: 0.64rem; padding: 5px 7px; }
     }
 
-    /* Bannière Hero Pleine Largeur & Bouton Watch Now */
-    .hero {
-      position: relative !important;
-      width: 100% !important;
-      max-width: 100% !important;
-      margin-left: 0 !important;
-      margin-right: 0 !important;
-      border-radius: 0 !important;
-    }
+    /* Boutons sur la bannière Hero (positionnés un peu plus haut, sans déformer la bannière) */
     .kib-hero-left-stack {
       position: absolute;
-      top: 50%;
+      top: 18%;
       left: 16px;
       transform: translateY(-50%);
       z-index: 25;
       display: flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: 8px;
+      gap: 7px;
     }
     .kib-hero-right-support {
       position: absolute;
-      top: 50%;
+      top: 18%;
       right: 16px;
       transform: translateY(-50%);
       z-index: 25;
@@ -525,8 +517,8 @@
       transform: scale(1.06);
     }
     @media (max-width: 480px) {
-      .kib-hero-left-stack { left: 10px; gap: 6px; }
-      .kib-hero-right-support { right: 10px; }
+      .kib-hero-left-stack { top: 16%; left: 10px; gap: 6px; }
+      .kib-hero-right-support { top: 16%; right: 10px; }
       .kib-support-btn { width: 36px; height: 36px; }
     }
     .kib-hero-watch-btn {
@@ -551,7 +543,7 @@
       transform: scale(1.03) !important;
     }
 
-    /* Bouton Doublure dans la barre du lecteur */
+    /* Bouton Doublure (Globe) dans la barre du lecteur */
     .player-bar-right .player-ctrl-btn[data-key="S"] {
       width: auto !important;
       padding: 0 11px !important;
@@ -570,6 +562,54 @@
       letter-spacing: 0.02em;
       white-space: nowrap;
     }
+    @media (max-width: 768px) {
+      .player-bar-right .player-ctrl-btn[data-key="S"] {
+        width: 36px !important;
+        padding: 0 !important;
+        justify-content: center !important;
+      }
+      .kib-doublure-lbl {
+        display: none !important;
+      }
+      /* Modales latérales transparentes sur mobile (Doublure & Épisodes) */
+      .modal.modal-sources,
+      .modal.modal-episodes,
+      .player-root .modal {
+        position: fixed !important;
+        top: 0 !important;
+        right: 0 !important;
+        bottom: 0 !important;
+        left: auto !important;
+        width: min(320px, 84vw) !important;
+        max-width: 84vw !important;
+        height: 100% !important;
+        max-height: 100% !important;
+        margin: 0 !important;
+        border-radius: 20px 0 0 20px !important;
+        background: rgba(12, 16, 23, 0.72) !important;
+        backdrop-filter: blur(18px) !important;
+        -webkit-backdrop-filter: blur(18px) !important;
+        border-left: 1px solid rgba(255,255,255,0.14) !important;
+      }
+    }
+
+    /* Modale Doublure semi-transparente sur Desktop aussi */
+    .modal.modal-sources {
+      background: rgba(12, 16, 23, 0.76) !important;
+      backdrop-filter: blur(16px) !important;
+      -webkit-backdrop-filter: blur(16px) !important;
+      border: 1px solid rgba(255,255,255,0.12) !important;
+    }
+
+    /* Masquer les boutons séparés Casting / Téléchargement / Vitesse de la barre (regroupés dans Paramètres) */
+    .player-bar-right .kibangou-player-dl-btn,
+    .player-bar-right .player-ctrl-btn[data-key="cast"],
+    .player-bar-right .player-ctrl-btn[aria-label*="Cast"],
+    .player-bar-right .player-ctrl-btn[aria-label*="Diffuser"],
+    .player-bar-right .player-ctrl-btn[aria-label*="Speed"],
+    .player-bar-right .player-ctrl-btn[aria-label*="Vitesse"] {
+      display: none !important;
+    }
 
     /* Masquer visuellement la modale serveurs pendant la résolution automatique directe */
     html.kib-auto-resolving-vod .modal-sources,
@@ -578,6 +618,119 @@
       opacity: 0 !important;
       pointer-events: none !important;
       visibility: hidden !important;
+    }
+
+    /* Rails horizontaux MoviBox sur l'accueil */
+    #kib-movibox-home-rails {
+      padding: 8px 16px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+    .kib-mv-rail-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .kib-mv-rail-title {
+      font-size: 1.04rem;
+      font-weight: 800;
+      color: #F8FAFC;
+      letter-spacing: -0.01em;
+    }
+    .kib-mv-more-link {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #E50914;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      cursor: pointer;
+      background: transparent;
+      border: none;
+      padding: 4px 6px;
+    }
+    .kib-mv-more-link:hover { text-decoration: underline; }
+    .kib-mv-row {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      scroll-snap-type: x proximity;
+      scrollbar-width: none;
+      padding-bottom: 6px;
+    }
+    .kib-mv-row::-webkit-scrollbar { display: none; }
+    .kib-mv-card {
+      flex: 0 0 132px;
+      scroll-snap-align: start;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      text-decoration: none;
+      color: #fff;
+      cursor: pointer;
+      transition: transform 0.16s ease;
+    }
+    .kib-mv-card:hover { transform: translateY(-3px); }
+    .kib-mv-poster-box {
+      position: relative;
+      width: 132px;
+      height: 190px;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #141B24;
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+    .kib-mv-poster-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .kib-mv-lang-badge {
+      position: absolute;
+      top: 7px;
+      left: 7px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 0.64rem;
+      font-weight: 800;
+      background: rgba(229,9,20,0.88);
+      color: #fff;
+      backdrop-filter: blur(4px);
+    }
+    .kib-mv-lang-badge.en {
+      background: rgba(15,23,42,0.82);
+      border: 1px solid rgba(255,255,255,0.2);
+      color: #E2E8F0;
+    }
+    .kib-mv-rating-badge {
+      position: absolute;
+      bottom: 7px;
+      right: 7px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 0.66rem;
+      font-weight: 800;
+      background: rgba(0,0,0,0.75);
+      color: #FACC15;
+      backdrop-filter: blur(4px);
+    }
+    .kib-mv-card-title {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #E2E8F0;
+      line-height: 1.25;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    @media (min-width: 768px) {
+      .kib-mv-card { flex: 0 0 154px; }
+      .kib-mv-poster-box { width: 154px; height: 222px; }
     }
 
     /* Barre de pré-chargement blanche (style YouTube / myCANAL) */
@@ -3093,6 +3246,10 @@
     }
 
     function buildStreamDownloadUrl(streamUrl, headers, filename) {
+      if (String(streamUrl || "").includes("/api/stream?")) {
+        const sep = streamUrl.includes("?") ? "&" : "?";
+        return `${streamUrl}${sep}download=1&filename=${encodeURIComponent(filename)}`;
+      }
       return `${buildStreamProxyUrl(streamUrl, headers)}&download=1&filename=${encodeURIComponent(filename)}`;
     }
 
@@ -3424,7 +3581,7 @@
       }
 
       const directPath = sourceUrl.split("?")[0].toLowerCase();
-      if (/\.(mp4|m4v|mkv|webm|mov|m3u8|ts)$/i.test(directPath) && !isEmbedHostUrl(sourceUrl)) {
+      if (sourceUrl.includes("/api/stream?") || (/\.(mp4|m4v|mkv|webm|mov|m3u8|ts)$/i.test(directPath) && !isEmbedHostUrl(sourceUrl))) {
         return { url: sourceUrl, headers: null };
       }
 
@@ -3803,7 +3960,7 @@
           vodAutoState.attemptStartedAt = Date.now();
           vodAutoState.playClickAt = performance.now();
           document.documentElement.classList.add("kib-auto-resolving-vod");
-          setTimeout(() => document.documentElement.classList.remove("kib-auto-resolving-vod"), 6000);
+          setTimeout(() => document.documentElement.classList.remove("kib-auto-resolving-vod"), 15000);
         }
         return;
       }
@@ -4325,16 +4482,117 @@
       });
     }
 
+    function openPlayerSettingsModal() {
+      let modal = document.getElementById("kib-player-settings-modal");
+      if (!modal) {
+        modal = document.createElement("div");
+        modal.id = "kib-player-settings-modal";
+        modal.className = "kib-modal-backdrop open";
+        modal.style.cssText = "background:rgba(0,0,0,0.45);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);align-items:center;justify-content:center;padding:16px;z-index:100005;";
+        modal.innerHTML = `
+          <div class="kib-modal" style="background:rgba(14,19,27,0.78);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border:1px solid rgba(255,255,255,0.14);border-radius:20px;max-width:360px;width:100%;padding:18px;color:#fff;box-shadow:0 20px 50px rgba(0,0,0,0.65);">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;border-bottom:1px solid rgba(255,255,255,0.08);padding-bottom:10px;">
+              <div style="font-weight:800;font-size:0.98rem;">Paramètres du lecteur</div>
+              <button type="button" id="kib-pset-close" style="background:rgba(255,255,255,0.08);border:none;color:#CBD5E1;width:30px;height:30px;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;">✕</button>
+            </div>
+            <div style="margin-bottom:16px;">
+              <div style="font-size:0.76rem;color:#94A3B8;font-weight:700;margin-bottom:8px;text-transform:uppercase;letter-spacing:0.04em;">Vitesse de lecture</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;" id="kib-pset-speeds">
+                <button type="button" data-speed="0.5" class="kib-pset-speed-btn" style="flex:1;padding:8px 6px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.05);color:#E2E8F0;font-weight:700;font-size:0.8rem;cursor:pointer;">0.5x</button>
+                <button type="button" data-speed="1" class="kib-pset-speed-btn" style="flex:1;padding:8px 6px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.05);color:#E2E8F0;font-weight:700;font-size:0.8rem;cursor:pointer;">1x</button>
+                <button type="button" data-speed="1.25" class="kib-pset-speed-btn" style="flex:1;padding:8px 6px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.05);color:#E2E8F0;font-weight:700;font-size:0.8rem;cursor:pointer;">1.25x</button>
+                <button type="button" data-speed="1.5" class="kib-pset-speed-btn" style="flex:1;padding:8px 6px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.05);color:#E2E8F0;font-weight:700;font-size:0.8rem;cursor:pointer;">1.5x</button>
+                <button type="button" data-speed="2" class="kib-pset-speed-btn" style="flex:1;padding:8px 6px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.05);color:#E2E8F0;font-weight:700;font-size:0.8rem;cursor:pointer;">2x</button>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <button type="button" id="kib-pset-download" style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.06);color:#fff;font-weight:700;font-size:0.86rem;cursor:pointer;">
+                <span>Télécharger la vidéo</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              </button>
+              <button type="button" id="kib-pset-cast" style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.06);color:#fff;font-weight:700;font-size:0.86rem;cursor:pointer;">
+                <span>Diffuser sur TV (Casting)</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg>
+              </button>
+            </div>
+          </div>
+        `;
+        const host = document.querySelector(".player-root") || document.body;
+        host.appendChild(modal);
+
+        modal.querySelector("#kib-pset-close").onclick = () => modal.remove();
+        modal.addEventListener("click", (e) => { if (e.target === modal) modal.remove(); });
+
+        const video = document.querySelector("video.player-video");
+        const curRate = video ? video.playbackRate : 1;
+        modal.querySelectorAll(".kib-pset-speed-btn").forEach(b => {
+          if (Number(b.dataset.speed) === curRate) {
+            b.style.background = "#E50914";
+            b.style.borderColor = "#E50914";
+            b.style.color = "#fff";
+          }
+          b.onclick = () => {
+            const v = document.querySelector("video.player-video");
+            const spd = Number(b.dataset.speed) || 1;
+            if (v) v.playbackRate = spd;
+            modal.querySelectorAll(".kib-pset-speed-btn").forEach(x => {
+              x.style.background = "rgba(255,255,255,0.05)";
+              x.style.borderColor = "rgba(255,255,255,0.12)";
+            });
+            b.style.background = "#E50914";
+            b.style.borderColor = "#E50914";
+            showToast(`Vitesse : ${spd}x`);
+          };
+        });
+
+        modal.querySelector("#kib-pset-download").onclick = () => {
+          modal.remove();
+          const dlBtn = document.querySelector(".player-bar-right .kibangou-player-dl-btn");
+          if (dlBtn) dlBtn.click();
+          else downloadCurrentPlayerVideo(modal.querySelector("#kib-pset-download"));
+        };
+
+        modal.querySelector("#kib-pset-cast").onclick = async () => {
+          modal.remove();
+          const v = document.querySelector("video.player-video");
+          const castBtn = document.querySelector('.player-bar-right .player-ctrl-btn[data-key="cast"], .player-bar-right .player-ctrl-btn[aria-label*="Cast"], .player-bar-right .player-ctrl-btn[aria-label*="Diffuser"]');
+          if (castBtn) {
+            castBtn.click();
+          } else if (v && typeof v.remote?.prompt === "function") {
+            try { await v.remote.prompt(); } catch { showToast("Aucun appareil Cast détecté."); }
+          } else if (v && typeof v.webkitShowPlaybackTargetPicker === "function") {
+            v.webkitShowPlaybackTargetPicker();
+          } else {
+            showToast("Utilisez Chrome / Safari pour diffuser sur votre TV.");
+          }
+        };
+      }
+    }
+
     function enhancePlayerDoublure() {
       const srcBtn = document.querySelector('.player-bar-right .player-ctrl-btn[data-key="S"]');
       if (srcBtn && !srcBtn.dataset.kibDoublurePatched) {
         srcBtn.dataset.kibDoublurePatched = "1";
         srcBtn.title = "Doublure & Langues";
         srcBtn.setAttribute("aria-label", "Doublure");
-        srcBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg><span class="kib-doublure-lbl">Doublure</span>`;
+        srcBtn.innerHTML = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg><span class="kib-doublure-lbl">Doublure</span>`;
+      }
+      const barRight = document.querySelector(".player-bar-right");
+      if (barRight && !barRight.querySelector(".kib-player-settings-btn")) {
+        const setBtn = document.createElement("button");
+        setBtn.type = "button";
+        setBtn.className = "player-ctrl-btn kib-player-settings-btn";
+        setBtn.title = "Paramètres";
+        setBtn.setAttribute("aria-label", "Paramètres");
+        setBtn.innerHTML = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
+        setBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openPlayerSettingsModal();
+        });
+        barRight.appendChild(setBtn);
       }
       document.querySelectorAll('.player-bar-right .player-ctrl-btn').forEach(btn => {
-        if (btn.dataset.key === "S") return;
+        if (btn.dataset.key === "S" || btn.classList.contains("kib-player-settings-btn")) return;
         const lbl = (btn.getAttribute("aria-label") || btn.title || btn.textContent || "").toLowerCase();
         if (lbl.includes("serveur") || lbl.includes("server")) {
           btn.style.display = "none";
@@ -6887,8 +7145,8 @@
   </div>
 
   <!-- Access Gate Modal (1 Pub = 15 min de visionnage gratuit) -->
-  <div id="kib-access-gate-modal" class="kib-modal-backdrop" role="dialog" aria-modal="true" aria-label="Débloquer ce contenu" style="background:rgba(0,0,0,0.65);backdrop-filter:blur(25px);-webkit-backdrop-filter:blur(25px);">
-    <div class="kib-modal" style="background:rgba(21,28,36,0.88);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);border:1px solid rgba(255,255,255,0.12);box-shadow:0 24px 60px rgba(0,0,0,0.7);border-radius:24px;max-width:420px;">
+  <div id="kib-access-gate-modal" class="kib-modal-backdrop" role="dialog" aria-modal="true" aria-label="Débloquer ce contenu" style="background:rgba(0,0,0,0.52);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);align-items:center;justify-content:center;padding:16px;">
+    <div class="kib-modal" style="background:rgba(16,22,30,0.72);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid rgba(255,255,255,0.14);box-shadow:0 24px 60px rgba(0,0,0,0.65);border-radius:22px;max-width:400px;width:100%;margin:auto;">
       <div class="kib-modal-handle"></div>
       <div class="kib-modal-header" style="border-bottom:1px solid rgba(255,255,255,0.08);padding:14px 20px;">
         <div class="kib-modal-title" style="display:flex;align-items:center;gap:8px;font-size:1rem;color:#fff;font-weight:700;">
@@ -7472,6 +7730,16 @@
     /* ============================================================
        ACCÈS INTERACTIF : 1 PUB = 15 MIN (MAX 15/JOUR) & MISSIONS
        ============================================================ */
+    window.kibHasActiveWatchTime = function() {
+      try {
+        const persistentAdFree = Number(localStorage.getItem('kib_stream_ad_free_until') || 0);
+        const u = JSON.parse(localStorage.getItem('kibangoutv_user') || 'null');
+        return Math.max(persistentAdFree, Number(u?.adFreeUntil || 0), Number(u?.noAdsVipUntil || 0)) > Date.now();
+      } catch {
+        return false;
+      }
+    };
+
     window.__kibangouPendingPlayTarget = null;
 
     function openAccessGateModal(pendingTarget = null) {
@@ -7484,7 +7752,6 @@
 
     function closeAccessGateModal() {
       document.getElementById('kib-access-gate-modal')?.classList.remove('open');
-      window.__kibangouPendingPlayTarget = null;
     }
 
     async function updateAccessGateUi() {
@@ -7544,25 +7811,33 @@
           _directAdTimer = null;
           try { adWin?.close(); } catch {}
 
-          // 1. Créditer 15 minutes de streaming gratuit (SÉPARÉ des coins du wallet)
+          // 1. Créditer 15 minutes de streaming gratuit (persistant même après actualisation)
           const todayStr = new Date().toISOString().slice(0, 10);
           let prev = Number(localStorage.getItem('kib_stream_ads_' + todayStr) || 0);
           localStorage.setItem('kib_stream_ads_' + todayStr, String(prev + 1));
 
+          const prevUntil = Number(localStorage.getItem('kib_stream_ad_free_until') || 0);
+          const newUntil = Math.max(Date.now(), prevUntil) + 15 * 60000;
+          localStorage.setItem('kib_stream_ad_free_until', String(newUntil));
+
           try {
             const u = JSON.parse(localStorage.getItem('kibangoutv_user') || '{}');
-            u.adFreeUntil = Math.max(Date.now(), Number(u.adFreeUntil || 0)) + 15 * 60000;
+            u.adFreeUntil = Math.max(newUntil, Number(u.adFreeUntil || 0));
             localStorage.setItem('kibangoutv_user', JSON.stringify(u));
           } catch {}
 
+          const targetToResume = window.__kibangouPendingPlayTarget;
+          window.__kibangouPendingPlayTarget = null;
           closeAccessGateModal();
-          showToastKib('✓ 15 minutes de visionnage débloquées !');
+          showToastKib('15 minutes de visionnage débloquées !');
 
           // 2. Lancer immédiatement et directement le contenu vidéo bloqué !
-          if (window.__kibangouPendingPlayTarget) {
-            const target = window.__kibangouPendingPlayTarget;
-            window.__kibangouPendingPlayTarget = null;
-            setTimeout(() => target.click?.(), 250);
+          if (targetToResume) {
+            setTimeout(() => {
+              try {
+                if (typeof targetToResume.click === 'function') targetToResume.click();
+              } catch {}
+            }, 150);
           }
         }
       }, 1000);
@@ -7598,11 +7873,8 @@
 
       const playTrigger = target.closest('.item-view .btn-hero-play, .item-view .ep-tile, .item-view .ep-card, .ch-row');
       if (playTrigger) {
-        // Vérifier si l'utilisateur est exempté de pub / a du temps de visionnage
-        const u = JSON.parse(localStorage.getItem('kibangoutv_user') || 'null');
-        const hasTime = u && Math.max(Number(u.adFreeUntil || 0), Number(u.noAdsVipUntil || 0)) > Date.now();
-        if (!hasTime) {
-          // Bloquer l'action immédiate et afficher la Bottom Sheet
+        if (!window.kibHasActiveWatchTime()) {
+          // Bloquer l'action immédiate et afficher la modale centrée floue
           e.preventDefault();
           e.stopPropagation();
           openAccessGateModal(playTrigger);
@@ -7739,17 +8011,105 @@
       });
     })();
 
+    /* ============================================================
+       RAILS HORIZONTAUX MOVIBOX SUR L'ACCUEIL + BUFFERING LECTEUR
+       ============================================================ */
+    let __kibMoviboxHomeCache = null;
+    let __kibMoviboxHomeLoading = false;
+
+    async function injectMoviboxHomeRails() {
+      const h = location.hash || '#/';
+      if (h !== '' && h !== '#/' && h !== '#/home') return;
+      const activeView = document.querySelector('.cached-view.view-active') || document.querySelector('main');
+      if (!activeView) return;
+      if (activeView.querySelector('#kib-movibox-home-rails')) return;
+
+      if (!__kibMoviboxHomeCache) {
+        if (__kibMoviboxHomeLoading) return;
+        __kibMoviboxHomeLoading = true;
+        try {
+          const r = await fetch('/api/movibox?action=home');
+          if (r.ok) __kibMoviboxHomeCache = await r.json();
+        } catch {}
+        __kibMoviboxHomeLoading = false;
+      }
+
+      const rails = __kibMoviboxHomeCache?.rails;
+      if (!Array.isArray(rails) || rails.length === 0) return;
+      if ((location.hash || '#/') !== '#/' && location.hash !== '' && location.hash !== '#/home') return;
+      if (activeView.querySelector('#kib-movibox-home-rails')) return;
+
+      const wrap = document.createElement('section');
+      wrap.id = 'kib-movibox-home-rails';
+
+      rails.slice(0, 10).forEach(rail => {
+        if (!rail || !Array.isArray(rail.items) || rail.items.length === 0) return;
+        const railSec = document.createElement('div');
+        const isSeriesRail = rail.items.some(it => Number(it.subjectType) === 2);
+        const moreHref = isSeriesRail
+          ? `#/catalog/kibangou-direct/series/series?name=${encodeURIComponent(rail.title || 'Séries')}`
+          : `#/catalog/kibangou-direct/video/movie?name=${encodeURIComponent(rail.title || 'Films')}`;
+
+        const cardsHtml = rail.items.slice(0, 18).map(it => {
+          const t = Number(it.subjectType) === 2 ? 'series' : 'video';
+          const rawTitle = String(it.title || 'Sans titre');
+          const corner = String(it.corner || '').toLowerCase();
+          const isFr = rawTitle.toLowerCase().includes('version française') || corner.includes('français') || corner.includes('vf');
+          const langBadge = isFr ? `<span class="kib-mv-lang-badge">En français</span>` : `<span class="kib-mv-lang-badge en">English</span>`;
+          const ratingHtml = it.rating ? `<span class="kib-mv-rating-badge">★ ${Number(it.rating).toFixed(1)}</span>` : '';
+          const href = `#/item/kibangou-direct/${t}/movibox:${encodeURIComponent(it.subjectId)}:${encodeURIComponent(it.detailPath)}`;
+          const safeTitle = rawTitle.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const poster = String(it.cover || it.backdrop || '/logo.svg').replace(/"/g, '&quot;');
+          return `
+            <a class="kib-mv-card" href="${href}">
+              <div class="kib-mv-poster-box">
+                <img src="${poster}" alt="${safeTitle}" loading="lazy" decoding="async" />
+                ${langBadge}
+                ${ratingHtml}
+              </div>
+              <div class="kib-mv-card-title">${safeTitle}</div>
+            </a>
+          `;
+        }).join('');
+
+        railSec.innerHTML = `
+          <div class="kib-mv-rail-head">
+            <div class="kib-mv-rail-title">${String(rail.title || '').replace(/</g, '&lt;')}</div>
+            <a class="kib-mv-more-link" href="${moreHref}">De plus &rsaquo;</a>
+          </div>
+          <div class="kib-mv-row">${cardsHtml}</div>
+        `;
+        wrap.appendChild(railSec);
+      });
+
+      const hero = activeView.querySelector('.hero');
+      if (hero && hero.parentElement === activeView) {
+        hero.after(wrap);
+      } else if (hero && hero.parentElement) {
+        hero.parentElement.after(wrap);
+      } else {
+        activeView.prepend(wrap);
+      }
+    }
+
+    setInterval(() => {
+      injectMoviboxHomeRails();
+      const v = document.querySelector('video.player-video');
+      if (v && v.preload !== 'auto') {
+        v.preload = 'auto';
+      }
+    }, 600);
+    window.addEventListener('hashchange', () => setTimeout(injectMoviboxHomeRails, 250));
+
     // Vérification Mid-Roll pendant la lecture : si les 15 minutes gratuites expirent en cours de film/chaîne
     setInterval(() => {
       const video = document.querySelector('video.player-video');
       if (!video || video.paused || video.ended) return;
       const gateModal = document.getElementById('kib-access-gate-modal');
-      if (gateModal && gateModal.style.display === 'flex') return;
+      if (gateModal && gateModal.classList.contains('open')) return;
 
       try {
-        const u = JSON.parse(localStorage.getItem('kibangoutv_user') || 'null');
-        const hasTime = u && Math.max(Number(u.adFreeUntil || 0), Number(u.noAdsVipUntil || 0)) > Date.now();
-        if (!hasTime) {
+        if (!window.kibHasActiveWatchTime()) {
           if (document.fullscreenElement) {
             try { document.exitFullscreen().catch(() => {}); } catch {}
           }
