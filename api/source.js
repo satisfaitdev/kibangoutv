@@ -208,21 +208,23 @@ export default async function handler(req, res) {
 
     const labeledVavoo = sortAndLabelSources(vavooSources);
 
-    // Merge: MoviBox sources (featuring French dub, original audio, and WebVTT subtitles) prioritized first
+    // Use pure MoviBox dubs & qualities when available; fallback to Vavoo only if MoviBox returns 0 sources
     const seenUrls = new Set();
     const finalSources = [];
 
-    for (const s of moviboxSources) {
-      if (s && s.url && !seenUrls.has(s.url)) {
-        seenUrls.add(s.url);
-        finalSources.push(s);
+    if (moviboxSources.length > 0) {
+      for (const s of moviboxSources) {
+        if (s && s.url && !seenUrls.has(s.url)) {
+          seenUrls.add(s.url);
+          finalSources.push(s);
+        }
       }
-    }
-
-    for (const s of labeledVavoo) {
-      if (s && s.url && !seenUrls.has(s.url)) {
-        seenUrls.add(s.url);
-        finalSources.push(s);
+    } else {
+      for (const s of labeledVavoo) {
+        if (s && s.url && !seenUrls.has(s.url)) {
+          seenUrls.add(s.url);
+          finalSources.push(s);
+        }
       }
     }
 

@@ -437,7 +437,7 @@ export default async function handler(req, res) {
       sp.get("filter.category") ||
       sp.get("category");
 
-    if (catFilter && catFilter !== "all" && catFilter !== "Tous") {
+    if (catFilter && !/^(all|tous|tout|toutes)$/i.test(String(catFilter).trim())) {
       const cfLower = String(catFilter).toLowerCase().trim();
       items = items.filter((it) => {
         const cat = (it.category || it.group || "").toLowerCase();
@@ -461,7 +461,7 @@ export default async function handler(req, res) {
       sp.get("filter.country") ||
       sp.get("country");
 
-    if (countryFilter && countryFilter !== "all" && countryFilter !== "Tous") {
+    if (countryFilter && !/^(all|tous|tout|toutes|tous les pays)$/i.test(String(countryFilter).trim())) {
       const coLower = String(countryFilter).toLowerCase().trim();
       items = items.filter((it) => {
         const country = (it.country || "").toLowerCase();

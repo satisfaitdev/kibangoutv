@@ -475,10 +475,10 @@
       .kib-lang-pill { font-size: 0.64rem; padding: 5px 7px; }
     }
 
-    /* Boutons sur la bannière Hero (positionnés un peu plus haut, sans déformer la bannière) */
+    /* Boutons sur la bannière Hero (positionnés un peu plus bas que 18% sans déformer la bannière) */
     .kib-hero-left-stack {
       position: absolute;
-      top: 18%;
+      top: 30%;
       left: 16px;
       transform: translateY(-50%);
       z-index: 25;
@@ -489,7 +489,7 @@
     }
     .kib-hero-right-support {
       position: absolute;
-      top: 18%;
+      top: 30%;
       right: 16px;
       transform: translateY(-50%);
       z-index: 25;
@@ -517,8 +517,8 @@
       transform: scale(1.06);
     }
     @media (max-width: 480px) {
-      .kib-hero-left-stack { top: 16%; left: 10px; gap: 6px; }
-      .kib-hero-right-support { top: 16%; right: 10px; }
+      .kib-hero-left-stack { top: 28%; left: 10px; gap: 6px; }
+      .kib-hero-right-support { top: 28%; right: 10px; }
       .kib-support-btn { width: 36px; height: 36px; }
     }
     .kib-hero-watch-btn {
@@ -593,12 +593,65 @@
       }
     }
 
-    /* Modale Doublure semi-transparente sur Desktop aussi */
+    /* Petite modale transparente style YouTube / MoviBox.net pour Doublure Audio & Qualité */
     .modal.modal-sources {
-      background: rgba(12, 16, 23, 0.76) !important;
-      backdrop-filter: blur(16px) !important;
-      -webkit-backdrop-filter: blur(16px) !important;
-      border: 1px solid rgba(255,255,255,0.12) !important;
+      position: fixed !important;
+      top: auto !important;
+      bottom: 66px !important;
+      right: 16px !important;
+      left: auto !important;
+      width: min(290px, 84vw) !important;
+      max-height: 55vh !important;
+      margin: 0 !important;
+      border-radius: 16px !important;
+      background: rgba(12, 16, 23, 0.72) !important;
+      backdrop-filter: blur(18px) !important;
+      -webkit-backdrop-filter: blur(18px) !important;
+      border: 1px solid rgba(255,255,255,0.14) !important;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.6) !important;
+    }
+    /* Masquer les descriptions dans la modale Doublure Audio */
+    .modal.modal-sources .source-detail,
+    .modal.modal-sources .modal-subtitle,
+    .modal.modal-sources .source-desc {
+      display: none !important;
+    }
+
+    /* Popover Qualité style YouTube */
+    .kib-quality-popover {
+      position: fixed;
+      bottom: 66px;
+      right: 16px;
+      width: 190px;
+      background: rgba(12, 16, 23, 0.76);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 14px;
+      padding: 8px;
+      z-index: 100006;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.6);
+      color: #fff;
+    }
+    .kib-quality-opt {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: transparent;
+      border: none;
+      color: #E2E8F0;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: left;
+    }
+    .kib-quality-opt:hover,
+    .kib-quality-opt.active {
+      background: rgba(229,9,20,0.28);
+      color: #fff;
     }
 
     /* Masquer les boutons séparés Casting / Téléchargement / Vitesse de la barre (regroupés dans Paramètres) */
@@ -3018,7 +3071,6 @@
       frenchAddon,
       ...(hasActiveAdultVip() ? [adultAddon] : []),
       "https://www.mhub.mx/tmdb",
-      "https://vavoo.top/vod/mhub-addon.json",
       "https://vavoo.top/subtitle/mhub-addon.json"
     ];
 
@@ -4038,7 +4090,7 @@
       const titleEl = modal.querySelector(".modal-title");
       if (titleEl && !titleEl.dataset.kibDoublureTitle) {
         titleEl.dataset.kibDoublureTitle = "1";
-        if (!live) titleEl.textContent = "Doublure & Langues";
+        if (!live) titleEl.textContent = "Doublure Audio";
       }
       const body = modal.querySelector(".modal-body");
       if (!body || body.querySelector(".source-skel")) return;
@@ -4578,6 +4630,57 @@
         srcBtn.innerHTML = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg><span class="kib-doublure-lbl">Doublure</span>`;
       }
       const barRight = document.querySelector(".player-bar-right");
+      if (barRight && !barRight.querySelector(".kib-player-quality-btn")) {
+        const qBtn = document.createElement("button");
+        qBtn.type = "button";
+        qBtn.className = "player-ctrl-btn kib-player-quality-btn";
+        qBtn.title = "Qualité vidéo";
+        qBtn.setAttribute("aria-label", "Qualité vidéo");
+        qBtn.style.cssText = "width:auto;padding:0 9px;font-size:0.72rem;font-weight:800;";
+        qBtn.textContent = "HD";
+        qBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const existing = document.getElementById("kib-quality-popover");
+          if (existing) { existing.remove(); return; }
+          const pop = document.createElement("div");
+          pop.id = "kib-quality-popover";
+          pop.className = "kib-quality-popover";
+          const currentSources = Array.isArray(window.__kibangouSourceList) ? window.__kibangouSourceList : [];
+          const qualities = [...new Set(currentSources.map(s => s?.quality).filter(Boolean))];
+          const list = qualities.length ? qualities : ["1080p", "720p", "480p", "360p"];
+          pop.innerHTML = `<div style="font-size:0.72rem;color:#94A3B8;font-weight:700;padding:4px 8px 6px;border-bottom:1px solid rgba(255,255,255,0.08);margin-bottom:4px;">Qualité</div>` +
+            list.map(q => `<button type="button" class="kib-quality-opt" data-q="${q}"><span>${q}</span></button>`).join("");
+          const host = document.querySelector(".player-root") || document.body;
+          host.appendChild(pop);
+          pop.querySelectorAll(".kib-quality-opt").forEach(opt => {
+            opt.onclick = () => {
+              const targetQ = opt.dataset.q;
+              qBtn.textContent = targetQ;
+              pop.remove();
+              const matchSrc = currentSources.find(s => s?.quality === targetQ);
+              if (matchSrc && matchSrc.url) {
+                const v = document.querySelector("video.player-video");
+                if (v) {
+                  const t = v.currentTime || 0;
+                  v.src = matchSrc.url;
+                  v.addEventListener("loadedmetadata", () => {
+                    if (t > 1) v.currentTime = t;
+                    v.play().catch(() => {});
+                  }, { once: true });
+                }
+              }
+              showToast(`Qualité : ${targetQ}`);
+            };
+          });
+          setTimeout(() => {
+            document.addEventListener("click", function closePop() {
+              document.getElementById("kib-quality-popover")?.remove();
+              document.removeEventListener("click", closePop);
+            }, { once: true });
+          }, 10);
+        });
+        barRight.appendChild(qBtn);
+      }
       if (barRight && !barRight.querySelector(".kib-player-settings-btn")) {
         const setBtn = document.createElement("button");
         setBtn.type = "button";
