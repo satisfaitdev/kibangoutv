@@ -100,6 +100,18 @@ export default async function handler(req, res) {
         }
       }
 
+      if (banners.length > 0) {
+        await Promise.allSettled(
+          banners.slice(0, 4).map(async (b) => {
+            try {
+              const det = await fetchMoviboxDetail(b.detailPath);
+              const tUrl = det?.subject?.trailer?.videoAddress?.url || "";
+              if (tUrl) b.trailerUrl = tUrl;
+            } catch {}
+          })
+        );
+      }
+
       res.setHeader("Cache-Control", "public, max-age=120");
       return res.status(200).json({ banners, rails });
     }

@@ -475,6 +475,96 @@
       .kib-lang-pill { font-size: 0.64rem; padding: 5px 7px; }
     }
 
+    /* Animation du logo au démarrage */
+    .kib-splash-logo-stage {
+      position: relative;
+      width: 110px;
+      height: 110px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .kib-sp-part {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      filter: drop-shadow(0 10px 24px rgba(229,9,20,0.4)) drop-shadow(0 4px 10px rgba(0,0,0,0.8));
+      will-change: transform, opacity;
+    }
+    .kib-sp-p1 { animation: kibSpLeft 0.65s cubic-bezier(0.22,1,0.36,1) both; }
+    .kib-sp-p2 { animation: kibSpTopRight 0.65s 0.14s cubic-bezier(0.22,1,0.36,1) both; }
+    .kib-sp-p3 { animation: kibSpBotRight 0.65s 0.26s cubic-bezier(0.22,1,0.36,1) both; }
+    .kib-sp-main { animation: kibSpMain 0.55s 0.65s ease-out both, kibSpPulse 2.4s 1.2s ease-in-out infinite; }
+    @keyframes kibSpLeft {
+      0% { opacity: 0; transform: translateX(-28px) scale(0.85); }
+      100% { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    @keyframes kibSpTopRight {
+      0% { opacity: 0; transform: translate(24px, -22px) scale(0.85); }
+      100% { opacity: 1; transform: translate(0, 0) scale(1); }
+    }
+    @keyframes kibSpBotRight {
+      0% { opacity: 0; transform: translate(24px, 22px) scale(0.85); }
+      100% { opacity: 1; transform: translate(0, 0) scale(1); }
+    }
+    @keyframes kibSpMain {
+      0% { opacity: 0; transform: scale(0.92); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    @keyframes kibSpPulse {
+      0%, 100% { transform: scale(1); filter: drop-shadow(0 10px 24px rgba(229,9,20,0.4)); }
+      50% { transform: scale(1.045); filter: drop-shadow(0 14px 30px rgba(229,9,20,0.65)); }
+    }
+
+    /* Vidéo bande-annonce sur la bannière Hero (style themoviebox.xyz) */
+    .kib-hero-video-wrap {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .kib-hero-trailer-video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0;
+      transition: opacity 0.6s ease;
+    }
+    .kib-hero-trailer-video.playing {
+      opacity: 1;
+    }
+    .kib-hero-video-grad {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(14,19,24,0.35) 0%, rgba(14,19,24,0.18) 45%, rgba(14,19,24,0.92) 100%);
+      pointer-events: none;
+    }
+    .kib-hero-mute-btn {
+      position: absolute;
+      bottom: 18px;
+      right: 16px;
+      z-index: 26;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: rgba(15,20,28,0.68);
+      border: 1px solid rgba(255,255,255,0.2);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    .kib-hero-mute-btn:hover {
+      background: rgba(229,9,20,0.75);
+      transform: scale(1.06);
+    }
+
     /* Boutons sur la bannière Hero (positionnés un peu plus bas que 18% sans déformer la bannière) */
     .kib-hero-left-stack {
       position: absolute;
@@ -2122,7 +2212,12 @@
     <div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 50%, rgba(229,9,20,0.11) 0%, rgba(14,19,24,0) 65%);pointer-events:none;"></div>
     <!-- Contenu -->
     <div style="position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:16px;">
-      <img src="./logo.svg" alt="KibangouTV" width="92" height="92" style="transform:perspective(400px) rotateX(6deg) rotateY(-6deg);filter:drop-shadow(0 10px 24px rgba(229,9,20,0.35)) drop-shadow(0 4px 8px rgba(0,0,0,0.8));">
+      <div class="kib-splash-logo-stage">
+        <img src="/assets/splash/logo-1.webp" alt="" class="kib-sp-part kib-sp-p1">
+        <img src="/assets/splash/logo-2.webp" alt="" class="kib-sp-part kib-sp-p2">
+        <img src="/assets/splash/logo-3.webp" alt="" class="kib-sp-part kib-sp-p3">
+        <img src="/assets/splash/logo-main.webp" alt="KibangouTV" class="kib-sp-part kib-sp-main">
+      </div>
       <div style="font-size:26px;font-weight:800;letter-spacing:0.4px;color:#FFFFFF;text-shadow:0 2px 10px rgba(0,0,0,0.7);">Kibangou<span style="color:#E50914">TV</span></div>
       <div style="font-size:13.5px;color:#94A3B8;letter-spacing:0.2px;text-align:center;padding:0 20px;">Canal+ · beIN Sports · Télé Congo · Films &amp; Séries</div>
       <div style="width:30px;height:30px;border-radius:50%;border:3px solid rgba(255,255,255,0.08);border-top-color:#E50914;animation:kib-boot-spin 0.75s linear infinite;margin-top:6px;box-shadow:0 0 14px rgba(229,9,20,0.4);"></div>
@@ -8195,8 +8290,81 @@
       }
     }
 
+    function attachHeroTrailerVideo() {
+      const hero = document.querySelector('.cached-view.view-active .hero') || document.querySelector('.hero');
+      if (!hero) return;
+      const h = location.hash || '#/';
+      if (h !== '' && h !== '#/' && h !== '#/home') return;
+
+      const videoBanners = (__kibMoviboxHomeCache?.banners || []).filter(b => b && b.trailerUrl);
+      if (videoBanners.length === 0) return;
+
+      let wrap = hero.querySelector('.kib-hero-video-wrap');
+      if (!wrap) {
+        wrap = document.createElement('div');
+        wrap.className = 'kib-hero-video-wrap';
+        wrap.innerHTML = `<video class="kib-hero-trailer-video" autoplay muted loop playsinline preload="metadata"></video><div class="kib-hero-video-grad"></div>`;
+        hero.prepend(wrap);
+
+        const muteBtn = document.createElement('button');
+        muteBtn.type = 'button';
+        muteBtn.className = 'kib-hero-mute-btn';
+        muteBtn.title = 'Activer / Couper le son';
+        muteBtn.setAttribute('aria-label', 'Son bande-annonce');
+        muteBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`;
+        muteBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          const vid = wrap.querySelector('video');
+          if (!vid) return;
+          vid.muted = !vid.muted;
+          muteBtn.innerHTML = vid.muted
+            ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`
+            : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>`;
+        });
+        hero.appendChild(muteBtn);
+
+        const vid = wrap.querySelector('video');
+        let bIdx = 0;
+        const loadBannerVid = (idx) => {
+          const item = videoBanners[idx % videoBanners.length];
+          if (!item || !item.trailerUrl) return;
+          vid.classList.remove('playing');
+          vid.src = item.trailerUrl;
+          vid.play().then(() => vid.classList.add('playing')).catch(() => {});
+          const watchBtn = hero.querySelector('.kib-hero-watch-btn');
+          if (watchBtn && item.subjectId && item.detailPath) {
+            const t = Number(item.subjectType) === 2 ? 'series' : 'video';
+            watchBtn.href = `#/item/kibangou-direct/${t}/movibox:${encodeURIComponent(item.subjectId)}:${encodeURIComponent(item.detailPath)}`;
+          }
+        };
+        loadBannerVid(0);
+        vid.addEventListener('playing', () => vid.classList.add('playing'));
+
+        if (!window.__kibHeroTrailerTimer) {
+          window.__kibHeroTrailerTimer = setInterval(() => {
+            if (document.querySelector('.player-root')) return;
+            const curVid = document.querySelector('.kib-hero-trailer-video');
+            if (!curVid) return;
+            bIdx = (bIdx + 1) % videoBanners.length;
+            loadBannerVid(bIdx);
+          }, 16000);
+        }
+      }
+
+      const vid = wrap.querySelector('video');
+      if (vid) {
+        if (document.querySelector('.player-root')) {
+          if (!vid.paused) vid.pause();
+        } else if (vid.paused && vid.src) {
+          vid.play().catch(() => {});
+        }
+      }
+    }
+
     setInterval(() => {
       injectMoviboxHomeRails();
+      attachHeroTrailerVideo();
       const v = document.querySelector('video.player-video');
       if (v && v.preload !== 'auto') {
         v.preload = 'auto';
