@@ -4203,12 +4203,17 @@
       if (!body || body.querySelector(".source-skel")) return;
 
       const items = Array.from(body.querySelectorAll(".source-item:not(.source-item-failed):not(.source-kept):not(.source-keep-season)"));
-      if (!live && items.length === 0 && vodAutoState.wantAutoPlay && !vodAutoState.manualModalOpen) {
-        document.documentElement.classList.remove("kib-auto-resolving-vod");
-        vodAutoState.wantAutoPlay = false;
-        vodAutoState.activeChain = false;
-        modal.querySelector(".modal-close")?.click();
-        showToast("Aucune source disponible pour ce titre.");
+      if (items.length === 0) {
+        const bodyTxt = (body.textContent || "").trim().toLowerCase();
+        const isExplicitEmpty = /aucune source|no source|introuvable|empty|nothing found/.test(bodyTxt);
+        const timedOut = vodAutoState.attemptStartedAt && (Date.now() - vodAutoState.attemptStartedAt > 12000);
+        if (!live && (isExplicitEmpty || timedOut) && vodAutoState.wantAutoPlay && !vodAutoState.manualModalOpen) {
+          document.documentElement.classList.remove("kib-auto-resolving-vod");
+          vodAutoState.wantAutoPlay = false;
+          vodAutoState.activeChain = false;
+          modal.querySelector(".modal-close")?.click();
+          showToast("Aucune source disponible pour ce titre.");
+        }
         return;
       }
       const hasFailureNotice = Boolean(modal.querySelector(".source-failure"));
@@ -8050,8 +8055,9 @@
       if (!btn || btn.disabled) return;
 
       btn.disabled = true;
-      let count = 8;
-      btn.innerHTML = `<span style="display:flex;align-items:center;justify-content:center;gap:6px;">⏳ Déblocage en cours... <b>${count}s</b></span>`;
+      const adStartedAt = Date.now();
+      const AD_WAIT_MS = 8000;
+      btn.innerHTML = `<span style="display:flex;align-items:center;justify-content:center;gap:6px;">Déblocage en cours... <b>8s</b></span>`;
 
       // Ouverture publicitaire discrète Adsterra pour monétisation
       const adUrl = 'https://www.effectiveratecpm.com/eqy75k66?key=d2fa0b56b39e9e6b2b31f07be4cd5b9b';
@@ -8060,46 +8066,59 @@
         adWin = window.open(adUrl, 'kibangou_ad_stream', 'width=420,height=340,toolbar=no,location=no');
       } catch {}
 
-      if (_directAdTimer) clearInterval(_directAdTimer);
-      _directAdTimer = setInterval(() => {
-        count--;
-        if (count > 0) {
-          btn.innerHTML = `<span style="display:flex;align-items:center;justify-content:center;gap:6px;">⏳ Déblocage en cours... <b>${count}s</b></span>`;
-        } else {
-          clearInterval(_directAdTimer);
-          _directAdTimer = null;
-          try { adWin?.close(); } catch {}
-
-          // 1. Créditer 15 minutes de streaming gratuit (persistant même après actualisation)
-          const todayStr = new Date().toISOString().slice(0, 10);
-          let prev = Number(localStorage.getItem('kib_stream_ads_' + todayStr) || 0);
-          localStorage.setItem('kib_stream_ads_' + todayStr, String(prev + 1));
-
-          const prevUntil = Number(localStorage.getItem('kib_stream_ad_free_until') || 0);
-          const newUntil = Math.max(Date.now(), prevUntil) + 15 * 60000;
-          localStorage.setItem('kib_stream_ad_free_until', String(newUntil));
-
-          try {
-            const u = JSON.parse(localStorage.getItem('kibangoutv_user') || '{}');
-            u.adFreeUntil = Math.max(newUntil, Number(u.adFreeUntil || 0));
-            localStorage.setItem('kibangoutv_user', JSON.stringify(u));
-          } catch {}
-
-          const targetToResume = window.__kibangouPendingPlayTarget;
-          window.__kibangouPendingPlayTarget = null;
-          closeAccessGateModal();
-          showToastKib('15 minutes de visionnage débloquées !');
-
-          // 2. Lancer immédiatement et directement le contenu vidéo bloqué !
-          if (targetToResume) {
-            setTimeout(() => {
-              try {
-                if (typeof targetToResume.click === 'function') targetToResume.click();
-              } catch {}
-            }, 150);
-          }
+      let finished = false;
+      const checkAdDone = () => {
+        if (finished) return;
+        const elapsed = Date.now() - adStartedAt;
+        const remainSec = Math.ceil((AD_WAIT_MS - elapsed) / 1000);
+        if (remainSec > 0) {
+          btn.innerHTML = `<span style="display:flex;align-items:center;justify-content:center;gap:6px;">Déblocage en cours... <b>${remainSec}s</b></span>`;
+          return;
         }
-      }, 1000);
+        finished = true;
+        if (_directAdTimer) { clearInterval(_directAdTimer); _directAdTimer = null; }
+        window.removeEventListener('focus', checkAdDone);
+        document.removeEventListener('visibilitychange', checkAdDone);
+        try { adWin?.close(); } catch {}
+
+        // 1. Créditer 15 minutes de streaming gratuit (persistant même après actualisation)
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const prev = Number(localStorage.getItem('kib_stream_ads_' + todayStr) || 0);
+        localStorage.setItem('kib_stream_ads_' + todayStr, String(prev + 1));
+
+        const prevUntil = Number(localStorage.getItem('kib_stream_ad_free_until') || 0);
+        const newUntil = Math.max(Date.now(), prevUntil) + 15 * 60000;
+        localStorage.setItem('kib_stream_ad_free_until', String(newUntil));
+
+        try {
+          const u = JSON.parse(localStorage.getItem('kibangoutv_user') || '{}');
+          u.adFreeUntil = Math.max(newUntil, Number(u.adFreeUntil || 0));
+          localStorage.setItem('kibangoutv_user', JSON.stringify(u));
+        } catch {}
+
+        const targetToResume = window.__kibangouPendingPlayTarget;
+        window.__kibangouPendingPlayTarget = null;
+        closeAccessGateModal();
+        showToastKib('15 minutes de visionnage débloquées !');
+
+        // 2. Lancer immédiatement et directement la lecture sans devoir recliquer sur Regarder !
+        setTimeout(() => {
+          try {
+            if (targetToResume && document.body.contains(targetToResume) && typeof targetToResume.click === 'function') {
+              targetToResume.click();
+            } else if (targetToResume && typeof targetToResume.click === 'function') {
+              const fallbackBtn = document.querySelector('.cached-view.view-active .item-view .btn-hero-play, .item-view .btn-hero-play');
+              if (fallbackBtn) fallbackBtn.click();
+              else targetToResume.click();
+            }
+          } catch {}
+        }, 120);
+      };
+
+      if (_directAdTimer) clearInterval(_directAdTimer);
+      _directAdTimer = setInterval(checkAdDone, 400);
+      window.addEventListener('focus', checkAdDone);
+      document.addEventListener('visibilitychange', checkAdDone);
     });
 
     // Clic sur "Missions" dans la modale d'accès
