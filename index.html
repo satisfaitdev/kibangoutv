@@ -7,7 +7,7 @@
   
   <!-- Moteur Vuma -->
   <link rel="stylesheet" href="https://vuma.mx/latest/style.css">
-  <link rel="icon" href="./logo.svg" type="image/svg+xml">
+  <link rel="icon" href="/assets/splash/logo-main.webp" type="image/webp">
   <meta name="theme-color" content="#E50914">
   <meta name="monetag" content="deb3a248374ea8e97dd6d86c21ecd53e">
   
@@ -1926,7 +1926,7 @@
   <div id="auth-gate" class="unlocked" style="display:none;">
     <div class="auth-card" id="auth-card" style="position:relative;">
       <button type="button" id="auth-close-btn" aria-label="Fermer" style="position:absolute;top:14px;right:14px;background:rgba(255,255,255,0.08);border:none;color:#94A3B8;width:32px;height:32px;border-radius:99px;font-size:16px;cursor:pointer;">✕</button>
-      <img src="./logo.svg" alt="KibangouTV" class="auth-logo">
+      <img src="/assets/splash/logo-main.webp" alt="KibangouTV" class="auth-logo">
       <div class="auth-brand">Kibangou<span>TV</span></div>
       
       <!-- Vue Connexion E-mail & Google -->
@@ -1995,7 +1995,7 @@
         </svg>
       </button>
       <a href="#/" class="m-brand-link" aria-label="Accueil KibangouTV">
-        <img src="./logo.svg" alt="KibangouTV" class="m-brand-logo">
+        <img src="/assets/splash/logo-main.webp" alt="KibangouTV" class="m-brand-logo">
         <span class="m-brand-name">Kibangou<span class="m-brand-accent">TV</span></span>
       </a>
     </div>
@@ -2228,10 +2228,19 @@
   <div id="app"></div>
 
   <script>
-    // Contrôle du Splash Screen
+    // Contrôle du Splash Screen (attendre la fin de l'animation du logo : ~1.4s minimum)
+    window.__kibSplashStartedAt = Date.now();
     window.__kibRemoveSplash = function() {
       const s = document.getElementById("kib-splash-screen");
       if (!s || s.dataset.fading === "1") return;
+      const elapsed = Date.now() - (window.__kibSplashStartedAt || 0);
+      const waitMs = Math.max(0, 1400 - elapsed);
+      if (waitMs > 0) {
+        if (s.dataset.waitingFinish === "1") return;
+        s.dataset.waitingFinish = "1";
+        setTimeout(() => { if (typeof window.__kibRemoveSplash === "function") window.__kibRemoveSplash(); }, waitMs);
+        return;
+      }
       s.dataset.fading = "1";
       document.body.classList.remove("kib-splash-active");
       document.documentElement.classList.add("app-mounted");
@@ -2734,7 +2743,7 @@
 
             <!-- Vrai logo KibangouTV -->
             <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
-              <img src="./logo.svg" alt="KibangouTV" width="38" height="38" style="border-radius:10px;">
+              <img src="/assets/splash/logo-main.webp" alt="KibangouTV" width="38" height="38" style="border-radius:10px;">
               <div style="font-size:22px;font-weight:800;letter-spacing:0.4px;color:#fff;">Kibangou<span style="color:#E50914">TV</span></div>
             </div>
 
@@ -3186,7 +3195,7 @@
         {
           id: "vavoo",
           name: "VAVOO.TOP",
-          icon: "./logo.svg",
+          icon: "/assets/splash/logo-main.webp",
           endpoints: [
             "https://vavoo.top",
             "https://www.vavoo.to",
@@ -3196,8 +3205,8 @@
       ],
       brand: {
         name: "KibangouTV",
-        logo: "./logo.svg",
-        icon: "./logo.svg",
+        logo: "/assets/splash/logo-main.webp",
+        icon: "/assets/splash/logo-main.webp",
         colors: {
           accent: "#E50914",
           bg: "#0E1318",
@@ -3415,8 +3424,11 @@
       }
       const safePct = Math.max(0, Math.min(100, Math.round(pct)));
       box.innerHTML = `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-          <div style="font-size:0.86rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(title || "Téléchargement")}</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+            <img src="/assets/splash/logo-main.webp" alt="KibangouTV" style="width:24px;height:24px;object-fit:contain;flex-shrink:0;${done ? "" : "animation:kibSpPulse 1.4s ease-in-out infinite;"}">
+            <div style="font-size:0.86rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(title || "Téléchargement")}</div>
+          </div>
           <button type="button" id="dl-widget-close" style="background:none;border:none;color:#94A3B8;font-size:15px;cursor:pointer;padding:0 4px;">✕</button>
         </div>
         <div style="width:100%;height:7px;border-radius:99px;background:rgba(255,255,255,0.1);overflow:hidden;">
@@ -8309,7 +8321,7 @@
           const ratingHtml = it.rating ? `<span class="kib-mv-rating-badge">★ ${Number(it.rating).toFixed(1)}</span>` : '';
           const href = `#/item/kibangou-direct/${t}/movibox:${encodeURIComponent(it.subjectId)}:${encodeURIComponent(it.detailPath)}`;
           const safeTitle = rawTitle.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-          const poster = String(it.cover || it.backdrop || '/logo.svg').replace(/"/g, '&quot;');
+          const poster = String(it.cover || it.backdrop || '/assets/splash/logo-main.webp').replace(/"/g, '&quot;');
           return `
             <a class="kib-mv-card" href="${href}">
               <div class="kib-mv-poster-box">
@@ -8413,6 +8425,59 @@
         }
       }
     }
+
+    /* ============================================================
+       ANIMATION LOGO STYLE NETFLIX AU DÉMARRAGE DES VOD & CHAÎNES
+       ============================================================ */
+    function showPlayerLogoBootAnim() {
+      if (document.getElementById('kib-player-boot-anim')) return;
+      const overlay = document.createElement('div');
+      overlay.id = 'kib-player-boot-anim';
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:99995;background:rgba(10,14,19,0.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;pointer-events:none;transition:opacity 0.35s ease;';
+      overlay.innerHTML = `
+        <div class="kib-splash-logo-stage" style="width:96px;height:96px;">
+          <img src="/assets/splash/logo-1.webp" alt="" class="kib-sp-part kib-sp-p1">
+          <img src="/assets/splash/logo-2.webp" alt="" class="kib-sp-part kib-sp-p2">
+          <img src="/assets/splash/logo-3.webp" alt="" class="kib-sp-part kib-sp-p3">
+          <img src="/assets/splash/logo-main.webp" alt="KibangouTV" class="kib-sp-part kib-sp-main">
+        </div>
+        <div style="font-size:0.82rem;color:#94A3B8;font-weight:700;letter-spacing:0.04em;">Chargement du flux...</div>
+      `;
+      document.body.appendChild(overlay);
+
+      const started = Date.now();
+      const hideOverlay = () => {
+        const el = document.getElementById('kib-player-boot-anim');
+        if (!el || el.dataset.hiding === '1') return;
+        const remain = Math.max(0, 950 - (Date.now() - started));
+        setTimeout(() => {
+          const t = document.getElementById('kib-player-boot-anim');
+          if (!t) return;
+          t.dataset.hiding = '1';
+          t.style.opacity = '0';
+          setTimeout(() => t.remove(), 350);
+        }, remain);
+      };
+
+      const checkInterval = setInterval(() => {
+        const vid = document.querySelector('video.player-video');
+        if (vid && !vid.paused && vid.readyState >= 3) {
+          clearInterval(checkInterval);
+          hideOverlay();
+        }
+      }, 200);
+      setTimeout(() => { clearInterval(checkInterval); hideOverlay(); }, 8000);
+    }
+
+    document.addEventListener('click', (e) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target) return;
+      if (target.closest('.item-view .btn-hero-play:not(.is-empty):not(.is-busy), .item-view .ep-tile, .item-view .ep-card, .ch-row, .fb-ch-launch')) {
+        if (typeof window.kibHasActiveWatchTime === 'function' && window.kibHasActiveWatchTime()) {
+          showPlayerLogoBootAnim();
+        }
+      }
+    });
 
     setInterval(() => {
       injectMoviboxHomeRails();
