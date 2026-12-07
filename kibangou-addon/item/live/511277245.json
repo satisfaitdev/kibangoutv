@@ -4,8 +4,8 @@
   "type": "live",
   "url": "https://www.vavoo.to/live/play/511277245",
   "images": {
-    "logo": "/logo.svg",
-    "poster": "/logo.svg"
+    "logo": "/assets/channels/cgtn-francais.svg",
+    "poster": "/assets/channels/cgtn-francais.svg"
   },
   "tags": [
     "Info",

@@ -56,7 +56,7 @@ if (fs.existsSync(africanPath)) {
     if (seenUrls.has(raw.url)) continue;
     seenUrls.add(raw.url);
     const id = 'af_' + slugify(`${raw.country}_${raw.name}`).slice(0, 48);
-    const logo = raw.logo || '/logo.svg';
+    const logo = raw.logo || '/logo.webp';
     const item = {
       id,
       name: `${raw.name} (${raw.country})`,
@@ -83,7 +83,7 @@ const extraLocal = [
     category: "Côte d'Ivoire",
     group: 'Chaînes Locales',
     genres: ["Côte d'Ivoire"],
-    images: { logo: '/logo.svg', poster: '/logo.svg' },
+    images: { logo: '/logo.webp', poster: '/logo.webp' },
     tags: ["Côte d'Ivoire", 'Afrique', 'Chaînes Locales']
   },
   {
@@ -95,7 +95,7 @@ const extraLocal = [
     category: 'Panafricain & Monde',
     group: 'Chaînes Locales',
     genres: ['Panafricain & Monde'],
-    images: { logo: '/logo.svg', poster: '/logo.svg' },
+    images: { logo: '/logo.webp', poster: '/logo.webp' },
     tags: ['Panafricain & Monde', 'Afrique', 'Info', 'Chaînes Locales']
   }
 ];

@@ -6,8 +6,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/86541107",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/planete-plus.png",
+        "poster": "/assets/channels/planete-plus.png"
       },
       "tags": [
         "Découverte",
@@ -20,8 +20,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/737756046",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/ushuaia-tv.png",
+        "poster": "/assets/channels/ushuaia-tv.png"
       },
       "tags": [
         "Nature & Découverte",
@@ -63,8 +63,8 @@
       "type": "live",
       "url": "https://dash2.antik.sk/live/test_ectv_hd_1200/playlist.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/english-club-tv.jpg",
+        "poster": "/assets/channels/english-club-tv.jpg"
       },
       "tags": [
         "Découverte",
@@ -78,8 +78,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/386194247",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/science-and-vie-tv.png",
+        "poster": "/assets/channels/science-and-vie-tv.png"
       },
       "tags": [
         "Science",
@@ -106,8 +106,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/439248258",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/animaux.png",
+        "poster": "/assets/channels/animaux.png"
       },
       "tags": [
         "Animaux",
@@ -120,8 +120,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/299772643",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/planete-plus-aventure.png",
+        "poster": "/assets/channels/planete-plus-aventure.png"
       },
       "tags": [
         "Aventure",
@@ -134,8 +134,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3552349294",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/planete-plus-crime.png",
+        "poster": "/assets/channels/planete-plus-crime.png"
       },
       "tags": [
         "Investigation",
@@ -148,8 +148,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/665994240",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/histoire-tv.png",
+        "poster": "/assets/channels/histoire-tv.png"
       },
       "tags": [
         "Histoire",
@@ -162,8 +162,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3780297604",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/toute-l-histoire.png",
+        "poster": "/assets/channels/toute-l-histoire.png"
       },
       "tags": [
         "Histoire",
@@ -176,8 +176,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3625345371",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-docs.png",
+        "poster": "/assets/channels/canal-plus-docs.png"
       },
       "tags": [
         "Documentaire",

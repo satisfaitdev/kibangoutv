@@ -4,8 +4,8 @@
   "type": "live",
   "url": "https://www.vavoo.to/live/play/665994240",
   "images": {
-    "logo": "/logo.svg",
-    "poster": "/logo.svg"
+    "logo": "/assets/channels/histoire-tv.png",
+    "poster": "/assets/channels/histoire-tv.png"
   },
   "tags": [
     "Histoire",

@@ -20,8 +20,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/215687074",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/novelas-plus.jpg",
+        "poster": "/assets/channels/novelas-plus.jpg"
       },
       "tags": [
         "Telenovelas",
@@ -34,8 +34,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3253805798",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/rtl9.png",
+        "poster": "/assets/channels/rtl9.png"
       },
       "tags": [
         "Cinéma & Séries",
@@ -48,8 +48,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3638789513",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/action.png",
+        "poster": "/assets/channels/action.png"
       },
       "tags": [
         "Cinéma",
@@ -62,8 +62,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/4154938214",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/paramount-channel.png",
+        "poster": "/assets/channels/paramount-channel.png"
       },
       "tags": [
         "Cinéma",
@@ -105,8 +105,8 @@
       "type": "live",
       "url": "https://7689426c.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/U2Ftc3VuZy1mcl9aZWVNYWdpY19ITFM/playlist.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/zee-magic.png",
+        "poster": "/assets/channels/zee-magic.png"
       },
       "tags": [
         "Cinéma & Séries",
@@ -120,8 +120,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3049436856",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/tf1-series-films.png",
+        "poster": "/assets/channels/tf1-series-films.png"
       },
       "tags": [
         "Cinéma & Séries",
@@ -134,8 +134,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/1257230029",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/serieclub.png",
+        "poster": "/assets/channels/serieclub.png"
       },
       "tags": [
         "Cinéma & Séries",
@@ -176,8 +176,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/2509363888",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-series.png",
+        "poster": "/assets/channels/canal-series.png"
       },
       "tags": [
         "Cinéma & Séries",

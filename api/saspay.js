@@ -1,28 +1,19 @@
 import crypto from "node:crypto";
-import { storeGet, storeSet } from "./_store.js";
-import { buildCorsHeaders, checkRateLimit } from "./_security.js";
+import {
+  DEFAULT_SUBSCRIPTION_PLANS,
+  getDynamicPlansList,
+  getDynamicPlansMap,
+  recordReferralUpgrade,
+  resolvePlanById,
+  storeGet,
+  storeSet
+} from "./_store.js";
+import { buildCorsHeaders } from "./_security.js";
 
 const SASPAY_BASE = "https://api.saspay.me/api/v1";
 const SUCCESS_STATUSES = new Set(["SUCCESS", "SUCCESSFUL", "COMPLETED", "PAID", "SUCCEEDED", "CONFIRMED"]);
 const FAILED_STATUSES = new Set(["FAILED", "CANCELLED", "CANCELED", "EXPIRED", "REJECTED", "DECLINED"]);
-
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "https://kibangoutv.vercel.app",
-  "Vary": "Origin",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type"
-};
-
-const VIP_PLANS = {
-  adult_1m: { id: "adult_1m", type: "adult_vip", name: "Adulte +18 (1 mois)", amount: "1000.00", currency: "XAF", days: 30 },
-  no_ads_1d: { id: "no_ads_1d", type: "no_ads_vip", name: "Sans Pubs (1 jour)", amount: "200.00", currency: "XAF", days: 1 },
-  no_ads_3d: { id: "no_ads_3d", type: "no_ads_vip", name: "Sans Pubs (3 jours)", amount: "250.00", currency: "XAF", days: 3 },
-  no_ads_7d: { id: "no_ads_7d", type: "no_ads_vip", name: "Sans Pubs (1 semaine)", amount: "300.00", currency: "XAF", days: 7 },
-  no_ads_1m: { id: "no_ads_1m", type: "no_ads_vip", name: "Sans Pubs (1 mois)", amount: "1200.00", currency: "XAF", days: 30 },
-  no_ads_3m: { id: "no_ads_3m", type: "no_ads_vip", name: "Sans Pubs (3 mois)", amount: "3500.00", currency: "XAF", days: 90 },
-  no_ads_6m: { id: "no_ads_6m", type: "no_ads_vip", name: "Sans Pubs (6 mois)", amount: "6500.00", currency: "XAF", days: 180 },
-  no_ads_1y: { id: "no_ads_1y", type: "no_ads_vip", name: "Sans Pubs (1 an)", amount: "10000.00", currency: "XAF", days: 365 }
-};
+const VIP_PLANS = DEFAULT_SUBSCRIPTION_PLANS;
 
 function addDecimalStrings(aStr, bStr) {
   const aCents = Math.round(Number(aStr || 0) * 100);
@@ -57,25 +48,50 @@ async function deliverPlanOnce(paymentId, metadata, amountStr, currency) {
     return { delivered: true, alreadyDelivered: true };
   }
 
-  const email = String(metadata?.email || "").trim().toLowerCase();
-  const planId = String(metadata?.plan || "adult_1m");
-  const planDef = VIP_PLANS[planId] || VIP_PLANS.adult_1m;
+  const plansMap = await getDynamicPlansMap();
+  const buyerEmail = String(metadata?.buyerEmail || metadata?.email || "").trim().toLowerCase();
+  const targetEmail = String(metadata?.targetEmail || metadata?.recipientEmail || metadata?.email || "").trim().toLowerCase();
+  const isGift = Boolean(metadata?.isGift && buyerEmail && targetEmail && buyerEmail !== targetEmail);
+  const planId = String(metadata?.plan || "vip_1m");
+  const planDef = resolvePlanById(plansMap, planId) || VIP_PLANS.vip_1m;
   const days = Math.max(1, Number(metadata?.days) || planDef.days);
+  const adultDays = Math.max(1, Number(metadata?.adultDays) || days);
   const includeAdult = Boolean(metadata?.includeAdult);
+  const planFeatures = Array.isArray(planDef.features) ? [...planDef.features] : ["no_ads"];
+  if (includeAdult && !planFeatures.includes("adult_pro")) planFeatures.push("adult_pro");
+  const planTier = planDef.tier || (planDef.type === "pro_vip" ? "pro" : (planDef.type === "adult_vip" ? "adult_vip" : "vip"));
+  const planMaxScreens = Math.max(1, Number(planDef.maxScreens) || (planTier === "vip" ? 4 : 2));
 
-  if (email) {
+  if (targetEmail) {
     const users = await storeGet("kibangou_users", {});
-    if (!users[email]) {
-      users[email] = { email, name: email.split("@")[0], provider: "saspay", createdAt: Date.now(), lastSeen: Date.now() };
+    if (!users[targetEmail]) {
+      users[targetEmail] = { email: targetEmail, name: targetEmail.split("@")[0], provider: "saspay", createdAt: Date.now(), lastSeen: Date.now() };
     }
+    const now = Date.now();
     if (planDef.type === "adult_vip") {
-      users[email].adultVipUntil = Math.max(Date.now(), users[email].adultVipUntil || 0) + days * 86400000;
+      const nextUntil = Math.max(now, users[targetEmail].adultVipUntil || 0) + days * 86400000;
+      users[targetEmail].adultVipUntil = nextUntil;
+      users[targetEmail].activePlanUntil = Math.max(nextUntil, Number(users[targetEmail].activePlanUntil || 0));
     } else {
-      users[email].noAdsVipUntil = Math.max(Date.now(), users[email].noAdsVipUntil || 0) + days * 86400000;
-      if (includeAdult) {
-        users[email].adultVipUntil = Math.max(Date.now(), users[email].adultVipUntil || 0) + 30 * 86400000;
+      const nextUntil = Math.max(now, users[targetEmail].noAdsVipUntil || 0) + days * 86400000;
+      users[targetEmail].noAdsVipUntil = nextUntil;
+      users[targetEmail].activePlanUntil = Math.max(nextUntil, Number(users[targetEmail].activePlanUntil || 0));
+      if (includeAdult || planFeatures.includes("adult_pro")) {
+        users[targetEmail].adultVipUntil = Math.max(now, users[targetEmail].adultVipUntil || 0) + (includeAdult ? adultDays : days) * 86400000;
       }
     }
+    const curTierRank = String(users[targetEmail].activePlanTier || "") === "vip" && (users[targetEmail].noAdsVipUntil || 0) > now ? 3 : (String(users[targetEmail].activePlanTier || "") === "pro" ? 2 : 1);
+    const nextTierRank = planTier === "vip" ? 3 : (planTier === "pro" ? 2 : 1);
+    if (nextTierRank >= curTierRank || !users[targetEmail].activePlanTier) {
+      users[targetEmail].activePlanTier = planTier;
+      users[targetEmail].planMaxScreens = planMaxScreens;
+      users[targetEmail].activePlanId = planDef.id;
+      users[targetEmail].activePlanName = planDef.name;
+      users[targetEmail].activePlanDays = days;
+    } else {
+      users[targetEmail].planMaxScreens = Math.max(planMaxScreens, Number(users[targetEmail].planMaxScreens) || 1);
+    }
+    users[targetEmail].planFeatures = Array.from(new Set([...(Array.isArray(users[targetEmail].planFeatures) ? users[targetEmail].planFeatures : []), ...planFeatures]));
     await storeSet("kibangou_users", users);
   }
 
@@ -84,18 +100,31 @@ async function deliverPlanOnce(paymentId, metadata, amountStr, currency) {
   list.unshift({
     id: `sas_${paymentId}`,
     type: planDef.type,
-    email: email || "client",
+    email: targetEmail || buyerEmail || "client",
+    buyerEmail: buyerEmail || undefined,
+    isGift,
     days,
     amountFcfa: Number(amountStr) || 0,
     currency: currency || "XAF",
-    note: `SasPay ${planDef.name}${includeAdult && planDef.type !== "adult_vip" ? " + Adulte +18 (30j)" : ""}`,
+    note: `SasPay ${planDef.name}${includeAdult && planDef.type !== "adult_vip" ? " + Adulte +18 (30j)" : ""}${isGift ? ` (Offert par ${buyerEmail})` : ""}`,
     ts: Date.now()
   });
   await storeSet("kibangou_ledger", list.slice(0, 200));
 
-  deliveredMap[paymentId] = { ts: Date.now(), email, plan: planId };
+  if (targetEmail) {
+    await recordReferralUpgrade({
+      buyerEmail: targetEmail,
+      planId: planDef.id,
+      planType: planDef.type,
+      days,
+      amountFcfa: Number(amountStr) || Number(planDef.amount) || 0,
+      paymentId: String(paymentId)
+    });
+  }
+
+  deliveredMap[paymentId] = { ts: Date.now(), email: targetEmail, buyerEmail, isGift, plan: planId };
   await storeSet("kibangou_delivered_payments", deliveredMap);
-  return { delivered: true, alreadyDelivered: false };
+  return { delivered: true, alreadyDelivered: false, isGift, targetEmail };
 }
 
 function verifyWebhookSignature(rawBody, signature, timestamp, secret) {
@@ -110,43 +139,50 @@ function verifyWebhookSignature(rawBody, signature, timestamp, secret) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-export async function OPTIONS() {
-  return new Response(null, { status: 204, headers: CORS_HEADERS });
+export async function OPTIONS(request) {
+  return new Response(null, { status: 204, headers: buildCorsHeaders(request, "GET, HEAD, POST, OPTIONS") });
+}
+
+export async function HEAD(request) {
+  const cors = buildCorsHeaders(request, "GET, HEAD, POST, OPTIONS");
+  return new Response(null, { status: 200, headers: cors });
 }
 
 export async function GET(request) {
-  const url = new URL(request.url, "https://kibangoutv.vercel.app");
+  const cors = buildCorsHeaders(request, "GET, POST, OPTIONS");
+  const url = new URL(request.url, "https://kibangoutvv2.vercel.app");
   const action = url.searchParams.get("action") || "config";
 
   if (action === "config") {
+    const dynamicPlans = await getDynamicPlansList(false);
     return Response.json(
       {
         configured: Boolean(process.env.SASPAY_API_KEY),
-        plans: Object.values(VIP_PLANS)
+        plans: dynamicPlans
       },
-      { status: 200, headers: { ...CORS_HEADERS, "Cache-Control": "no-store" } }
+      { status: 200, headers: { ...cors, "Cache-Control": "no-store" } }
     );
   }
 
   if (action === "countries") {
     const res = await fetch(`${SASPAY_BASE}/countries/`).catch(() => null);
     const data = res ? await res.json().catch(() => ({})) : {};
-    return Response.json(data, { status: res ? res.status : 502, headers: CORS_HEADERS });
+    return Response.json(data, { status: res ? res.status : 502, headers: cors });
   }
 
   if (action === "rates") {
     const r = await saspayFetch("/pricing/my-rates/");
-    return Response.json(r.data, { status: r.status, headers: { ...CORS_HEADERS, "Cache-Control": "no-store" } });
+    return Response.json(r.data, { status: r.status, headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
   if (action === "verify") {
     const paymentId = (url.searchParams.get("payment_id") || "").trim();
     if (!paymentId) {
-      return Response.json({ error: "payment_id requis." }, { status: 400, headers: CORS_HEADERS });
+      return Response.json({ error: "payment_id requis." }, { status: 400, headers: cors });
     }
     const r = await saspayFetch(`/payments/${encodeURIComponent(paymentId)}/verify/`);
     if (!r.ok) {
-      return Response.json(r.data, { status: r.status, headers: CORS_HEADERS });
+      return Response.json(r.data, { status: r.status, headers: cors });
     }
     const payload = r.data?.data || r.data || {};
     const rawStatus = String(payload.status || payload.state || "").toUpperCase();
@@ -154,17 +190,17 @@ export async function GET(request) {
     if (status === "SUCCESS") {
       await deliverPlanOnce(paymentId, payload.metadata || {}, payload.net_amount || payload.charged || payload.amount, payload.currency);
     }
-    return Response.json({ ok: true, status, rawStatus, payment: payload }, { status: 200, headers: { ...CORS_HEADERS, "Cache-Control": "no-store" } });
+    return Response.json({ ok: true, status, rawStatus, payment: payload }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
   if (action === "sync_user") {
     const email = (url.searchParams.get("email") || "").trim().toLowerCase();
     if (!email) {
-      return Response.json({ error: "email requis." }, { status: 400, headers: CORS_HEADERS });
+      return Response.json({ error: "email requis." }, { status: 400, headers: cors });
     }
     const r = await saspayFetch("/payments/?limit=30");
     if (!r.ok) {
-      return Response.json({ ok: false, synced: 0 }, { status: 200, headers: CORS_HEADERS });
+      return Response.json({ ok: false, synced: 0 }, { status: 200, headers: cors });
     }
     const list = Array.isArray(r.data?.data) ? r.data.data : (Array.isArray(r.data?.results) ? r.data.results : (Array.isArray(r.data) ? r.data : []));
     let synced = 0;
@@ -176,14 +212,19 @@ export async function GET(request) {
         if (resDel.delivered && !resDel.alreadyDelivered) synced++;
       }
     }
-    return Response.json({ ok: true, synced }, { status: 200, headers: { ...CORS_HEADERS, "Cache-Control": "no-store" } });
+    return Response.json({ ok: true, synced }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
-  return Response.json({ error: "Unknown action" }, { status: 400, headers: CORS_HEADERS });
+  if (action === "webhook") {
+    return Response.json({ ok: true, status: "ready" }, { status: 200, headers: cors });
+  }
+
+  return Response.json({ error: "Unknown action" }, { status: 400, headers: cors });
 }
 
 export async function POST(request) {
-  const url = new URL(request.url, "https://kibangoutv.vercel.app");
+  const cors = buildCorsHeaders(request, "GET, POST, OPTIONS");
+  const url = new URL(request.url, "https://kibangoutvv2.vercel.app");
   const action = url.searchParams.get("action") || "";
 
   if (action === "webhook") {
@@ -191,14 +232,27 @@ export async function POST(request) {
     const signature = request.headers.get("x-webhook-signature") || "";
     const timestamp = request.headers.get("x-webhook-timestamp") || "";
     const secret = process.env.SASPAY_WEBHOOK_SECRET || "";
-
-    if (!verifyWebhookSignature(rawBody, signature, timestamp, secret)) {
-      return Response.json({ error: "Signature webhook invalide ou expirée." }, { status: 401, headers: CORS_HEADERS });
+    let evt = {};
+    try {
+      evt = JSON.parse(rawBody || "{}");
+    } catch {
+      evt = {};
     }
-
-    const evt = JSON.parse(rawBody || "{}");
     const evtName = String(evt.event || "").toLowerCase();
     const evtStatus = String(evt.data?.status || "").toUpperCase();
+    const isVerificationPing = !evt.data?.id && (!rawBody || evtName.includes("test") || evtName.includes("ping") || !evtName);
+
+    if (!secret) {
+      return Response.json({ received: true, verified: false, mode: isVerificationPing ? "ping" : "unconfigured" }, { status: 200, headers: cors });
+    }
+
+    if (!verifyWebhookSignature(rawBody, signature, timestamp, secret)) {
+      if (isVerificationPing && !signature) {
+        return Response.json({ received: true, verified: false, mode: "ping" }, { status: 200, headers: cors });
+      }
+      return Response.json({ error: "Signature webhook invalide ou expirée." }, { status: 401, headers: cors });
+    }
+
     if ((evtName.includes("success") || evtName.includes("completed") || SUCCESS_STATUSES.has(evtStatus)) && evt.data?.id) {
       await deliverPlanOnce(
         String(evt.data.id),
@@ -207,25 +261,35 @@ export async function POST(request) {
         evt.data.currency
       );
     }
-    return Response.json({ received: true }, { status: 200, headers: CORS_HEADERS });
+    return Response.json({ received: true, verified: true }, { status: 200, headers: cors });
   }
 
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") {
-    return Response.json({ error: "Payload invalide." }, { status: 400, headers: CORS_HEADERS });
+    return Response.json({ error: "Payload invalide." }, { status: 400, headers: cors });
   }
 
-  const plan = VIP_PLANS[body.plan] || VIP_PLANS.adult_1m;
+  const plansMap = await getDynamicPlansMap();
+  const plan = resolvePlanById(plansMap, body.plan) || VIP_PLANS.vip_1m;
+  const matchedAdultId = plan.durationKey ? `adult_${plan.durationKey}` : "";
+  const adultAddon = (matchedAdultId && plansMap[matchedAdultId]) || plansMap.adult_1m || VIP_PLANS.adult_1m;
   const includeAdult = plan.type !== "adult_vip" && Boolean(body.includeAdult);
-  const finalAmount = includeAdult ? addDecimalStrings(plan.amount, VIP_PLANS.adult_1m.amount) : plan.amount;
-  const finalDesc = includeAdult ? `${plan.name} + Adulte +18 (1 mois)` : plan.name;
+  const finalAmount = includeAdult ? addDecimalStrings(plan.amount, adultAddon.amount) : plan.amount;
   const email = String(body.email || "").trim().toLowerCase();
-  const name = String(body.name || email.split("@")[0] || "Client KibangouTV").trim();
+  const recipientEmail = String(body.recipientEmail || body.giftEmail || "").trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return Response.json({ error: "Adresse e-mail requise pour activer l'abonnement." }, { status: 400, headers: CORS_HEADERS });
+    return Response.json({ error: "Adresse e-mail requise pour activer l'abonnement." }, { status: 400, headers: cors });
   }
+  if (recipientEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
+    return Response.json({ error: "Adresse e-mail du destinataire invalide." }, { status: 400, headers: cors });
+  }
+  const isGift = Boolean(recipientEmail && recipientEmail !== email);
+  const targetEmail = isGift ? recipientEmail : email;
+  const finalDesc = (includeAdult ? `${plan.name} + ${adultAddon.name}` : plan.name) + (isGift ? ` · Cadeau pour ${targetEmail}` : "");
+  const name = String(body.name || email.split("@")[0] || "Client KibangouTV").trim();
+  const txMetadata = { email, buyerEmail: email, targetEmail, isGift, plan: plan.id, days: plan.days, adultDays: adultAddon.days, includeAdult };
 
-  const origin = (process.env.APP_URL || "https://kibangoutv.vercel.app").replace(/\/+$/, "");
+  const origin = (process.env.APP_URL || "https://kibangoutvv2.vercel.app").replace(/\/+$/, "");
 
   if (action === "checkout") {
     const r = await saspayFetch("/checkout-sessions/", {
@@ -238,10 +302,10 @@ export async function POST(request) {
         customer_name: name,
         customer_phone: body.phone ? String(body.phone).trim() : undefined,
         return_url: `${origin}/?saspay_return=1`,
-        metadata: { email, plan: plan.id, days: plan.days, includeAdult }
+        metadata: txMetadata
       }
     });
-    return Response.json(r.data, { status: r.status, headers: CORS_HEADERS });
+    return Response.json(r.data, { status: r.status, headers: cors });
   }
 
   if (action === "softpay") {
@@ -261,11 +325,11 @@ export async function POST(request) {
           last_name: name.split(" ").slice(1).join(" ") || "KibangouTV",
           phone: String(body.phone || "")
         },
-        metadata: { email, plan: plan.id, days: plan.days, includeAdult }
+        metadata: txMetadata
       }
     });
-    return Response.json(r.data, { status: r.status, headers: CORS_HEADERS });
+    return Response.json(r.data, { status: r.status, headers: cors });
   }
 
-  return Response.json({ error: "Action SasPay inconnue." }, { status: 400, headers: CORS_HEADERS });
+  return Response.json({ error: "Action SasPay inconnue." }, { status: 400, headers: cors });
 }

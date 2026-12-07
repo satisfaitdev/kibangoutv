@@ -36,8 +36,8 @@
       "type": "live",
       "url": "https://ott.tv5monde.com/Content/HLS/Live/channel(info)/index.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/tv5-monde-info.png",
+        "poster": "/assets/channels/tv5-monde-info.png"
       },
       "tags": [
         "France",

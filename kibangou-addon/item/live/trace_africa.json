@@ -4,8 +4,8 @@
   "type": "live",
   "url": "https://channels.trace.plus/Traceprod/AFRICA_FR_hd/index.m3u8",
   "images": {
-    "logo": "/logo.svg",
-    "poster": "/logo.svg"
+    "logo": "/assets/channels/trace-africa.png",
+    "poster": "/assets/channels/trace-africa.png"
   },
   "tags": [
     "Musique",

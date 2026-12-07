@@ -13,16 +13,24 @@ export default async function handler(req, res) {
   let target = req.query.url;
   const fallbackLogo = () => {
     try {
-      const logoPath = path.join(process.cwd(), "logo.svg");
+      const logoPath = path.join(process.cwd(), "logo.webp");
       const content = fs.readFileSync(logoPath);
-      res.setHeader("Content-Type", "image/svg+xml");
+      res.setHeader("Content-Type", "image/webp");
       return res.status(200).send(content);
     } catch (e) {
       return res.status(204).end();
     }
   };
 
-  if (!target || target === "/logo.svg" || target === "logo.svg" || target.endsWith("/logo.svg")) {
+  if (
+    !target ||
+    target === "/logo.svg" ||
+    target === "logo.svg" ||
+    target.endsWith("/logo.svg") ||
+    target === "/logo.webp" ||
+    target === "logo.webp" ||
+    target.endsWith("/logo.webp")
+  ) {
     return fallbackLogo();
   }
 

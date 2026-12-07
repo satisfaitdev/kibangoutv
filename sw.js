@@ -3,9 +3,10 @@
    Network-First pour App Shell/Catalogs & Pass-through Streaming
    ======================================================== */
 
-const CACHE_NAME = "kibangoutv-core-v2.4.1";
+const CACHE_NAME = "kibangoutv-core-v2.36.8";
 const ICON_ASSETS = [
-  "/logo.svg",
+  "/logo.webp",
+  "/assets/splash/logo-main.webp",
   "/icon-192.png",
   "/icon-512.png",
   "/icon-maskable-192.png",
@@ -61,11 +62,12 @@ self.addEventListener("fetch", (event) => {
     url.pathname === "/" ||
     url.pathname === "/index.html" ||
     url.pathname.endsWith(".js") ||
+    url.pathname.endsWith(".mjs") ||
     url.pathname.endsWith(".json") ||
     url.pathname.endsWith(".webmanifest")
   ) {
     event.respondWith(
-      fetch(req).then((networkRes) => {
+      fetch(req, { cache: "no-store" }).then((networkRes) => {
         if (networkRes && networkRes.status === 200) {
           const clone = networkRes.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
@@ -91,4 +93,36 @@ self.addEventListener("fetch", (event) => {
     );
     return;
   }
+});
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch {}
+  const title = data.title || "KibangouTV · Alerte Match";
+  const body = data.body || "Nouvel événement en direct !";
+  const targetUrl = data.url || "/#/football";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      data: { url: targetUrl }
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification?.data && event.notification.data.url) || "/#/football";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ("focus" in client) {
+          client.navigate?.(targetUrl).catch(() => {});
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(targetUrl);
+    })
+  );
 });

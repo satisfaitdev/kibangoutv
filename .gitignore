@@ -11,3 +11,6 @@ node_modules/
 
 apps/windows/wv2/
 .vercel
+.env*
+
+.playwright-mcp/

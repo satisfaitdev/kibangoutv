@@ -6,8 +6,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/1296369071",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-premiere.png",
+        "poster": "/assets/channels/canal-plus-premiere.png"
       },
       "tags": [
         "Canal+",
@@ -50,8 +50,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/2904368955",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-elles.png",
+        "poster": "/assets/channels/canal-plus-elles.png"
       },
       "tags": [
         "Canal+",
@@ -71,8 +71,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3856042964",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-action.png",
+        "poster": "/assets/channels/canal-plus-action.png"
       },
       "tags": [
         "Canal+",
@@ -92,8 +92,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/289838749",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-cinema.png",
+        "poster": "/assets/channels/canal-plus-cinema.png"
       },
       "tags": [
         "Canal+",
@@ -113,8 +113,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/4007062954",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-family.png",
+        "poster": "/assets/channels/canal-plus-family.png"
       },
       "tags": [
         "Canal+",
@@ -134,8 +134,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/869256388",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-kids.png",
+        "poster": "/assets/channels/canal-plus-kids.png"
       },
       "tags": [
         "Canal+",
@@ -155,8 +155,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/1663608238",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-sport-1.png",
+        "poster": "/assets/channels/canal-plus-sport-1.png"
       },
       "tags": [
         "Canal+",
@@ -176,8 +176,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3987186253",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-sport-2.png",
+        "poster": "/assets/channels/canal-plus-sport-2.png"
       },
       "tags": [
         "Canal+",
@@ -197,8 +197,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/554541779",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-sport-3.png",
+        "poster": "/assets/channels/canal-plus-sport-3.png"
       },
       "tags": [
         "Canal+",
@@ -218,8 +218,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/734571466",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-sport-4.png",
+        "poster": "/assets/channels/canal-plus-sport-4.png"
       },
       "tags": [
         "Canal+",
@@ -239,8 +239,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3882003284",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-sport-5.png",
+        "poster": "/assets/channels/canal-plus-sport-5.png"
       },
       "tags": [
         "Canal+",
@@ -260,8 +260,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3625345371",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-docs.png",
+        "poster": "/assets/channels/canal-plus-docs.png"
       },
       "tags": [
         "Canal+",
@@ -281,8 +281,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/6981957",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus.png",
+        "poster": "/assets/channels/canal-plus.png"
       },
       "tags": [
         "Canal+",
@@ -302,8 +302,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/2141653939",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-series.png",
+        "poster": "/assets/channels/canal-plus-series.png"
       },
       "tags": [
         "Canal+",
@@ -323,8 +323,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/707775847",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-sport-360.png",
+        "poster": "/assets/channels/canal-plus-sport-360.png"
       },
       "tags": [
         "Canal+",
@@ -344,8 +344,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/821044379",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-box-office.png",
+        "poster": "/assets/channels/canal-plus-box-office.png"
       },
       "tags": [
         "Canal+",
@@ -365,8 +365,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/215687074",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/novelas-plus.jpg",
+        "poster": "/assets/channels/novelas-plus.jpg"
       },
       "tags": [
         "Canal+",
@@ -387,8 +387,8 @@
       "type": "live",
       "url": "https://7689426c.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/U2Ftc3VuZy1mcl9aZWVNYWdpY19ITFM/playlist.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/zee-magic.png",
+        "poster": "/assets/channels/zee-magic.png"
       },
       "tags": [
         "Canal+",
@@ -431,8 +431,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/215687074",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/novelas-plus.jpg",
+        "poster": "/assets/channels/novelas-plus.jpg"
       },
       "tags": [
         "Telenovelas",
@@ -452,8 +452,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3253805798",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/rtl9.png",
+        "poster": "/assets/channels/rtl9.png"
       },
       "tags": [
         "Cinéma & Séries",
@@ -473,8 +473,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3638789513",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/action.png",
+        "poster": "/assets/channels/action.png"
       },
       "tags": [
         "Cinéma",
@@ -494,8 +494,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/4154938214",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/paramount-channel.png",
+        "poster": "/assets/channels/paramount-channel.png"
       },
       "tags": [
         "Cinéma",
@@ -558,8 +558,8 @@
       "type": "live",
       "url": "https://7689426c.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/U2Ftc3VuZy1mcl9aZWVNYWdpY19ITFM/playlist.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/zee-magic.png",
+        "poster": "/assets/channels/zee-magic.png"
       },
       "tags": [
         "Cinéma & Séries",
@@ -580,8 +580,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3049436856",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/tf1-series-films.png",
+        "poster": "/assets/channels/tf1-series-films.png"
       },
       "tags": [
         "Cinéma & Séries",
@@ -601,8 +601,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/1257230029",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/serieclub.png",
+        "poster": "/assets/channels/serieclub.png"
       },
       "tags": [
         "Cinéma & Séries",
@@ -664,8 +664,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/2509363888",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-series.png",
+        "poster": "/assets/channels/canal-series.png"
       },
       "tags": [
         "Cinéma & Séries",
@@ -685,8 +685,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3208238801",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/infosport-plus.png",
+        "poster": "/assets/channels/infosport-plus.png"
       },
       "tags": [
         "Sport",
@@ -727,8 +727,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/2985310350",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/mgg-tv.png",
+        "poster": "/assets/channels/mgg-tv.png"
       },
       "tags": [
         "Sport",
@@ -748,8 +748,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/1808973403",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/automoto-la-chaine.png",
+        "poster": "/assets/channels/automoto-la-chaine.png"
       },
       "tags": [
         "Sport",
@@ -769,8 +769,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3404543565",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/discovery-channel.png",
+        "poster": "/assets/channels/discovery-channel.png"
       },
       "tags": [
         "Découverte & Sport",
@@ -811,8 +811,8 @@
       "type": "live",
       "url": "https://d36r8jifhgsk5j.cloudfront.net/Willow_TV1080p.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/w-sport.png",
+        "poster": "/assets/channels/w-sport.png"
       },
       "tags": [
         "Sport",
@@ -832,8 +832,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/6981957",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-tv.png",
+        "poster": "/assets/channels/canal-plus-tv.png"
       },
       "tags": [
         "Sport",
@@ -853,8 +853,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/2846119468",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-sport.png",
+        "poster": "/assets/channels/canal-plus-sport.png"
       },
       "tags": [
         "Sport",
@@ -916,8 +916,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/86541107",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/planete-plus.png",
+        "poster": "/assets/channels/planete-plus.png"
       },
       "tags": [
         "Découverte",
@@ -937,8 +937,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/737756046",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/ushuaia-tv.png",
+        "poster": "/assets/channels/ushuaia-tv.png"
       },
       "tags": [
         "Nature & Découverte",
@@ -1001,8 +1001,8 @@
       "type": "live",
       "url": "https://dash2.antik.sk/live/test_ectv_hd_1200/playlist.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/english-club-tv.jpg",
+        "poster": "/assets/channels/english-club-tv.jpg"
       },
       "tags": [
         "Découverte",
@@ -1023,8 +1023,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/386194247",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/science-and-vie-tv.png",
+        "poster": "/assets/channels/science-and-vie-tv.png"
       },
       "tags": [
         "Science",
@@ -1065,8 +1065,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/439248258",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/animaux.png",
+        "poster": "/assets/channels/animaux.png"
       },
       "tags": [
         "Animaux",
@@ -1086,8 +1086,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/299772643",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/planete-plus-aventure.png",
+        "poster": "/assets/channels/planete-plus-aventure.png"
       },
       "tags": [
         "Aventure",
@@ -1107,8 +1107,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3552349294",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/planete-plus-crime.png",
+        "poster": "/assets/channels/planete-plus-crime.png"
       },
       "tags": [
         "Investigation",
@@ -1128,8 +1128,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/665994240",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/histoire-tv.png",
+        "poster": "/assets/channels/histoire-tv.png"
       },
       "tags": [
         "Histoire",
@@ -1149,8 +1149,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3780297604",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/toute-l-histoire.png",
+        "poster": "/assets/channels/toute-l-histoire.png"
       },
       "tags": [
         "Histoire",
@@ -1170,8 +1170,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3625345371",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-docs.png",
+        "poster": "/assets/channels/canal-plus-docs.png"
       },
       "tags": [
         "Documentaire",
@@ -1191,8 +1191,8 @@
       "type": "live",
       "url": "https://ott.tv5monde.com/Content/HLS/Live/channel(tivi5)/variant.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/nathan-plus.jpg",
+        "poster": "/assets/channels/nathan-plus.jpg"
       },
       "tags": [
         "Jeunesse",
@@ -1234,8 +1234,8 @@
       "type": "live",
       "url": "https://ott.tv5monde.com/Content/HLS/Live/channel(tivi5)/variant.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/tivi5-monde.png",
+        "poster": "/assets/channels/tivi5-monde.png"
       },
       "tags": [
         "Jeunesse",
@@ -1255,8 +1255,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/2460597330",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/piwi-plus.png",
+        "poster": "/assets/channels/piwi-plus.png"
       },
       "tags": [
         "Jeunesse",
@@ -1340,8 +1340,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/844122489",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/nickelodeon.png",
+        "poster": "/assets/channels/nickelodeon.png"
       },
       "tags": [
         "Jeunesse",
@@ -1361,8 +1361,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/2127297858",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/cartoon-network.png",
+        "poster": "/assets/channels/cartoon-network.png"
       },
       "tags": [
         "Jeunesse",
@@ -1382,8 +1382,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3812280294",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/tiji.png",
+        "poster": "/assets/channels/tiji.png"
       },
       "tags": [
         "Jeunesse",
@@ -1403,8 +1403,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/869256388",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-kids.png",
+        "poster": "/assets/channels/canal-plus-kids.png"
       },
       "tags": [
         "Jeunesse",
@@ -1424,8 +1424,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/975685108",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/c8.png",
+        "poster": "/assets/channels/c8.png"
       },
       "tags": [
         "Divertissement",
@@ -1445,8 +1445,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3408455707",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/tv5-monde.png",
+        "poster": "/assets/channels/tv5-monde.png"
       },
       "tags": [
         "Francophonie",
@@ -1509,8 +1509,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3794086467",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/tfx.png",
+        "poster": "/assets/channels/tfx.png"
       },
       "tags": [
         "Divertissement",
@@ -1530,8 +1530,8 @@
       "type": "live",
       "url": "https://africa24.vedge.infomaniak.com/livecast/ik:africa24/manifest.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/voxafrica.jpg",
+        "poster": "/assets/channels/voxafrica.jpg"
       },
       "tags": [
         "Afrique",
@@ -1551,8 +1551,8 @@
       "type": "live",
       "url": "http://51.254.199.122:8080/africable/index.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/africable.svg",
+        "poster": "/assets/channels/africable.svg"
       },
       "tags": [
         "Afrique",
@@ -1572,8 +1572,8 @@
       "type": "live",
       "url": "https://5cbd3bc28341f.streamlock.net:444/telesud/live/playlist.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/telesud.svg",
+        "poster": "/assets/channels/telesud.svg"
       },
       "tags": [
         "Afrique",
@@ -1635,8 +1635,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/2550219127",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/cuisines.svg",
+        "poster": "/assets/channels/cuisines.svg"
       },
       "tags": [
         "Art de vivre & Cuisine",
@@ -1656,8 +1656,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/1334669376",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/tf1.png",
+        "poster": "/assets/channels/tf1.png"
       },
       "tags": [
         "Généraliste",
@@ -1677,8 +1677,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3118025835",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/france-2.png",
+        "poster": "/assets/channels/france-2.png"
       },
       "tags": [
         "Généraliste",
@@ -1698,8 +1698,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/1970490613",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/france-3.png",
+        "poster": "/assets/channels/france-3.png"
       },
       "tags": [
         "Généraliste",
@@ -1719,8 +1719,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3813068770",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/m6.png",
+        "poster": "/assets/channels/m6.png"
       },
       "tags": [
         "Généraliste",
@@ -1740,8 +1740,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/1317243355",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/mtv.svg",
+        "poster": "/assets/channels/mtv.svg"
       },
       "tags": [
         "Musique & Séries",
@@ -1761,8 +1761,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/959272147",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/game-one.png",
+        "poster": "/assets/channels/game-one.png"
       },
       "tags": [
         "Jeux Vidéo & Anime",
@@ -1782,8 +1782,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/874035777",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/j-one.png",
+        "poster": "/assets/channels/j-one.png"
       },
       "tags": [
         "Anime & Manga",
@@ -1803,8 +1803,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/4228507215",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/tmc.png",
+        "poster": "/assets/channels/tmc.png"
       },
       "tags": [
         "Divertissement",
@@ -1824,8 +1824,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/401237472",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/mangas.png",
+        "poster": "/assets/channels/mangas.png"
       },
       "tags": [
         "Animation Japonaise",
@@ -1845,8 +1845,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3631271424",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/ab1.png",
+        "poster": "/assets/channels/ab1.png"
       },
       "tags": [
         "Séries & Catch",
@@ -1866,8 +1866,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/621108426",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/arte.png",
+        "poster": "/assets/channels/arte.png"
       },
       "tags": [
         "Culture",
@@ -1887,8 +1887,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3004974450",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/france-5.png",
+        "poster": "/assets/channels/france-5.png"
       },
       "tags": [
         "Société & Docs",
@@ -1929,8 +1929,8 @@
       "type": "live",
       "url": "https://africa24.vedge.infomaniak.com/livecast/ik:africa24/manifest.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/africa-24.svg",
+        "poster": "/assets/channels/africa-24.svg"
       },
       "tags": [
         "Info",
@@ -2015,8 +2015,8 @@
       "type": "live",
       "url": "https://live-hls-web-aja2-gcp.thehlive.com/AJA2/index.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/al-jazeera.svg",
+        "poster": "/assets/channels/al-jazeera.svg"
       },
       "tags": [
         "Info",
@@ -2036,8 +2036,8 @@
       "type": "live",
       "url": "https://cdn.live.easybroadcast.io/abr_corp/83_medi1tv-afrique_tm7tu45/playlist.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/medi1-tv-afrique.svg",
+        "poster": "/assets/channels/medi1-tv-afrique.svg"
       },
       "tags": [
         "Info",
@@ -2058,8 +2058,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/511277245",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/cgtn-francais.svg",
+        "poster": "/assets/channels/cgtn-francais.svg"
       },
       "tags": [
         "Info",
@@ -2079,8 +2079,8 @@
       "type": "live",
       "url": "https://tv-stream-test.daydreamer-json.cc/fe8bf835820fb530467f75a9cb761504/master.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/nhk-world-japan.svg",
+        "poster": "/assets/channels/nhk-world-japan.svg"
       },
       "tags": [
         "Info",
@@ -2100,8 +2100,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3979475924",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/cnews.svg",
+        "poster": "/assets/channels/cnews.svg"
       },
       "tags": [
         "Info",
@@ -2121,8 +2121,8 @@
       "type": "live",
       "url": "https://jmp2.uk/plu-679a973a97782f0008ff4bb6.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/cnbc-africa.svg",
+        "poster": "/assets/channels/cnbc-africa.svg"
       },
       "tags": [
         "Info",
@@ -2143,8 +2143,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/584773960",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/euronews.png",
+        "poster": "/assets/channels/euronews.png"
       },
       "tags": [
         "Info",
@@ -2185,8 +2185,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/2019563148",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/lci.png",
+        "poster": "/assets/channels/lci.png"
       },
       "tags": [
         "Info",
@@ -2206,8 +2206,8 @@
       "type": "live",
       "url": "https://mumbai-edge.smartplaytv.in/BloombergHT/index.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/bloomberg-television.png",
+        "poster": "/assets/channels/bloomberg-television.png"
       },
       "tags": [
         "Info",
@@ -2248,8 +2248,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3480426017",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/c-star.png",
+        "poster": "/assets/channels/c-star.png"
       },
       "tags": [
         "Musique",
@@ -2269,8 +2269,8 @@
       "type": "live",
       "url": "https://channels.trace.plus/Traceprod/AFRICA_FR_hd/index.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/trace-africa.png",
+        "poster": "/assets/channels/trace-africa.png"
       },
       "tags": [
         "Musique",
@@ -2422,8 +2422,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/1317243355",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/mtv-hits.png",
+        "poster": "/assets/channels/mtv-hits.png"
       },
       "tags": [
         "Musique",
@@ -2465,8 +2465,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/1071808933",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/mezzo-live.png",
+        "poster": "/assets/channels/mezzo-live.png"
       },
       "tags": [
         "Musique",
@@ -2573,8 +2573,8 @@
       "type": "live",
       "url": "https://dash3.antik.sk/live/test_ewtn_tizen/playlist.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/ewtn-esperance-tv.svg",
+        "poster": "/assets/channels/ewtn-esperance-tv.svg"
       },
       "tags": [
         "Religions",
@@ -2595,8 +2595,8 @@
       "type": "live",
       "url": "https://stream.emcitv.com/live/smil:direct.smil/playlist.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/emci-tv.jpg",
+        "poster": "/assets/channels/emci-tv.jpg"
       },
       "tags": [
         "Religions",

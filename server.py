@@ -7,15 +7,18 @@ from concurrent.futures import ThreadPoolExecutor
 import ipaddress
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 import os
 import re
 import json
+import base64
+import uuid
 
-PORT = 8080
-DIRECTORY = r"C:\Users\SATISFAIT\.gemini\antigravity\scratch\iptv-vuma-app"
-LOGO_FILE = os.path.join(DIRECTORY, "logo.svg")
+PORT = int(os.environ.get("PORT", "8080"))
+DIRECTORY = os.path.dirname(os.path.abspath(__file__))
+LOGO_FILE = os.path.join(DIRECTORY, "logo.webp")
 
 CHROME_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -42,18 +45,145 @@ MAX_M3U8_CACHE = 100
 CACHE_LOCK = threading.Lock()
 LAST_STREAM_BASE = None
 
+LIVE_TS_SESSIONS = {}
+LIVE_TS_LOCK = threading.Lock()
+LIVE_TS_IDLE_TTL = 45.0
+
+PROXY_CATALOG_CACHE = {}
+PROXY_CATALOG_LOCK = threading.Lock()
+PROXY_CATALOG_FRESH_TTL = 600.0
+PROXY_CATALOG_STALE_TTL = 21600.0
+
+
+def _stop_live_ts_session(sess):
+    if not sess:
+        return
+    proc = sess.get("proc")
+    if proc and proc.poll() is None:
+        try:
+            proc.terminate()
+            proc.wait(timeout=1.5)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+    out_dir = sess.get("dir")
+    if out_dir:
+        shutil.rmtree(out_dir, ignore_errors=True)
+
+
+def _prune_live_ts_sessions(keep_sid=None, force_replace=False):
+    now = time.time()
+    stale = []
+    with LIVE_TS_LOCK:
+        active_items = sorted(LIVE_TS_SESSIONS.items(), key=lambda kv: kv[1].get("last_access", 0), reverse=True)
+        kept = 0
+        for sid, sess in active_items:
+            if sid == keep_sid:
+                kept += 1
+                continue
+            age = now - sess.get("last_access", 0)
+            if age > LIVE_TS_IDLE_TTL or (force_replace and kept >= 2):
+                stale.append(LIVE_TS_SESSIONS.pop(sid))
+            else:
+                kept += 1
+    for sess in stale:
+        _stop_live_ts_session(sess)
+
+
+def start_live_ts_hls(ts_url, user_agent="EasyPlay-LiveTV/1.0"):
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if not ffmpeg_bin or not ts_url:
+        return None
+    with LIVE_TS_LOCK:
+        for esid, esess in list(LIVE_TS_SESSIONS.items()):
+            eproc = esess.get("proc")
+            edir = esess.get("dir")
+            if esess.get("ts_url") == ts_url and eproc and eproc.poll() is None and edir and os.path.isfile(os.path.join(edir, "index.m3u8")):
+                try:
+                    if any(f.endswith(".ts") for f in os.listdir(edir)):
+                        esess["last_access"] = time.time()
+                        return esid
+                except Exception:
+                    pass
+    _prune_live_ts_sessions(force_replace=True)
+    sid = uuid.uuid4().hex[:16]
+    out_dir = tempfile.mkdtemp(prefix=f"kib_ts_{sid}_")
+    m3u8_path = os.path.join(out_dir, "index.m3u8")
+    cmd = [
+        ffmpeg_bin,
+        "-y",
+        "-loglevel", "error",
+        "-fflags", "+genpts+discardcorrupt",
+        "-reconnect", "1",
+        "-reconnect_streamed", "1",
+        "-reconnect_delay_max", "2",
+        "-user_agent", str(user_agent or "EasyPlay-LiveTV/1.0"),
+        "-i", str(ts_url),
+        "-c:v", "copy",
+        "-c:a", "aac",
+        "-b:a", "128k",
+        "-ac", "2",
+        "-ar", "44100",
+        "-f", "hls",
+        "-hls_time", "1",
+        "-hls_init_time", "1",
+        "-hls_list_size", "8",
+        "-hls_flags", "delete_segments+temp_file",
+        m3u8_path,
+    ]
+    kwargs = {
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+    }
+    if os.name == "nt":
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    proc = subprocess.Popen(cmd, **kwargs)
+    sess = {
+        "sid": sid,
+        "ts_url": ts_url,
+        "dir": out_dir,
+        "proc": proc,
+        "last_access": time.time(),
+    }
+    with LIVE_TS_LOCK:
+        LIVE_TS_SESSIONS[sid] = sess
+
+    deadline = time.time() + 12.0
+    ready = False
+    while time.time() < deadline:
+        if proc.poll() is not None:
+            break
+        if os.path.isfile(m3u8_path):
+            try:
+                has_seg = any(f.endswith(".ts") for f in os.listdir(out_dir))
+                if has_seg:
+                    ready = True
+                    break
+            except Exception:
+                pass
+        time.sleep(0.15)
+
+    if not ready:
+        with LIVE_TS_LOCK:
+            popped = LIVE_TS_SESSIONS.pop(sid, None)
+        _stop_live_ts_session(popped or sess)
+        return None
+    return sid
+
 EXCLUDED_VOD_HOSTS = ("vidoza.", "supervideo.", "superplayer.")
 FAST_HOST_PRIORITY = [
     "dood.yt",
-    "filemoon",
     "mixdrop",
     "mxdrop",
-    "dood.to",
-    "playmogo",
-    "d000d",
+    "voe.sx",
     "myvidplay",
     "vidply",
-    "voe.sx",
+    "d000d",
+    "filemoon",
+    "dood.to",
+    "playmogo",
 ]
 
 LANGUAGE_INFO = {
@@ -103,6 +233,123 @@ def resolve_ffmpeg_bin():
 
 
 FFMPEG_BIN = resolve_ffmpeg_bin()
+FFPROBE_BIN = shutil.which("ffprobe")
+BRAND_ASSETS_LOCK = threading.Lock()
+
+
+def _synth_kib_tadum_wav(wav_path):
+    import math
+    import struct
+    import wave
+
+    sr = 44100
+    dur = 1.65
+    n_samples = int(sr * dur)
+    chord = [146.83, 174.61, 220.00, 293.66]
+    buf = bytearray()
+    for i in range(n_samples):
+        t = i / sr
+        s = 0.0
+        if t < 0.30:
+            env1 = min(1.0, t / 0.015) * math.exp(-t * 11.0)
+            freq1 = 112.0 - 65.0 * min(1.0, t / 0.18)
+            s += 0.65 * env1 * math.sin(2.0 * math.pi * freq1 * t)
+        if t >= 0.22:
+            t2 = t - 0.22
+            env2 = min(1.0, t2 / 0.025) * math.exp(-t2 * 2.15)
+            freq2 = 90.0 - 50.0 * min(1.0, t2 / 0.35)
+            s += 0.72 * env2 * math.sin(2.0 * math.pi * freq2 * t2)
+            chord_env = min(1.0, t2 / 0.06) * math.exp(-t2 * 1.45)
+            for cf in chord:
+                s += 0.11 * chord_env * (math.sin(2.0 * math.pi * cf * t2) + 0.35 * math.sin(4.0 * math.pi * cf * t2))
+        s = max(-0.96, min(0.96, s))
+        v = int(s * 32767)
+        buf.extend(struct.pack("<hh", v, v))
+    with wave.open(wav_path, "wb") as wf:
+        wf.setnchannels(2)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(bytes(buf))
+
+
+def ensure_kib_brand_assets():
+    if not FFMPEG_BIN:
+        return None, None
+    data_dir = os.path.join(DIRECTORY, "data")
+    os.makedirs(data_dir, exist_ok=True)
+    wm_path = os.path.join(data_dir, "kib_watermark_v1.png")
+    intro_path = os.path.join(data_dir, "kib_intro_v1.mp4")
+    if os.path.isfile(wm_path) and os.path.isfile(intro_path):
+        return intro_path, wm_path
+
+    with BRAND_ASSETS_LOCK:
+        if os.path.isfile(wm_path) and os.path.isfile(intro_path):
+            return intro_path, wm_path
+        try:
+            from PIL import Image, ImageDraw, ImageFont
+
+            logo_src = os.path.join(DIRECTORY, "assets", "splash", "logo-main.webp")
+            if not os.path.isfile(logo_src):
+                logo_src = LOGO_FILE
+            logo_img = Image.open(logo_src).convert("RGBA") if os.path.isfile(logo_src) else None
+
+            font_bold = None
+            for fp in (
+                "C:/Windows/Fonts/segoeuib.ttf",
+                "C:/Windows/Fonts/arialbd.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            ):
+                if os.path.isfile(fp):
+                    font_bold = fp
+                    break
+
+            if not os.path.isfile(wm_path):
+                wm_w, wm_h = 228, 44
+                wm = Image.new("RGBA", (wm_w, wm_h), (0, 0, 0, 0))
+                draw = ImageDraw.Draw(wm)
+                draw.rounded_rectangle([1, 1, wm_w - 2, wm_h - 2], radius=21, fill=(8, 10, 14, 175), outline=(255, 255, 255, 55), width=2)
+                if logo_img:
+                    li = logo_img.resize((26, 26), Image.Resampling.LANCZOS)
+                    wm.alpha_composite(li, (12, 9))
+                f_wm = ImageFont.truetype(font_bold, 20) if font_bold else ImageFont.load_default()
+                draw.text((46, 10), "Kibangou", font=f_wm, fill=(255, 255, 255, 240))
+                draw.text((146, 10), "TV", font=f_wm, fill=(229, 9, 20, 255))
+                wm.save(wm_path, "PNG")
+
+            if not os.path.isfile(intro_path):
+                card_png = os.path.join(data_dir, "kib_intro_card_v1.png")
+                wav_path = os.path.join(data_dir, "kib_tadum_v1.wav")
+                cw, ch = 1280, 720
+                card = Image.new("RGBA", (cw, ch), (0, 0, 0, 255))
+                cdraw = ImageDraw.Draw(card)
+                if logo_img:
+                    li_big = logo_img.resize((132, 132), Image.Resampling.LANCZOS)
+                    card.alpha_composite(li_big, ((cw - 132) // 2, 236))
+                f_big = ImageFont.truetype(font_bold, 52) if font_bold else ImageFont.load_default()
+                w1 = cdraw.textlength("KIBANGOU", font=f_big)
+                w2 = cdraw.textlength("TV", font=f_big)
+                tx = (cw - (w1 + w2 + 4)) // 2
+                cdraw.text((tx, 396), "KIBANGOU", font=f_big, fill=(248, 250, 252, 255))
+                cdraw.text((tx + w1 + 4, 396), "TV", font=f_big, fill=(229, 9, 20, 255))
+                card.convert("RGB").save(card_png, "PNG")
+                _synth_kib_tadum_wav(wav_path)
+                popen_kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
+                tmp_intro = intro_path + ".tmp.mp4"
+                cmd = [
+                    FFMPEG_BIN, "-y", "-hide_banner", "-loglevel", "error",
+                    "-loop", "1", "-t", "1.65", "-i", card_png,
+                    "-i", wav_path,
+                    "-vf", "fade=t=in:st=0:d=0.28,fade=t=out:st=1.35:d=0.30,format=yuv420p",
+                    "-c:v", "libx264", "-preset", "fast", "-r", "30",
+                    "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
+                    "-shortest", tmp_intro,
+                ]
+                subprocess.run(cmd, check=True, timeout=25, **popen_kw)
+                os.replace(tmp_intro, intro_path)
+        except Exception as err:
+            print("Brand asset gen failed:", err)
+            return None, None
+    return (intro_path if os.path.isfile(intro_path) else None), (wm_path if os.path.isfile(wm_path) else None)
 
 
 def merge_headers_ci(base_headers, extra_headers, allowed_lower=None):
@@ -492,19 +739,40 @@ def resolve_imdb_from_tmdb(main_id, is_episode):
     return ""
 
 
+STREAM_CHUNK_BYTES = 4 * 1024 * 1024
+
+
+def resolve_download_content_type(ctype, final_url, requested_filename):
+    ct = str(ctype or "application/octet-stream").lower()
+    if ct == "application/octet-stream" or not ct:
+        check = f"{requested_filename or ''} {final_url or ''}".split("?", 1)[0].lower()
+        if check.endswith(".mp4") or check.endswith(".m4v"):
+            return "video/mp4"
+        if check.endswith(".mkv"):
+            return "video/x-matroska"
+        if check.endswith(".webm"):
+            return "video/webm"
+        if check.endswith(".ts"):
+            return "video/mp2t"
+    return ctype or "application/octet-stream"
+
+
 class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=DIRECTORY, **kwargs)
 
     def end_headers(self):
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS, HEAD")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS, HEAD")
         self.send_header("Access-Control-Allow-Headers", "*")
         self.send_header("Access-Control-Expose-Headers", "*")
         super().end_headers()
 
     def do_OPTIONS(self):
         self.send_response(200)
+        self.send_header("Content-Length", "0")
         self.end_headers()
 
     def serve_fallback_logo(self):
@@ -512,11 +780,13 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             with open(LOGO_FILE, "rb") as f:
                 content = f.read()
             self.send_response(200)
-            self.send_header("Content-Type", "image/svg+xml")
+            self.send_header("Content-Type", "image/webp")
+            self.send_header("Content-Length", str(len(content)))
             self.end_headers()
             self.wfile.write(content)
         except Exception:
             self.send_response(204)
+            self.send_header("Content-Length", "0")
             self.end_headers()
 
     def clean_target_url(self, raw_path):
@@ -530,6 +800,48 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             target = "https://" + target.lstrip("/")
         return target
 
+    def handle_live_ts(self, method="GET"):
+        clean_path = self.path.split("?", 1)[0]
+        parts = [p for p in clean_path.split("/") if p]
+        # Expect: ["api", "live-ts", sid, filename]
+        if len(parts) != 4:
+            self.send_response(404)
+            self.end_headers()
+            return
+        sid, filename = parts[2], parts[3]
+        if not re.match(r"^[0-9a-f]{12,32}$", sid) or not re.match(r"^index(?:\d+)?\.(?:m3u8|ts)$", filename):
+            self.send_response(400)
+            self.end_headers()
+            return
+        with LIVE_TS_LOCK:
+            sess = LIVE_TS_SESSIONS.get(sid)
+            if sess:
+                sess["last_access"] = time.time()
+        if not sess:
+            self.send_response(404)
+            self.end_headers()
+            return
+        fpath = os.path.join(sess["dir"], filename)
+        if not os.path.isfile(fpath):
+            self.send_response(404)
+            self.end_headers()
+            return
+        try:
+            with open(fpath, "rb") as f:
+                data = f.read()
+            ctype = "application/vnd.apple.mpegurl; charset=utf-8" if filename.endswith(".m3u8") else "video/mp2t"
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            if method != "HEAD":
+                self.wfile.write(data)
+        except Exception:
+            self.send_response(500)
+            self.end_headers()
+
     def handle_stream(self, method="GET"):
         import base64
         parsed = urllib.parse.urlparse(self.path)
@@ -538,6 +850,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         target_url = validate_public_stream_url(raw_target)
         if not target_url:
             self.send_response(400)
+            self.send_header("Content-Length", "0")
             self.end_headers()
             return
 
@@ -547,10 +860,14 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         req_quality = normalize_quality_id((qs.get("q") or [""])[0])
 
         custom_hdrs = {}
-        m = re.search(r"/h_([A-Za-z0-9_-]+)", parsed.path)
-        if m:
+        h_token = (qs.get("h") or [""])[0]
+        if not h_token:
+            m = re.search(r"/h_([A-Za-z0-9_-]+)", parsed.path)
+            if m:
+                h_token = m.group(1)
+        if h_token:
             try:
-                b64 = m.group(1).replace("-", "+").replace("_", "/")
+                b64 = h_token.replace("-", "+").replace("_", "/")
                 b64 += "=" * ((4 - len(b64) % 4) % 4)
                 parsed_custom = json.loads(base64.b64decode(b64).decode("utf-8"))
                 if isinstance(parsed_custom, dict):
@@ -559,17 +876,48 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 pass
 
         allowed_fwd = {"referer", "origin", "user-agent", "cookie", "x-requested-with", "accept", "accept-language"}
+        is_iptv_live = any(k in target_url.lower() for k in ("85.137.55.250", "stariptv.me", "fhvpnw.com", "s04s.cc", "j02m.cc", "c24s.cc", "t07m.cc", "w19s.cc", "m10vn.cc", "s10s.cc", ".cc/live/", "/live/"))
+        default_ua = "VAVOO/2.6" if "vavoo" in target_url else ("EasyPlay-LiveTV/1.0" if is_iptv_live else CHROME_UA)
         headers = merge_headers_ci(
             {
-                "User-Agent": "VAVOO/2.6" if "vavoo" in target_url else CHROME_UA,
+                "User-Agent": default_ua,
                 "Accept": "*/*",
                 "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
             },
             custom_hdrs,
             allowed_fwd,
         )
-        if "Range" in self.headers:
-            headers["Range"] = self.headers["Range"]
+
+        lower_path = target_url.split("?", 1)[0].lower()
+        is_hls_hint = lower_path.endswith(".m3u8")
+        is_ts_hint = lower_path.endswith((".ts", ".m4s", ".aac", ".key"))
+        is_mp4_hint = lower_path.endswith((".mp4", ".mkv", ".webm", ".m4v"))
+        incoming_range = self.headers.get("Range")
+
+        if is_download:
+            if incoming_range:
+                headers["Range"] = incoming_range
+        elif incoming_range:
+            open_match = (
+                not is_hls_hint
+                and not is_ts_hint
+                and re.match(r"^bytes=(\d+)-$", incoming_range.strip(), re.I)
+            )
+            if open_match:
+                start = int(open_match.group(1))
+                headers["Range"] = f"bytes={start}-{start + STREAM_CHUNK_BYTES - 1}"
+            else:
+                headers["Range"] = incoming_range
+        elif (
+            method != "HEAD"
+            and not is_hls_hint
+            and not is_ts_hint
+            and (
+                is_mp4_hint
+                or any(k in lower_path for k in ("cloudatacdn", "mxcontent", "mxdrop", "aoneroom", "movibox"))
+            )
+        ):
+            headers["Range"] = f"bytes=0-{STREAM_CHUNK_BYTES - 1}"
 
         want_abr = urllib.parse.parse_qs(parsed.query).get("abr", [""])[0] == "1"
         header_cache_key = f"{target_url}|{custom_hdrs.get('referer') or custom_hdrs.get('Referer') or ''}"
@@ -597,10 +945,28 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         headers_sent = False
         try:
             req = urllib.request.Request(target_url, headers=headers, method=method)
-            with urllib.request.urlopen(req, timeout=25) as resp:
+            try:
+                resp = urllib.request.urlopen(req, timeout=25)
+            except urllib.error.HTTPError as head_err:
+                if method == "HEAD" and head_err.code in (403, 405, 501):
+                    probe_hdrs = dict(headers)
+                    probe_hdrs["Range"] = "bytes=0-0"
+                    probe_req = urllib.request.Request(target_url, headers=probe_hdrs, method="GET")
+                    resp = urllib.request.urlopen(probe_req, timeout=25)
+                elif head_err.code in (502, 503, 504):
+                    time.sleep(0.3)
+                    resp = urllib.request.urlopen(req, timeout=25)
+                else:
+                    raise
+            except (urllib.error.URLError, TimeoutError, ConnectionResetError):
+                time.sleep(0.3)
+                resp = urllib.request.urlopen(req, timeout=25)
+
+            with resp:
                 final_url = resp.geturl() or target_url
-                ctype = resp.headers.get("Content-Type", "application/octet-stream")
-                ctype_lower = ctype.lower()
+                raw_ctype = resp.headers.get("Content-Type", "application/octet-stream")
+                ctype = resolve_download_content_type(raw_ctype, final_url, requested_filename) if is_download else raw_ctype
+                ctype_lower = raw_ctype.lower()
                 is_html = "text/html" in ctype_lower or "application/xhtml" in ctype_lower
                 is_m3u8 = (
                     not is_download
@@ -624,12 +990,22 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                     return
 
                 if method == "HEAD":
-                    self.send_response(resp.status)
+                    out_status = 200 if resp.status == 206 else resp.status
+                    self.send_response(out_status)
                     self.send_header("Content-Type", ctype)
-                    if resp.headers.get("Accept-Ranges"):
-                        self.send_header("Accept-Ranges", resp.headers.get("Accept-Ranges"))
-                    if resp.headers.get("Content-Length"):
+                    ar_hdr = resp.headers.get("Accept-Ranges")
+                    if ar_hdr:
+                        self.send_header("Accept-Ranges", ar_hdr)
+                    elif not is_hls_hint and "mpegurl" not in ctype_lower:
+                        self.send_header("Accept-Ranges", "bytes")
+                    cr_hdr = resp.headers.get("Content-Range")
+                    total_match = re.search(r"/(\d+)$", cr_hdr or "")
+                    if total_match:
+                        self.send_header("Content-Length", total_match.group(1))
+                    elif resp.headers.get("Content-Length"):
                         self.send_header("Content-Length", resp.headers.get("Content-Length"))
+                    else:
+                        self.send_header("Connection", "close")
                     if is_download:
                         self.send_header("Content-Disposition", build_content_disposition(requested_filename, final_url, ctype))
                     self.end_headers()
@@ -712,6 +1088,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                     self.send_header("X-Accel-Buffering", "no")
                     self.send_header("X-Kibangou-Quality", req_quality)
                     self.send_header("X-Kibangou-Transcoded", "ffmpeg-pipe")
+                    self.send_header("Connection", "close")
                     self.end_headers()
                     headers_sent = True
                     stdout_fd = proc.stdout.fileno()
@@ -741,8 +1118,17 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                     self.send_header("Content-Range", resp.headers.get("Content-Range"))
                 if resp.headers.get("Accept-Ranges"):
                     self.send_header("Accept-Ranges", resp.headers.get("Accept-Ranges"))
-                if resp.headers.get("Content-Length"):
-                    self.send_header("Content-Length", resp.headers.get("Content-Length"))
+                elif not is_hls_hint and not is_ts_hint:
+                    self.send_header("Accept-Ranges", "bytes")
+                if resp.headers.get("ETag"):
+                    self.send_header("ETag", resp.headers.get("ETag"))
+                if resp.headers.get("Last-Modified"):
+                    self.send_header("Last-Modified", resp.headers.get("Last-Modified"))
+                clength = resp.headers.get("Content-Length")
+                if clength:
+                    self.send_header("Content-Length", clength)
+                else:
+                    self.send_header("Connection", "close")
                 self.end_headers()
                 headers_sent = True
                 while True:
@@ -754,12 +1140,183 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             return
         except urllib.error.HTTPError as e:
             if not headers_sent:
-                self.send_response(e.code)
-                self.end_headers()
+                if e.code == 416:
+                    self.send_response(416)
+                    if e.headers and e.headers.get("Content-Range"):
+                        self.send_header("Content-Range", e.headers.get("Content-Range"))
+                    self.send_header("Accept-Ranges", "bytes")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                elif is_download:
+                    err_body = json.dumps({"error": "Flux vidéo indisponible pour téléchargement.", "upstreamStatus": e.code}).encode("utf-8")
+                    self.send_response(e.code)
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.send_header("Content-Length", str(len(err_body)))
+                    self.end_headers()
+                    if method != "HEAD":
+                        self.wfile.write(err_body)
+                else:
+                    self.send_response(e.code)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
         except Exception:
             if not headers_sent:
                 self.send_response(502)
+                self.send_header("Content-Length", "0")
                 self.end_headers()
+
+    def handle_branded_download(self):
+        parsed = urllib.parse.urlparse(self.path)
+        qs = urllib.parse.parse_qs(parsed.query)
+        if (qs.get("ping") or [""])[0] == "1":
+            body = json.dumps({"ok": bool(FFMPEG_BIN), "branded": bool(FFMPEG_BIN)}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        raw_target = (qs.get("u") or qs.get("url") or [""])[0]
+        target_url = validate_public_stream_url(raw_target)
+        if not target_url:
+            self.send_response(400)
+            self.end_headers()
+            return
+        requested_filename = (qs.get("filename") or [""])[0]
+        intro_path, wm_path = ensure_kib_brand_assets()
+        if not FFMPEG_BIN or not intro_path or not wm_path:
+            self.handle_stream("GET")
+            return
+
+        custom_hdrs = {}
+        h_token = (qs.get("h") or [""])[0]
+        if not h_token:
+            m = re.search(r"/h_([A-Za-z0-9_-]+)", parsed.path)
+            if m:
+                h_token = m.group(1)
+        if h_token:
+            try:
+                b64 = h_token.replace("-", "+").replace("_", "/")
+                b64 += "=" * ((4 - len(b64) % 4) % 4)
+                parsed_custom = json.loads(base64.b64decode(b64).decode("utf-8"))
+                if isinstance(parsed_custom, dict):
+                    custom_hdrs = parsed_custom
+            except Exception:
+                pass
+
+        ua_str = custom_hdrs.get("User-Agent") or custom_hdrs.get("user-agent") or CHROME_UA
+        hdr_lines = "".join(
+            f"{k}: {v}\r\n"
+            for k, v in custom_hdrs.items()
+            if k.lower() in ("referer", "origin", "cookie", "accept", "accept-language") and isinstance(v, str)
+        )
+        popen_kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
+        out_w, out_h, has_audio = 1280, 720, True
+        if FFPROBE_BIN:
+            try:
+                p_cmd = [FFPROBE_BIN, "-v", "error", "-user_agent", ua_str]
+                if hdr_lines:
+                    p_cmd += ["-headers", hdr_lines]
+                p_cmd += ["-show_entries", "stream=codec_type,width,height", "-of", "json", target_url]
+                pr = subprocess.run(p_cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, **popen_kw)
+                if pr.returncode == 0 and pr.stdout:
+                    pdata = json.loads(pr.stdout)
+                    streams = pdata.get("streams") or []
+                    v_st = next((s for s in streams if s.get("codec_type") == "video" and s.get("width") and s.get("height")), None)
+                    has_audio = any(s.get("codec_type") == "audio" for s in streams)
+                    if v_st:
+                        iw, ih = int(v_st["width"]), int(v_st["height"])
+                        if iw > 0 and ih > 0:
+                            scale_r = min(1.0, 1280.0 / iw, 720.0 / ih)
+                            out_w = max(320, (int(iw * scale_r) // 2) * 2)
+                            out_h = max(240, (int(ih * scale_r) // 2) * 2)
+            except Exception:
+                pass
+
+        wm_h = max(24, min(42, int(out_h * 0.058)))
+        in_args = ["-user_agent", ua_str]
+        if hdr_lines:
+            in_args += ["-headers", hdr_lines]
+        in_args += ["-i", target_url]
+
+        vf = (
+            f"[0:v]scale={out_w}:{out_h}:force_original_aspect_ratio=decrease,"
+            f"pad={out_w}:{out_h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=30,format=yuv420p[iv];"
+            f"[1:v]scale={out_w}:{out_h}:force_original_aspect_ratio=decrease,"
+            f"pad={out_w}:{out_h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=30,format=yuv420p[mv];"
+            f"[2:v]scale=-1:{wm_h}[wm];"
+            f"[mv][wm]overlay=W-w-14:14[mv_wm];"
+            f"[0:a]aresample=44100:async=1,aformat=sample_fmts=fltp:channel_layouts=stereo[ia];"
+        )
+        if has_audio:
+            vf += (
+                f"[1:a]aresample=44100:async=1,aformat=sample_fmts=fltp:channel_layouts=stereo[ma];"
+                f"[iv][ia][mv_wm][ma]concat=n=2:v=1:a=1[vout][aout]"
+            )
+            cmd = [
+                FFMPEG_BIN, "-hide_banner", "-loglevel", "error",
+                "-i", intro_path, *in_args, "-i", wm_path,
+                "-filter_complex", vf, "-map", "[vout]", "-map", "[aout]",
+                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24",
+                "-c:a", "aac", "-b:a", "128k",
+                "-f", "mp4", "-movflags", "frag_keyframe+empty_moov+default_base_moof", "pipe:1",
+            ]
+        else:
+            vf += (
+                f"anullsrc=channel_layout=stereo:sample_rate=44100[sil];"
+                f"[sil]atrim=duration=36000[ma];"
+                f"[iv][ia][mv_wm][ma]concat=n=2:v=1:a=1[vout][aout]"
+            )
+            cmd = [
+                FFMPEG_BIN, "-hide_banner", "-loglevel", "error",
+                "-i", intro_path, *in_args, "-i", wm_path,
+                "-filter_complex", vf, "-map", "[vout]", "-map", "[aout]",
+                "-shortest",
+                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24",
+                "-c:a", "aac", "-b:a", "128k",
+                "-f", "mp4", "-movflags", "frag_keyframe+empty_moov+default_base_moof", "pipe:1",
+            ]
+
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **popen_kw)
+        stdout_fd = proc.stdout.fileno()
+        first_chunk = b""
+        try:
+            first_chunk = os.read(stdout_fd, 16384)
+        except Exception:
+            first_chunk = b""
+        if not first_chunk:
+            try:
+                proc.kill()
+                proc.wait(timeout=2)
+            except Exception:
+                pass
+            self.handle_stream("GET")
+            return
+
+        base_name = re.sub(r"\.[^.]+$", "", requested_filename or "kibangoutv-video").strip() or "kibangoutv-video"
+        mp4_name = base_name + ".mp4"
+        self.send_response(200)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Disposition", build_content_disposition(mp4_name, mp4_name, "video/mp4"))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        try:
+            self.wfile.write(first_chunk)
+            while True:
+                chunk = os.read(stdout_fd, 32768)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, ConnectionError, OSError):
+            pass
+        finally:
+            try:
+                proc.kill()
+                proc.wait(timeout=2)
+            except Exception:
+                pass
 
     def forward_proxy(self, method="GET", body=None, fallback_to_logo=False):
         target_url = self.clean_target_url(self.path)
@@ -799,6 +1356,21 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
             headers = merge_headers_ci(base_headers, custom_headers)
 
+            is_vavoo_cat = method == "GET" and "vavoo.top/live/catalog/" in target_url
+            if is_vavoo_cat:
+                with PROXY_CATALOG_LOCK:
+                    c_entry = PROXY_CATALOG_CACHE.get(target_url)
+                if c_entry and (time.time() - c_entry["ts"]) < PROXY_CATALOG_FRESH_TTL:
+                    c_bytes = c_entry["data"]
+                    self.send_response(200)
+                    self.send_header("X-Final-Url", c_entry.get("final_url", target_url))
+                    self.send_header("X-Kibangou-Cache", "HIT")
+                    self.send_header("Content-Type", c_entry.get("ctype", "application/json; charset=utf-8"))
+                    self.send_header("Content-Length", str(len(c_bytes)))
+                    self.end_headers()
+                    self.wfile.write(c_bytes)
+                    return
+
             req = urllib.request.Request(target_url, data=body, headers=headers, method=method)
 
             with urllib.request.urlopen(req, timeout=20) as resp:
@@ -815,6 +1387,22 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                     self.send_response(resp.status)
                     self.send_header("X-Final-Url", final_url)
                     self.send_header("Content-Type", "application/vnd.apple.mpegurl")
+                    self.send_header("Content-Length", str(len(content)))
+                    self.end_headers()
+                    self.wfile.write(content)
+                elif is_vavoo_cat and 200 <= resp.status < 300:
+                    content = resp.read()
+                    if content:
+                        with PROXY_CATALOG_LOCK:
+                            PROXY_CATALOG_CACHE[target_url] = {
+                                "ts": time.time(),
+                                "data": content,
+                                "ctype": ctype or "application/json; charset=utf-8",
+                                "final_url": final_url,
+                            }
+                    self.send_response(resp.status)
+                    self.send_header("X-Final-Url", final_url)
+                    self.send_header("Content-Type", ctype if ctype else "application/json; charset=utf-8")
                     self.send_header("Content-Length", str(len(content)))
                     self.end_headers()
                     self.wfile.write(content)
@@ -848,6 +1436,8 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                     self.send_header("Content-Type", ctype if ctype else "application/octet-stream")
                     if clength:
                         self.send_header("Content-Length", clength)
+                    else:
+                        self.send_header("Connection", "close")
                     self.end_headers()
 
                     while True:
@@ -863,27 +1453,133 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             if fallback_to_logo:
                 self.serve_fallback_logo()
                 return
+            if method == "GET" and "vavoo.top/live/catalog/" in target_url:
+                with PROXY_CATALOG_LOCK:
+                    c_entry = PROXY_CATALOG_CACHE.get(target_url)
+                if c_entry and (time.time() - c_entry["ts"]) < PROXY_CATALOG_STALE_TTL:
+                    c_bytes = c_entry["data"]
+                    self.send_response(200)
+                    self.send_header("X-Final-Url", c_entry.get("final_url", target_url))
+                    self.send_header("X-Kibangou-Cache", "STALE")
+                    self.send_header("Content-Type", c_entry.get("ctype", "application/json; charset=utf-8"))
+                    self.send_header("Content-Length", str(len(c_bytes)))
+                    self.end_headers()
+                    self.wfile.write(c_bytes)
+                    return
             if isinstance(e, urllib.error.HTTPError):
                 try:
                     err_content = e.read()
                 except Exception:
                     err_content = b""
+                out_err = err_content if err_content else f'{{"error": "{e.reason}"}}\n'.encode("utf-8")
                 self.send_response(e.code)
                 ctype = e.headers.get("Content-Type", "application/json") if e.headers else "application/json"
                 self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(out_err)))
                 self.end_headers()
-                self.wfile.write(err_content if err_content else f'{{"error": "{e.reason}"}}\n'.encode("utf-8"))
+                self.wfile.write(out_err)
             else:
                 try:
+                    out_err = f'{{"error": "{str(e)}"}}\n'.encode("utf-8")
                     self.send_response(502)
                     self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(out_err)))
                     self.end_headers()
-                    self.wfile.write(f'{{"error": "{str(e)}"}}\n'.encode("utf-8"))
+                    self.wfile.write(out_err)
                 except Exception:
                     pass
 
+    def handle_web_api(self, module_path, method, raw_url, body_bytes=b""):
+        try:
+            headers_dict = {k.lower(): v for k, v in self.headers.items()}
+            node_script = (
+                "const mod = await import(process.argv[1]);"
+                "const fn = mod[process.argv[2]] || mod.default;"
+                "if (typeof fn !== 'function') { process.stdout.write(JSON.stringify({status:404,headers:{},body:'Not found'})); process.exit(0); }"
+                "const fullUrl = new URL(process.argv[3], 'http://localhost:' + process.argv[4]);"
+                "const hdrs = JSON.parse(process.argv[5] || '{}');"
+                "const reqInit = { method: process.argv[2], headers: hdrs };"
+                "if (process.argv[2] !== 'GET' && process.argv[2] !== 'HEAD' && process.argv[6]) {"
+                "  reqInit.body = Buffer.from(process.argv[6], 'base64');"
+                "}"
+                "const webReq = new Request(fullUrl.toString(), reqInit);"
+                "const resp = await fn(webReq);"
+                "const outHdrs = {};"
+                "resp.headers.forEach((v, k) => { outHdrs[k] = v; });"
+                "const setCookies = typeof resp.headers.getSetCookie === 'function' ? resp.headers.getSetCookie() : [];"
+                "const txt = await resp.text();"
+                "process.stdout.write(JSON.stringify({ status: resp.status, headers: outHdrs, setCookies, body: txt }));"
+            )
+            import_target = "./" + module_path.lstrip("/")
+            b64_body = base64.b64encode(body_bytes).decode("ascii") if body_bytes else ""
+            proc = subprocess.run(
+                [
+                    "node", "--input-type=module", "-e", node_script,
+                    import_target, method, raw_url, str(PORT), json.dumps(headers_dict), b64_body
+                ],
+                cwd=DIRECTORY,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=20,
+            )
+            if proc.returncode != 0 or not proc.stdout.strip():
+                raise RuntimeError(proc.stderr or "Empty Node response")
+            payload = json.loads(proc.stdout)
+            status_code = int(payload.get("status", 200))
+            out_bytes = str(payload.get("body", "")).encode("utf-8")
+            self.send_response(status_code)
+            for hk, hv in (payload.get("headers") or {}).items():
+                if hk.lower() in ("content-length", "transfer-encoding", "set-cookie"):
+                    continue
+                self.send_header(hk, hv)
+            for sc in (payload.get("setCookies") or []):
+                self.send_header("Set-Cookie", sc)
+            self.send_header("Content-Length", str(len(out_bytes)))
+            self.end_headers()
+            self.wfile.write(out_bytes)
+        except Exception as e:
+            err_bytes = json.dumps({"error": str(e)}).encode("utf-8")
+            self.send_response(500)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(err_bytes)))
+            self.end_headers()
+            self.wfile.write(err_bytes)
+
     def do_GET(self):
         clean_path = self.path.split("?", 1)[0].rstrip("/")
+        if clean_path == "/api/branded-download" or clean_path.startswith("/api/branded-download/"):
+            self.handle_branded_download()
+            return
+        if clean_path == "/downloads":
+            self.path = "/download.html"
+        elif clean_path == "/kibangoumboungoujustesatisfait0647307010002":
+            self.path = "/admin-kibangou.html"
+
+        web_api_map = {
+            "/api/admin": "api/admin.js",
+            "/api/auth": "api/auth.js",
+            "/api/auth/google": "api/auth.js?action=google",
+            "/api/auth/google/callback": "api/auth.js?action=google_callback",
+            "/api/rewards": "api/rewards.js",
+            "/api/daily": "api/rewards.js",
+            "/api/missions": "api/rewards.js",
+            "/api/monetization": "api/rewards.js",
+            "/api/telemetry": "api/telemetry.js",
+            "/api/saspay": "api/saspay.js",
+            "/api/easyplay": "api/easyplay.js",
+        }
+        if clean_path in web_api_map:
+            mapped = web_api_map[clean_path]
+            mod_file = mapped.split("?", 1)[0]
+            if "?" in mapped:
+                extra_qs = self.path.split("?", 1)[1] if "?" in self.path else ""
+                url_override = "/" + mapped + (f"&{extra_qs}" if extra_qs else "")
+            else:
+                url_override = self.path
+            self.handle_web_api(mod_file, "GET", url_override)
+            return
         if clean_path == "/sw.js":
             sw_file = os.path.join(DIRECTORY, "sw.js")
             if os.path.isfile(sw_file):
@@ -915,6 +1611,87 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.path = re.sub(r"\?v=[^/]+/?", "", self.path)
 
         clean_path = self.path.split("?", 1)[0].rstrip("/")
+        if clean_path == "/api/football":
+            try:
+                qs_part = self.path.split("?", 1)[1] if "?" in self.path else ""
+                fb_url = "/api/catalog?football=1" + (f"&{qs_part}" if qs_part else "")
+                hdrs_json = json.dumps({k.lower(): v for k, v in self.headers.items()})
+                node_script = (
+                    "import handler from './api/catalog.js';"
+                    "let statusCode=200, body='';"
+                    "const u = new URL(process.argv[1], 'http://localhost');"
+                    "const qObj = Object.fromEntries(u.searchParams.entries());"
+                    "const hdrs = JSON.parse(process.argv[2] || '{}');"
+                    "const res={setHeader(){},status(c){statusCode=c;return this;},json(d){body=JSON.stringify(d);return this;},end(){return this;}};"
+                    "await handler({method:'GET',url:process.argv[1],query:qObj,headers:hdrs},res);"
+                    "process.stdout.write(JSON.stringify({status:statusCode,body}));"
+                )
+                proc = subprocess.run(
+                    ["node", "--input-type=module", "-e", node_script, fb_url, hdrs_json],
+                    cwd=DIRECTORY,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=25,
+                )
+                payload = json.loads(proc.stdout) if proc.returncode == 0 and proc.stdout else {"status": 200, "body": "{\"ok\":false,\"matches\":[]}"}
+                out_bytes = str(payload.get("body", "")).encode("utf-8")
+                self.send_response(int(payload.get("status", 200)))
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Content-Length", str(len(out_bytes)))
+                self.end_headers()
+                self.wfile.write(out_bytes)
+                return
+            except Exception as e:
+                err_bytes = json.dumps({"ok": False, "error": str(e), "matches": []}).encode("utf-8")
+                self.send_response(500)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(err_bytes)))
+                self.end_headers()
+                self.wfile.write(err_bytes)
+                return
+
+        if clean_path == "/api/movibox":
+            try:
+                node_script = (
+                    "import handler from './api/movibox.js';"
+                    "let statusCode=200, body='', headers={};"
+                    "const res={setHeader(k,v){headers[k]=v;},status(c){statusCode=c;return this;},"
+                    "json(d){headers['Content-Type']='application/json; charset=utf-8';body=JSON.stringify(d);return this;},"
+                    "send(d){body=typeof d==='string'?d:JSON.stringify(d);return this;},end(){return this;}};"
+                    "await handler({method:'GET',url:process.argv[1]},res);"
+                    "process.stdout.write(JSON.stringify({status:statusCode,headers,body}));"
+                )
+                proc = subprocess.run(
+                    ["node", "--input-type=module", "-e", node_script, self.path],
+                    cwd=DIRECTORY,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=25,
+                )
+                payload = json.loads(proc.stdout) if proc.returncode == 0 and proc.stdout else {"status": 500, "headers": {}, "body": "{\"error\":\"MoviBox error\"}"}
+                out_bytes = str(payload.get("body", "")).encode("utf-8")
+                resp_headers = payload.get("headers") or {}
+                self.send_response(int(payload.get("status", 200)))
+                self.send_header("Content-Type", resp_headers.get("Content-Type", "application/json; charset=utf-8"))
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Content-Length", str(len(out_bytes)))
+                self.end_headers()
+                self.wfile.write(out_bytes)
+                return
+            except Exception as e:
+                err_bytes = json.dumps({"error": str(e)}).encode("utf-8")
+                self.send_response(500)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(err_bytes)))
+                self.end_headers()
+                self.wfile.write(err_bytes)
+                return
+
         addon_manifest_map = {
             "/kibangou-addon": os.path.join(DIRECTORY, "kibangou-addon", "mhub-addon.json"),
             "/kibangou-addon/mhub-addon.json": os.path.join(DIRECTORY, "kibangou-addon", "mhub-addon.json"),
@@ -942,6 +1719,48 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             if addon_prefix in clean_path:
                 addon_name = addon_prefix.split("/")[1]
                 sub_catalog = clean_path.split(addon_prefix, 1)[1].replace(".json", "")
+                qs_check = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                has_search_q = bool(qs_check.get("search") or qs_check.get("q") or qs_check.get("query"))
+                is_blended_vod = sub_catalog in (
+                    "video/movie",
+                    "series/series",
+                    "video/films-vf",
+                    "video/boxoffice-fr",
+                    "video/comedies-fr",
+                    "series/series-vf",
+                )
+                is_season_ep_cat = "movibox_se__" in sub_catalog
+                is_live_cat = sub_catalog.startswith("live/")
+                if (addon_name in ("kibangou-addon", "french-addon", "adult-addon") and (sub_catalog.startswith("video/") or sub_catalog.startswith("series/") or (addon_name in ("kibangou-addon", "adult-addon") and is_live_cat))):
+                    try:
+                        cat_parts = sub_catalog.split("/", 1)
+                        node_script = (
+                            "import handler from './api/catalog.js';"
+                            "let statusCode=200, body={items:[]};"
+                            "const res={setHeader(){},status(c){statusCode=c;return this;},json(d){body=d;return this;},end(){return this;}};"
+                            "await handler({method:'GET',url:process.argv[1],query:{addon:process.argv[2],type:process.argv[3],id:process.argv[4]}},res);"
+                            "process.stdout.write(JSON.stringify({status:statusCode,body}));"
+                        )
+                        proc = subprocess.run(
+                            ["node", "--input-type=module", "-e", node_script, self.path, addon_name, cat_parts[0], cat_parts[1]],
+                            cwd=DIRECTORY,
+                            capture_output=True,
+                            text=True,
+                            encoding="utf-8",
+                            errors="replace",
+                            timeout=30,
+                        )
+                        payload = json.loads(proc.stdout) if proc.returncode == 0 and proc.stdout else None
+                        if payload and payload.get("body"):
+                            out_bytes = json.dumps(payload.get("body", {"items": []}), ensure_ascii=False).encode("utf-8")
+                            self.send_response(int(payload.get("status", 200)))
+                            self.send_header("Content-Type", "application/json; charset=utf-8")
+                            self.send_header("Content-Length", str(len(out_bytes)))
+                            self.end_headers()
+                            self.wfile.write(out_bytes)
+                            return
+                    except Exception as e:
+                        print("Server.py VOD catalog merge error:", e)
                 cat_file = os.path.join(DIRECTORY, addon_name, "catalog", sub_catalog + ".json")
                 if os.path.isfile(cat_file):
                     try:
@@ -1022,7 +1841,11 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 except Exception:
                     pass
 
-        if (".ts" in self.path or ".m3u8" in self.path) and not self.path.startswith("/api/proxy?url=") and not self.path.startswith("/api/stream"):
+        if self.path.startswith("/api/live-ts/"):
+            self.handle_live_ts("GET")
+            return
+
+        if (".ts" in self.path or ".m3u8" in self.path) and not self.path.startswith("/api/proxy?url=") and not self.path.startswith("/api/stream") and not self.path.startswith("/api/live-ts/"):
             seg_name = self.path.split("?", 1)[0].split("/")[-1]
             if LAST_STREAM_BASE and seg_name:
                 abs_target = urllib.parse.urljoin(LAST_STREAM_BASE, seg_name)
@@ -1040,6 +1863,61 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 return
             bypass = (qs.get("nocache") or [""])[0] == "1"
             try:
+                if "easyapi.sh/live/play/" in play_url or "easyapi.sh/easyplay/" in play_url or play_url.startswith("mobikora:") or play_url.startswith("movibox-live:"):
+                    node_script = (
+                        "import handler from './api/resolve.js';"
+                        "let statusCode=200, body=null, rawText='';"
+                        "const res={setHeader(){},status(c){statusCode=c;return this;},json(d){body=d;return this;},send(t){rawText=t;return this;},end(){return this;}};"
+                        "await handler({method:'GET',url:process.argv[1],query:{url:process.argv[2]}},res);"
+                        "process.stdout.write(JSON.stringify({status:statusCode,body,rawText}));"
+                    )
+                    proc = subprocess.run(
+                        ["node", "--input-type=module", "-e", node_script, self.path, play_url],
+                        cwd=DIRECTORY,
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=35,
+                    )
+                    payload = json.loads(proc.stdout) if proc.returncode == 0 and proc.stdout else None
+                    if not payload:
+                        raise RuntimeError(proc.stderr or "EasyPlay resolve failed")
+                    status = int(payload.get("status") or 502)
+                    data = payload.get("body")
+                    is_easyplay_req = "easyapi.sh/live/play/" in play_url or "easyapi.sh/easyplay/" in play_url
+                    is_ts_resolved = (
+                        isinstance(data, dict)
+                        and data.get("url")
+                        and (
+                            data.get("streamFormat") == "ts"
+                            or data.get("format") == "ts"
+                            or is_easyplay_req
+                            or ".ts" in str(data.get("url")).split("?", 1)[0].lower()
+                        )
+                    )
+                    if 200 <= status < 300 and is_ts_resolved:
+                        ua = (data.get("headers") or {}).get("User-Agent") or ("VAVOO/2.6" if "vavoo" in str(data.get("url")).lower() else "EasyPlay-LiveTV/1.0")
+                        sid = start_live_ts_hls(data["url"], ua)
+                        if sid:
+                            req_host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or f"127.0.0.1:{PORT}"
+                            req_proto = (self.headers.get("X-Forwarded-Proto") or "http").split(",")[0].strip()
+                            data = {
+                                "url": f"{req_proto}://{req_host}/api/live-ts/{sid}/index.m3u8",
+                                "proxy": False,
+                                "streamFormat": "hls",
+                            }
+                        elif ".ts" in str(data.get("url")).split("?", 1)[0].lower():
+                            status = 502
+                            data = {"error": "Flux TS live indisponible"}
+                    resp_bytes = json.dumps(data).encode("utf-8") if data is not None else str(payload.get("rawText") or "").encode("utf-8")
+                    self.send_response(status)
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Content-Length", str(len(resp_bytes)))
+                    self.end_headers()
+                    self.wfile.write(resp_bytes)
+                    return
                 is_live = "/live/play/" in play_url or "vavoo" in play_url
                 vavoo_resolve = f"https://vavoo.top/{'live' if is_live else 'vod'}/resolve?url={urllib.parse.quote(play_url)}"
                 status, data, raw_text, cache_hit = resolve_vavoo_cached(vavoo_resolve, is_live=is_live, bypass_cache=bypass)
@@ -1061,6 +1939,10 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 self.wfile.write(json.dumps({"error": str(e)}).encode("utf-8"))
                 return
 
+        if self.path.startswith("/api/live-ts/"):
+            self.handle_live_ts("GET")
+            return
+
         if self.path.startswith("/api/stream"):
             self.handle_stream("GET")
             return
@@ -1070,7 +1952,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             raw = raw.split("&", 1)[0]
             target = urllib.parse.unquote(raw)
 
-            if not target or target == "/logo.svg" or target == "logo.svg" or target.endswith("/logo.svg"):
+            if not target or target in ("/logo.svg", "logo.svg", "/logo.webp", "logo.webp") or target.endswith(("/logo.svg", "/logo.webp")):
                 self.serve_fallback_logo()
                 return
 
@@ -1130,6 +2012,34 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 parts = clean_sub.split("/", 1)
                 req_type = parts[0]
                 req_id = parts[1]
+            if req_id.startswith("movibox:"):
+                try:
+                    node_script = (
+                        "import handler from './api/item.js';"
+                        "let statusCode=200, body={};"
+                        "const res={setHeader(){},status(c){statusCode=c;return this;},json(d){body=d;return this;},send(d){body=d;return this;},end(){return this;}};"
+                        "await handler({method:'GET',url:process.argv[1]},res);"
+                        "process.stdout.write(JSON.stringify({status:statusCode,body}));"
+                    )
+                    proc = subprocess.run(
+                        ["node", "--input-type=module", "-e", node_script, self.path],
+                        cwd=DIRECTORY,
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=30,
+                    )
+                    payload = json.loads(proc.stdout) if proc.returncode == 0 and proc.stdout else {"status": 404, "body": {"error": "Item not found"}}
+                    out_bytes = json.dumps(payload.get("body", {}), ensure_ascii=False).encode("utf-8")
+                    self.send_response(int(payload.get("status", 200)))
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.send_header("Content-Length", str(len(out_bytes)))
+                    self.end_headers()
+                    self.wfile.write(out_bytes)
+                    return
+                except Exception as e:
+                    print("Server.py MoviBox item error:", e)
             clean_id = req_id.replace("tmdb:", "").replace("imdb:", "")
             types_to_try = ["series", "video"] if req_type == "series" else ["video", "series"]
             for t in types_to_try:
@@ -1163,124 +2073,143 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 break
 
         if matching_addon_source or unquoted_path.startswith("/source/"):
-            if matching_addon_source:
-                sub_path = unquoted_path.split(matching_addon_source, 1)[1]
-            else:
-                sub_path = unquoted_path.split("/source/", 1)[1]
+            try:
+                node_script = (
+                    "import handler from './api/source.js';"
+                    "let statusCode=200, body={sources:[]};"
+                    "const res={setHeader(){},status(c){statusCode=c;return this;},json(d){body=d;return this;},end(){return this;}};"
+                    "await handler({method:'GET',url:process.argv[1]},res);"
+                    "process.stdout.write(JSON.stringify({status:statusCode,body}));"
+                )
+                proc = subprocess.run(
+                    ["node", "--input-type=module", "-e", node_script, self.path],
+                    cwd=DIRECTORY,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=20,
+                )
+                payload = json.loads(proc.stdout) if proc.returncode == 0 and proc.stdout else {"status": 200, "body": {"sources": []}}
+                status_code = int(payload.get("status", 200))
+                out_bytes = json.dumps(payload.get("body", {"sources": []}), ensure_ascii=False).encode("utf-8")
+            except Exception as err:
+                status_code = 200
+                out_bytes = json.dumps({"sources": [], "error": str(err)}, ensure_ascii=False).encode("utf-8")
 
-            clean_sub = sub_path.split("?", 1)[0].replace(".json", "")
-            parts = [p for p in clean_sub.split("/") if p]
-            if len(parts) >= 2:
-                stype = parts[0]
-                sid = parts[1]
-                segs = sid.split(":")
-                is_episode = len(segs) >= 3 or stype == "series"
-                main_id = segs[1] if len(segs) > 1 else sid
-                season = segs[2] if len(segs) >= 3 else "1"
-                episode = segs[3] if len(segs) >= 4 else "1"
-                imdb_id = ""
-
-                if segs[0] == "imdb":
-                    imdb_id = main_id.replace("tt", "")
-                elif main_id.startswith("tt"):
-                    imdb_id = main_id.replace("tt", "")
-
-                def build_candidates(prefix, id_val):
-                    suffix = f"{prefix}:{id_val}:{season}:{episode}" if is_episode else f"{prefix}:{id_val}"
-                    kinds = ["series", "video"] if is_episode else ["video", "series"]
-                    return [f"https://vavoo.top/vod/source/{k}/{suffix}.json?region=FR&language=fr" for k in kinds]
-
-                final_sources = []
-                if imdb_id:
-                    cands = build_candidates("imdb", f"tt{imdb_id}")
-                    with ThreadPoolExecutor(max_workers=2) as ex:
-                        for res in ex.map(fetch_vavoo_sources_safe, cands):
-                            if res:
-                                final_sources = res
-                                break
-                elif main_id:
-                    tmdb_cands = build_candidates("tmdb", main_id)
-                    with ThreadPoolExecutor(max_workers=2) as ex:
-                        fut_tmdb = ex.submit(fetch_vavoo_sources_safe, tmdb_cands[0])
-                        fut_imdb = ex.submit(resolve_imdb_from_tmdb, main_id, is_episode)
-                        final_sources = fut_tmdb.result()
-                        resolved_imdb = fut_imdb.result()
-                    if not final_sources and len(tmdb_cands) > 1:
-                        final_sources = fetch_vavoo_sources_safe(tmdb_cands[1])
-                    if not final_sources and resolved_imdb:
-                        imdb_cands = build_candidates("imdb", f"tt{resolved_imdb}")
-                        with ThreadPoolExecutor(max_workers=2) as ex:
-                            for res in ex.map(fetch_vavoo_sources_safe, imdb_cands):
-                                if res:
-                                    final_sources = res
-                                    break
-
-                out_bytes = json.dumps({"sources": sort_and_label_sources(final_sources)}, ensure_ascii=False).encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Cache-Control", "public, max-age=120")
-                self.send_header("Content-Length", str(len(out_bytes)))
-                self.end_headers()
-                self.wfile.write(out_bytes)
-                return
+            self.send_response(status_code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "public, max-age=120")
+            self.send_header("Content-Length", str(len(out_bytes)))
+            self.end_headers()
+            self.wfile.write(out_bytes)
+            return
 
         super().do_GET()
 
     def do_HEAD(self):
+        if self.path.startswith("/api/live-ts/"):
+            self.handle_live_ts("HEAD")
+            return
+
         if self.path.startswith("/api/stream"):
             self.handle_stream("HEAD")
         else:
             super().do_HEAD()
 
-    def do_POST(self):
-        if "/client-fetch" in self.path or any(p in self.path for p in ["/kibangou-addon/resolve", "/french-addon/resolve", "/adult-addon/resolve", "/resolve"]):
+    def do_OPTIONS(self):
+        clean_path = self.path.split("?", 1)[0].rstrip("/")
+        if clean_path in ("/api/admin", "/api/auth", "/api/rewards", "/api/daily", "/api/missions", "/api/monetization", "/api/telemetry", "/api/saspay", "/api/stream", "/api/easyplay"):
+            self.send_response(204)
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS, HEAD")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Proxy-Headers, X-Requested-With, Range, X-Installation-Token, X-Device-Id")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self.send_response(204)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_DELETE(self):
+        clean_path = self.path.split("?", 1)[0].rstrip("/")
+        web_api_delete_map = {
+            "/api/admin": "api/admin.js",
+            "/api/auth": "api/auth.js",
+            "/api/rewards": "api/rewards.js",
+        }
+        if clean_path in web_api_delete_map:
             content_length = int(self.headers.get("Content-Length", 0))
-            body = self.rfile.read(content_length) if content_length > 0 else None
+            body = self.rfile.read(content_length) if content_length > 0 else b"{}"
+            self.handle_web_api(web_api_delete_map[clean_path], "DELETE", self.path, body)
+            return
+        self.send_response(404)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_POST(self):
+        clean_path = self.path.split("?", 1)[0].rstrip("/")
+        web_api_post_map = {
+            "/api/admin": "api/admin.js",
+            "/api/auth": "api/auth.js",
+            "/api/rewards": "api/rewards.js",
+            "/api/daily": "api/rewards.js",
+            "/api/missions": "api/rewards.js",
+            "/api/monetization": "api/rewards.js",
+            "/api/telemetry": "api/telemetry.js",
+            "/api/saspay": "api/saspay.js",
+            "/api/easyplay": "api/easyplay.js",
+        }
+        if clean_path in web_api_post_map:
+            content_length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(content_length) if content_length > 0 else b"{}"
+            self.handle_web_api(web_api_post_map[clean_path], "POST", self.path, body)
+            return
+        if "/client-fetch" in self.path or any(p in self.path for p in ["/kibangou-addon/resolve", "/french-addon/resolve", "/adult-addon/resolve", "/api/resolve", "/resolve"]):
+            content_length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(content_length) if content_length > 0 else b"{}"
             try:
                 req = urllib.request.Request(
                     "https://vavoo.top/vod/client-fetch",
                     data=body,
                     headers={"Content-Type": "application/json", "User-Agent": CHROME_UA},
+                    method="POST",
                 )
-                with urllib.request.urlopen(req, timeout=12) as upstream:
-                    raw_text = upstream.read().decode("utf-8", errors="ignore")
-                    try:
-                        data = normalize_resolved_playback(json.loads(raw_text), False)
-                        out_bytes = json.dumps(data).encode("utf-8")
-                    except Exception:
-                        out_bytes = raw_text.encode("utf-8")
-                    self.send_response(upstream.status)
-                    self.send_header("Content-Type", "application/json; charset=utf-8")
-                    self.send_header("Content-Length", str(len(out_bytes)))
-                    self.end_headers()
-                    self.wfile.write(out_bytes)
-                    return
-            except urllib.error.HTTPError as e:
-                err_content = e.read()
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    raw = resp.read().decode("utf-8", errors="ignore")
+                    status = resp.status
                 try:
-                    json.loads(err_content.decode("utf-8"))
-                    out_err = err_content
+                    parsed = normalize_resolved_playback(json.loads(raw), is_live=False)
+                    out_bytes = json.dumps(parsed).encode("utf-8")
                 except Exception:
-                    out_err = json.dumps({"error": err_content.decode("utf-8", errors="ignore") or f"HTTP {e.code}"}).encode("utf-8")
+                    out_bytes = raw.encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(out_bytes)))
+                self.end_headers()
+                self.wfile.write(out_bytes)
+            except urllib.error.HTTPError as e:
+                err_body = e.read() if e.fp else json.dumps({"error": e.reason}).encode("utf-8")
                 self.send_response(e.code)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Content-Length", str(len(out_err)))
+                self.send_header("Content-Length", str(len(err_body)))
                 self.end_headers()
-                self.wfile.write(out_err)
-                return
+                self.wfile.write(err_body)
             except Exception as e:
-                print("Server.py client-fetch error:", e)
+                err_bytes = json.dumps({"error": str(e)}).encode("utf-8")
                 self.send_response(502)
-                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(err_bytes)))
                 self.end_headers()
-                self.wfile.write(json.dumps({"error": str(e)}).encode("utf-8"))
-                return
+                self.wfile.write(err_bytes)
+            return
         elif self.path.startswith("/api/proxy?url="):
             content_length = int(self.headers.get("Content-Length", 0))
             body = self.rfile.read(content_length) if content_length > 0 else None
             self.forward_proxy("POST", body)
         else:
             self.send_response(404)
+            self.send_header("Content-Length", "0")
             self.end_headers()
 
 

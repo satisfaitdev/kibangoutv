@@ -1,43 +1,20 @@
 import crypto from "node:crypto";
+import { buildCorsHeaders, signHmacToken, verifyHmacToken } from "./_security.js";
 
 const MAX_EVENTS = 1000;
 const telemetryEvents = [];
 const ADMIN_COOKIE = "kibangou_admin";
-
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type"
-};
-
-function getSecret() {
-  return process.env.AUTH_SECRET || process.env.VERCEL_PROJECT_ID || "kibangoutv-hmac-fallback-2026";
-}
 
 function getAdminKey() {
   return process.env.ADMIN_KEY || "KibangouAdmin#2026";
 }
 
 function signAdminToken() {
-  const payload = Buffer.from(JSON.stringify({ role: "admin", exp: Math.floor(Date.now() / 1000) + 86400 * 7 })).toString("base64url");
-  const sig = crypto.createHmac("sha256", getSecret()).update(payload).digest("base64url");
-  return `${payload}.${sig}`;
+  return signHmacToken({ role: "admin", exp: Math.floor(Date.now() / 1000) + 86400 * 7 });
 }
 
 function verifyToken(token) {
-  if (!token || typeof token !== "string" || !token.includes(".")) return null;
-  const [payload, sig] = token.split(".", 2);
-  const expected = crypto.createHmac("sha256", getSecret()).update(payload).digest("base64url");
-  const a = Buffer.from(sig);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
-  try {
-    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf-8"));
-    if (parsed.exp && Date.now() > parsed.exp * 1000) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
+  return verifyHmacToken(token);
 }
 
 function parseCookies(header) {
@@ -98,11 +75,12 @@ function topCounts(filterFn, keyFn, limit = 10) {
     .map(([name, count]) => ({ name, count }));
 }
 
-export async function OPTIONS() {
-  return new Response(null, { status: 204, headers: CORS_HEADERS });
+export async function OPTIONS(request) {
+  return new Response(null, { status: 204, headers: buildCorsHeaders(request, "GET, POST, OPTIONS") });
 }
 
 export async function POST(request) {
+  const cors = buildCorsHeaders(request, "GET, POST, OPTIONS");
   try {
     const url = new URL(request.url, "https://kibangoutv.vercel.app");
     const action = url.searchParams.get("action") || "";
@@ -114,23 +92,24 @@ export async function POST(request) {
       const a = Buffer.from(provided);
       const b = Buffer.from(expected);
       if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-        return Response.json({ error: "Clé administrateur incorrecte." }, { status: 401, headers: CORS_HEADERS });
+        return Response.json({ error: "Clé administrateur incorrecte." }, { status: 401, headers: cors });
       }
       const token = signAdminToken();
-      const isHttps = (request.headers.get("x-forwarded-proto") || "https") === "https";
+      const fwdProto = request.headers.get("x-forwarded-proto") || "";
+      const isHttps = fwdProto ? fwdProto === "https" : url.protocol === "https:";
       const cookie = `${ADMIN_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${86400 * 7}${isHttps ? "; Secure" : ""}`;
-      return Response.json({ ok: true }, { status: 200, headers: { ...CORS_HEADERS, "Set-Cookie": cookie } });
+      return Response.json({ ok: true }, { status: 200, headers: { ...cors, "Set-Cookie": cookie } });
     }
 
     if (action === "lock") {
       return Response.json(
         { ok: true },
-        { status: 200, headers: { ...CORS_HEADERS, "Set-Cookie": `${ADMIN_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0` } }
+        { status: 200, headers: { ...cors, "Set-Cookie": `${ADMIN_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0` } }
       );
     }
 
     if (!body || typeof body !== "object") {
-      return Response.json({ error: "Invalid payload" }, { status: 400, headers: CORS_HEADERS });
+      return Response.json({ error: "Invalid payload" }, { status: 400, headers: cors });
     }
 
     const entries = Array.isArray(body.events) ? body.events : [body];
@@ -148,15 +127,16 @@ export async function POST(request) {
       });
     }
 
-    return Response.json({ ok: true, total: telemetryEvents.length }, { status: 200, headers: CORS_HEADERS });
+    return Response.json({ ok: true, total: telemetryEvents.length }, { status: 200, headers: cors });
   } catch (err) {
-    return Response.json({ error: err?.message || "Telemetry error" }, { status: 500, headers: CORS_HEADERS });
+    return Response.json({ error: err?.message || "Telemetry error" }, { status: 500, headers: cors });
   }
 }
 
 export async function GET(request) {
+  const cors = buildCorsHeaders(request, "GET, POST, OPTIONS");
   if (!isAdminAuthorized(request)) {
-    return Response.json({ error: "Accès réservé à l'administrateur." }, { status: 401, headers: { ...CORS_HEADERS, "Cache-Control": "no-store" } });
+    return Response.json({ error: "Accès réservé à l'administrateur." }, { status: 401, headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
   const metrics = ["LCP", "FCP", "CLS", "INP", "TTFB", "BUFFER_STALL", "STREAM_ERROR"];
@@ -180,6 +160,6 @@ export async function GET(request) {
       summary,
       recent: telemetryEvents.slice(-50).reverse()
     },
-    { status: 200, headers: { ...CORS_HEADERS, "Cache-Control": "no-store" } }
+    { status: 200, headers: { ...cors, "Cache-Control": "no-store" } }
   );
 }

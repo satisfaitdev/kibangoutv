@@ -6,8 +6,8 @@
       "type": "live",
       "url": "https://ott.tv5monde.com/Content/HLS/Live/channel(tivi5)/variant.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/nathan-plus.jpg",
+        "poster": "/assets/channels/nathan-plus.jpg"
       },
       "tags": [
         "Jeunesse",
@@ -35,8 +35,8 @@
       "type": "live",
       "url": "https://ott.tv5monde.com/Content/HLS/Live/channel(tivi5)/variant.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/tivi5-monde.png",
+        "poster": "/assets/channels/tivi5-monde.png"
       },
       "tags": [
         "Jeunesse",
@@ -49,8 +49,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/2460597330",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/piwi-plus.png",
+        "poster": "/assets/channels/piwi-plus.png"
       },
       "tags": [
         "Jeunesse",
@@ -106,8 +106,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/844122489",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/nickelodeon.png",
+        "poster": "/assets/channels/nickelodeon.png"
       },
       "tags": [
         "Jeunesse",
@@ -120,8 +120,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/2127297858",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/cartoon-network.png",
+        "poster": "/assets/channels/cartoon-network.png"
       },
       "tags": [
         "Jeunesse",
@@ -134,8 +134,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3812280294",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/tiji.png",
+        "poster": "/assets/channels/tiji.png"
       },
       "tags": [
         "Jeunesse",
@@ -148,8 +148,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/869256388",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-kids.png",
+        "poster": "/assets/channels/canal-plus-kids.png"
       },
       "tags": [
         "Jeunesse",

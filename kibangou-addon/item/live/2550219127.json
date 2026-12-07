@@ -4,8 +4,8 @@
   "type": "live",
   "url": "https://www.vavoo.to/live/play/2550219127",
   "images": {
-    "logo": "/logo.svg",
-    "poster": "/logo.svg"
+    "logo": "/assets/channels/cuisines.svg",
+    "poster": "/assets/channels/cuisines.svg"
   },
   "tags": [
     "Art de vivre & Cuisine",

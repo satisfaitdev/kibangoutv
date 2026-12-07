@@ -6,8 +6,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/1296369071",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-premiere.png",
+        "poster": "/assets/channels/canal-plus-premiere.png"
       },
       "tags": [
         "Canal+",
@@ -36,8 +36,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/2904368955",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-elles.png",
+        "poster": "/assets/channels/canal-plus-elles.png"
       },
       "tags": [
         "Canal+",
@@ -50,8 +50,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3856042964",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-action.png",
+        "poster": "/assets/channels/canal-plus-action.png"
       },
       "tags": [
         "Canal+",
@@ -64,8 +64,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/289838749",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-cinema.png",
+        "poster": "/assets/channels/canal-plus-cinema.png"
       },
       "tags": [
         "Canal+",
@@ -78,8 +78,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/4007062954",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-family.png",
+        "poster": "/assets/channels/canal-plus-family.png"
       },
       "tags": [
         "Canal+",
@@ -92,8 +92,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/869256388",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-kids.png",
+        "poster": "/assets/channels/canal-plus-kids.png"
       },
       "tags": [
         "Canal+",
@@ -106,8 +106,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/1663608238",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-sport-1.png",
+        "poster": "/assets/channels/canal-plus-sport-1.png"
       },
       "tags": [
         "Canal+",
@@ -120,8 +120,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3987186253",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-sport-2.png",
+        "poster": "/assets/channels/canal-plus-sport-2.png"
       },
       "tags": [
         "Canal+",
@@ -134,8 +134,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/554541779",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-sport-3.png",
+        "poster": "/assets/channels/canal-plus-sport-3.png"
       },
       "tags": [
         "Canal+",
@@ -148,8 +148,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/734571466",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-sport-4.png",
+        "poster": "/assets/channels/canal-plus-sport-4.png"
       },
       "tags": [
         "Canal+",
@@ -162,8 +162,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3882003284",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-sport-5.png",
+        "poster": "/assets/channels/canal-plus-sport-5.png"
       },
       "tags": [
         "Canal+",
@@ -176,8 +176,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3625345371",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-docs.png",
+        "poster": "/assets/channels/canal-plus-docs.png"
       },
       "tags": [
         "Canal+",
@@ -190,8 +190,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/6981957",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus.png",
+        "poster": "/assets/channels/canal-plus.png"
       },
       "tags": [
         "Canal+",
@@ -204,8 +204,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/2141653939",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-series.png",
+        "poster": "/assets/channels/canal-plus-series.png"
       },
       "tags": [
         "Canal+",
@@ -218,8 +218,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/707775847",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-sport-360.png",
+        "poster": "/assets/channels/canal-plus-sport-360.png"
       },
       "tags": [
         "Canal+",
@@ -232,8 +232,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/821044379",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-box-office.png",
+        "poster": "/assets/channels/canal-plus-box-office.png"
       },
       "tags": [
         "Canal+",
@@ -246,8 +246,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/215687074",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/novelas-plus.jpg",
+        "poster": "/assets/channels/novelas-plus.jpg"
       },
       "tags": [
         "Canal+",
@@ -261,8 +261,8 @@
       "type": "live",
       "url": "https://7689426c.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/U2Ftc3VuZy1mcl9aZWVNYWdpY19ITFM/playlist.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/zee-magic.png",
+        "poster": "/assets/channels/zee-magic.png"
       },
       "tags": [
         "Canal+",

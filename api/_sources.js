@@ -2,15 +2,15 @@ const EXCLUDED_VOD_HOSTS = ["vidoza.", "supervideo.", "superplayer."];
 
 const FAST_HOST_PRIORITY = [
   "dood.yt",
-  "filemoon",
   "mixdrop",
   "mxdrop",
-  "dood.to",
-  "playmogo",
-  "d000d",
+  "voe.sx",
   "myvidplay",
   "vidply",
-  "voe.sx"
+  "d000d",
+  "filemoon",
+  "dood.to",
+  "playmogo"
 ];
 
 const LANGUAGE_INFO = {

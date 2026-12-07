@@ -4,8 +4,8 @@
   "type": "live",
   "url": "https://www.vavoo.to/live/play/4154938214",
   "images": {
-    "logo": "/logo.svg",
-    "poster": "/logo.svg"
+    "logo": "/assets/channels/paramount-channel.png",
+    "poster": "/assets/channels/paramount-channel.png"
   },
   "tags": [
     "Cinéma",

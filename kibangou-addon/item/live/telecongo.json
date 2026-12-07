@@ -4,8 +4,8 @@
   "type": "live",
   "url": "http://51.254.199.122:8080/telecongo/index.m3u8",
   "images": {
-    "logo": "/logo.svg",
-    "poster": "/logo.svg"
+    "logo": "/logo.webp",
+    "poster": "/logo.webp"
   },
   "tags": [
     "Congo",

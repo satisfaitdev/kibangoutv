@@ -4,8 +4,8 @@
   "type": "live",
   "url": "https://live-hls-web-aja2-gcp.thehlive.com/AJA2/index.m3u8",
   "images": {
-    "logo": "/logo.svg",
-    "poster": "/logo.svg"
+    "logo": "/assets/channels/al-jazeera.svg",
+    "poster": "/assets/channels/al-jazeera.svg"
   },
   "tags": [
     "Info",

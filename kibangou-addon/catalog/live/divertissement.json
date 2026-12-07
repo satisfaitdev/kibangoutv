@@ -6,8 +6,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/975685108",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/c8.png",
+        "poster": "/assets/channels/c8.png"
       },
       "tags": [
         "Divertissement",
@@ -20,8 +20,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3408455707",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/tv5-monde.png",
+        "poster": "/assets/channels/tv5-monde.png"
       },
       "tags": [
         "Francophonie",
@@ -63,8 +63,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3794086467",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/tfx.png",
+        "poster": "/assets/channels/tfx.png"
       },
       "tags": [
         "Divertissement",
@@ -77,8 +77,8 @@
       "type": "live",
       "url": "https://africa24.vedge.infomaniak.com/livecast/ik:africa24/manifest.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/voxafrica.jpg",
+        "poster": "/assets/channels/voxafrica.jpg"
       },
       "tags": [
         "Afrique",
@@ -91,8 +91,8 @@
       "type": "live",
       "url": "http://51.254.199.122:8080/africable/index.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/africable.svg",
+        "poster": "/assets/channels/africable.svg"
       },
       "tags": [
         "Afrique",
@@ -105,8 +105,8 @@
       "type": "live",
       "url": "https://5cbd3bc28341f.streamlock.net:444/telesud/live/playlist.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/telesud.svg",
+        "poster": "/assets/channels/telesud.svg"
       },
       "tags": [
         "Afrique",
@@ -147,8 +147,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/2550219127",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/cuisines.svg",
+        "poster": "/assets/channels/cuisines.svg"
       },
       "tags": [
         "Art de vivre & Cuisine",
@@ -161,8 +161,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/1334669376",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/tf1.png",
+        "poster": "/assets/channels/tf1.png"
       },
       "tags": [
         "Généraliste",
@@ -175,8 +175,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3118025835",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/france-2.png",
+        "poster": "/assets/channels/france-2.png"
       },
       "tags": [
         "Généraliste",
@@ -189,8 +189,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/1970490613",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/france-3.png",
+        "poster": "/assets/channels/france-3.png"
       },
       "tags": [
         "Généraliste",
@@ -203,8 +203,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3813068770",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/m6.png",
+        "poster": "/assets/channels/m6.png"
       },
       "tags": [
         "Généraliste",
@@ -217,8 +217,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/1317243355",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/mtv.svg",
+        "poster": "/assets/channels/mtv.svg"
       },
       "tags": [
         "Musique & Séries",
@@ -231,8 +231,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/959272147",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/game-one.png",
+        "poster": "/assets/channels/game-one.png"
       },
       "tags": [
         "Jeux Vidéo & Anime",
@@ -245,8 +245,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/874035777",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/j-one.png",
+        "poster": "/assets/channels/j-one.png"
       },
       "tags": [
         "Anime & Manga",
@@ -259,8 +259,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/4228507215",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/tmc.png",
+        "poster": "/assets/channels/tmc.png"
       },
       "tags": [
         "Divertissement",
@@ -273,8 +273,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/401237472",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/mangas.png",
+        "poster": "/assets/channels/mangas.png"
       },
       "tags": [
         "Animation Japonaise",
@@ -287,8 +287,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3631271424",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/ab1.png",
+        "poster": "/assets/channels/ab1.png"
       },
       "tags": [
         "Séries & Catch",
@@ -301,8 +301,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/621108426",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/arte.png",
+        "poster": "/assets/channels/arte.png"
       },
       "tags": [
         "Culture",
@@ -315,8 +315,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3004974450",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/france-5.png",
+        "poster": "/assets/channels/france-5.png"
       },
       "tags": [
         "Société & Docs",

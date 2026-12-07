@@ -1,5 +1,6 @@
 import { isExcludedVodHost, sortAndLabelSources } from "./_sources.js";
 import { fetchMoviboxAllDubSources, findMoviboxSubject } from "./_movibox.js";
+import { findFrenchStreamSourcesForTitle } from "./_frenchstream.js";
 
 const CHROME_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
@@ -160,7 +161,7 @@ export default async function handler(req, res) {
       return kinds.map((k) => `https://vavoo.top/vod/source/${k}/${suffix}.json?region=FR&language=fr`);
     };
 
-    // Parallel execution: MoviBox (fuzzy search by title) + Vavoo
+    // Run Vavoo source lookup and TMDB metadata lookup in parallel; only query MoviBox if Vavoo returns 0 sources
     const metaPromise = resolveTmdbMetadata(prefix, mainId, isEpisode || type === "series", metrics);
 
     let vavooPromise;
@@ -174,57 +175,75 @@ export default async function handler(req, res) {
       vavooPromise = fetchVavooSources(tmdbCandidates[0], metrics);
     }
 
-    const [meta, primaryVavoo] = await Promise.all([metaPromise, vavooPromise]);
+    let vavooSources = (await vavooPromise) || [];
+    let meta = null;
 
-    let moviboxSources = [];
-    if (meta && meta.titles && meta.titles.length > 0) {
-      try {
-        const mStart = Date.now();
-        const subject = await findMoviboxSubject({
-          titles: meta.titles,
-          year: meta.year,
-          isSeries: isEpisode || type === "series"
-        });
-        if (subject) {
-          moviboxSources = await fetchMoviboxAllDubSources(subject, {
-            season: isEpisode || type === "series" ? Number(season) : 0,
-            episode: isEpisode || type === "series" ? Number(episode) : 0
-          });
-        }
-        metrics.moviboxMs = Date.now() - mStart;
-      } catch (err) {
-        console.warn("MoviBox search error in source.js:", err.message);
+    if (vavooSources.length === 0) {
+      meta = await metaPromise;
+      if (meta?.imdb && !imdbId) {
+        try {
+          const fallbackImdbUrls = buildKindCandidates("imdb", `tt${meta.imdb}`);
+          const secResults = await Promise.all(fallbackImdbUrls.map((u) => fetchVavooSources(u, metrics)));
+          vavooSources = secResults.find((l) => l.length > 0) || [];
+        } catch {}
       }
-    }
-
-    let vavooSources = primaryVavoo || [];
-    if (vavooSources.length === 0 && meta?.imdb && !imdbId) {
-      try {
-        const fallbackImdbUrls = buildKindCandidates("imdb", `tt${meta.imdb}`);
-        const secResults = await Promise.all(fallbackImdbUrls.map((u) => fetchVavooSources(u, metrics)));
-        vavooSources = secResults.find((l) => l.length > 0) || [];
-      } catch {}
     }
 
     const labeledVavoo = sortAndLabelSources(vavooSources);
 
-    // Use pure MoviBox dubs & qualities when available; fallback to Vavoo only if MoviBox returns 0 sources
-    const seenUrls = new Set();
-    const finalSources = [];
-
-    if (moviboxSources.length > 0) {
-      for (const s of moviboxSources) {
-        if (s && s.url && !seenUrls.has(s.url)) {
-          seenUrls.add(s.url);
-          finalSources.push(s);
+    let moviboxSources = [];
+    if (labeledVavoo.length === 0) {
+      if (!meta) meta = await metaPromise;
+      if (meta && meta.titles && meta.titles.length > 0) {
+        try {
+          const mStart = Date.now();
+          const subject = await findMoviboxSubject({
+            titles: meta.titles,
+            year: meta.year,
+            isSeries: isEpisode || type === "series"
+          });
+          if (subject) {
+            moviboxSources = await fetchMoviboxAllDubSources(subject, {
+              season: isEpisode || type === "series" ? Number(season) : 0,
+              episode: isEpisode || type === "series" ? Number(episode) : 0
+            });
+          }
+          metrics.moviboxMs = Date.now() - mStart;
+        } catch (err) {
+          console.warn("MoviBox fallback search error in source.js:", err.message);
         }
       }
-    } else {
-      for (const s of labeledVavoo) {
-        if (s && s.url && !seenUrls.has(s.url)) {
-          seenUrls.add(s.url);
-          finalSources.push(s);
-        }
+    }
+
+    const seenUrls = new Set();
+    const finalSources = [];
+    const primaryList = labeledVavoo.length > 0 ? labeledVavoo : moviboxSources;
+
+    for (const s of primaryList) {
+      if (s && s.url && !seenUrls.has(s.url)) {
+        seenUrls.add(s.url);
+        finalSources.push(s);
+      }
+    }
+
+    const hasFrSource = finalSources.some(
+      (s) => Array.isArray(s.languages) && s.languages.includes("fr")
+    );
+    if (!hasFrSource && !isEpisode && type !== "series") {
+      if (!meta) meta = await metaPromise;
+      if (meta?.titles?.length > 0) {
+        try {
+          const fsSources = await Promise.race([
+            findFrenchStreamSourcesForTitle(meta.titles, meta.year),
+            new Promise((resolve) => setTimeout(() => resolve([]), 4500))
+          ]);
+          for (const fsSrc of fsSources) {
+            if (fsSrc && fsSrc.url && !seenUrls.has(fsSrc.url)) {
+              seenUrls.add(fsSrc.url);
+              finalSources.unshift(fsSrc);
+            }
+          }
+        } catch {}
       }
     }
 
@@ -233,6 +252,7 @@ export default async function handler(req, res) {
       "Server-Timing",
       `tmdb;dur=${metrics.tmdbMs}, movibox;dur=${metrics.moviboxMs}, vavoo;dur=${metrics.vavooMs}, total;dur=${totalMs}`
     );
+    res.setHeader("X-Kibangou-Source-Provider", labeledVavoo.length > 0 ? "vavoo" : "movibox-fallback");
     res.setHeader("X-Kibangou-Source-Metrics", `to=${metrics.timeouts};err=${metrics.vavooErrors};mv=${moviboxSources.length};vv=${vavooSources.length}`);
     res.setHeader("Cache-Control", "public, max-age=120");
     return res.status(200).json({ sources: finalSources });

@@ -4,7 +4,7 @@
   "specVersion": 2,
   "version": "2.1.0",
   "description": "Catalogue Cinéma & Séries Adulte +18 (Films et séries érotiques vérifiés en streaming HD, accès direct sans PIN)",
-  "icon": "/logo.svg",
+  "icon": "/logo.webp",
   "resources": [
     "catalog",
     "item",
@@ -20,6 +20,7 @@
     "*vavoo*"
   ],
   "types": [
+    "live",
     "video",
     "series"
   ],
@@ -28,6 +29,18 @@
     "imdb"
   ],
   "catalogs": [
+    {
+      "id": "adult-channels",
+      "name": "🔞 Live +18",
+      "type": "live",
+      "options": {
+        "shape": "landscape",
+        "displayName": true
+      },
+      "features": {
+        "search": true
+      }
+    },
     {
       "id": "adult-vod",
       "name": "🔞 Films Adultes +18",

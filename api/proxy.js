@@ -34,6 +34,23 @@ export default async function handler(req, res) {
     }
   }
 
+  if (
+    targetUrl &&
+    (targetUrl === "/logo.svg" ||
+      targetUrl === "logo.svg" ||
+      targetUrl.endsWith("/logo.svg") ||
+      targetUrl === "/logo.webp" ||
+      targetUrl === "logo.webp" ||
+      targetUrl.endsWith("/logo.webp"))
+  ) {
+    res.setHeader("Location", "/logo.webp");
+    return res.status(302).end();
+  }
+  if (targetUrl && (targetUrl.includes("/live2/logo/") || targetUrl.includes("/live/logo/")) && !targetUrl.startsWith("http")) {
+    const logoName = targetUrl.split("logo/")[1];
+    targetUrl = `https://vavoo.top/live2/logo/${logoName}`;
+  }
+
   if (!targetUrl) {
     return res.status(400).json({ error: "Missing url parameter" });
   }

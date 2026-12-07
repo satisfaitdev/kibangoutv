@@ -1,4 +1,10 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { parseEasyplayPlayUrl, resolveEasyplayStream } from "./easyplay.js";
 import { normalizeResolvedPlayback, resolveVavooWithCache } from "./_sources.js";
+import { resolveMobikoraStream } from "./_mobikora.js";
+import { resolveMoviboxLiveChannel } from "./_movibox.js";
 
 const CHROME_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
@@ -44,6 +50,103 @@ export default async function handler(req, res) {
     const playUrl = req.query.url;
     if (!playUrl) {
       return res.status(400).json({ error: "Missing url parameter" });
+    }
+
+    if (String(playUrl).startsWith("movibox-live:")) {
+      const rankKey = String(playUrl).slice("movibox-live:".length).trim();
+      const resolvedMv = await resolveMoviboxLiveChannel(rankKey);
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store");
+      if (!resolvedMv?.url) {
+        return res.status(502).json({ error: "Chaîne +18 temporairement indisponible" });
+      }
+      return res.status(200).json(resolvedMv);
+    }
+
+    if (String(playUrl).startsWith("mobikora:")) {
+      const mkId = String(playUrl).slice("mobikora:".length).replace(/\D+/g, "");
+      const resolvedMk = await resolveMobikoraStream(mkId);
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store");
+      if (!resolvedMk?.url) {
+        return res.status(502).json({ error: "Flux Mobikora temporairement indisponible" });
+      }
+      return res.status(200).json(resolvedMk);
+    }
+
+    const easyMeta = parseEasyplayPlayUrl(playUrl);
+    if (easyMeta) {
+      const resolved = await resolveEasyplayStream({
+        xtreamId: easyMeta.xtreamId,
+        name: easyMeta.name,
+        group: easyMeta.group,
+        allowFallback: true
+      });
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store");
+      if (resolved.ok && resolved.rawStreamUrl) {
+        return res.status(200).json({
+          url: resolved.rawStreamUrl,
+          headers: resolved.headers || { "User-Agent": "EasyPlay-LiveTV/1.0" },
+          proxy: true,
+          streamFormat: resolved.streamFormat || "hls"
+        });
+      }
+      // Backup Vavoo resolution if EasyPlay upstream is down (503/504)
+      try {
+        const cleanEasyName = String(easyMeta.name || "")
+          .toLowerCase()
+          .replace(/^[a-z]{2,4}\|\s*/i, "")
+          .replace(/\[[^\]]*\]|\b(fhd|hd|uhd|4k|sd|hevc|live|light|only|bk\d*)\b/gi, " ")
+          .replace(/[^a-z0-9+]+/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+        const tokens = cleanEasyName.split(" ").filter((t) => t.length >= 2);
+        if (tokens.length > 0) {
+          let vJson = null;
+          const vCachePath = path.join(os.tmpdir(), "kibangou_vavoo_live_cat_v1.json");
+          try {
+            if (fs.existsSync(vCachePath)) {
+              const d = JSON.parse(fs.readFileSync(vCachePath, "utf8"));
+              if (d?.ts && Date.now() - d.ts < 15 * 60_000 && Array.isArray(d?.items)) {
+                vJson = { items: d.items };
+              }
+            }
+          } catch {}
+          if (!vJson) {
+            const vRes = await fetch("https://vavoo.top/live/catalog/live/channels.json", {
+              headers: { "User-Agent": "VAVOO/2.6", Accept: "application/json" },
+              signal: AbortSignal.timeout(4500)
+            });
+            if (vRes.ok) {
+              vJson = await vRes.json().catch(() => null);
+              if (Array.isArray(vJson?.items) && vJson.items.length > 0) {
+                try { fs.writeFileSync(vCachePath, JSON.stringify({ ts: Date.now(), items: vJson.items }), "utf8"); } catch {}
+              }
+            }
+          }
+            const vList = Array.isArray(vJson?.items) ? vJson.items : [];
+            const vScore = (it) => {
+              const nm = String(it?.name || "").toLowerCase();
+              let s = 0;
+              for (const t of tokens) if (nm.includes(t)) s += 3;
+              if (s > 0 && Array.isArray(it?.tags) && it.tags.some((tg) => /france|french|sport/i.test(String(tg)))) s += 2;
+              return s;
+            };
+            const best = vList
+              .map((it) => ({ it, s: vScore(it) }))
+              .filter((x) => x.s >= 3 && x.it?.url)
+              .sort((a, b) => b.s - a.s)[0];
+            if (best?.it?.url) {
+              const vUrl = `https://vavoo.top/live/resolve?url=${encodeURIComponent(best.it.url)}`;
+              const vr = await resolveVavooWithCache(vUrl, { isLive: true });
+              if (vr.status >= 200 && vr.status < 300 && vr.data?.url) {
+                return res.status(200).json(vr.data);
+              }
+            }
+        }
+      } catch {}
+      return res.status(502).json({ error: resolved.error || "Chaîne EasyPlay indisponible" });
     }
 
     const isLive = playUrl.includes("/live/play/") || playUrl.includes("vavoo");

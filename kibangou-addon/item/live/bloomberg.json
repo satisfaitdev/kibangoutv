@@ -4,8 +4,8 @@
   "type": "live",
   "url": "https://mumbai-edge.smartplaytv.in/BloombergHT/index.m3u8",
   "images": {
-    "logo": "/logo.svg",
-    "poster": "/logo.svg"
+    "logo": "/assets/channels/bloomberg-television.png",
+    "poster": "/assets/channels/bloomberg-television.png"
   },
   "tags": [
     "Info",

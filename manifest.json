@@ -38,9 +38,9 @@
       "purpose": "maskable"
     },
     {
-      "src": "/logo.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/logo.webp",
+      "sizes": "250x250",
+      "type": "image/webp",
       "purpose": "any"
     }
   ],

@@ -1,5 +1,6 @@
 {
     "version":  2,
+    "regions":  ["cdg1"],
     "functions":  {
                       "api/stream.js":  {
                                             "includeFiles":  "node_modules/ffmpeg-static/**",
@@ -7,9 +8,19 @@
                                         },
                       "api/catalog.js":  {
                                              "includeFiles":  "{kibangou-addon,french-addon,adult-addon}/catalog/**"
+                                         },
+                      "api/movibox.js":  {
+                                             "includeFiles":  "kibangou-addon/catalog/moviebox-index.json"
                                          }
                   },
     "routes":  [
+                   {
+                       "src":  "^/(?:index\\.html)?$",
+                       "headers":  {
+                                       "Cache-Control":  "no-cache, no-store, must-revalidate"
+                                   },
+                       "continue":  true
+                   },
                    {
                        "src":  "^/sw\\.js$",
                        "headers":  {
@@ -45,7 +56,7 @@
                                        "X-Frame-Options":  "SAMEORIGIN",
                                        "Referrer-Policy":  "strict-origin-when-cross-origin",
                                        "Permissions-Policy":  "camera=(), microphone=(), geolocation=(), payment=(self)",
-                                       "Content-Security-Policy":  "default-src \u0027self\u0027; script-src \u0027self\u0027 \u0027unsafe-inline\u0027 \u0027unsafe-eval\u0027 blob: https://vuma.mx https://cdn.jsdelivr.net https://unpkg.com https://accounts.google.com https://aarems.org https://*.aarems.org https://bancadeltempoidea.org https://*.bancadeltempoidea.org https://directyp.org https://*.directyp.org https://*.highperformanceformat.com https://*.effectivegatecpm.com https://*.topcreativeformat.com https://*.monetag.com https://alwingulla.com https://*.alwingulla.com; style-src \u0027self\u0027 \u0027unsafe-inline\u0027 https://vuma.mx https://fonts.googleapis.com; font-src \u0027self\u0027 data: https://vuma.mx https://fonts.gstatic.com; img-src \u0027self\u0027 data: blob: https: http:; media-src \u0027self\u0027 blob: data: https: http:; worker-src \u0027self\u0027 blob:; connect-src \u0027self\u0027 https: http: wss: ws:; frame-src \u0027self\u0027 https://accounts.google.com https://saspay.me https://aarems.org https://*.aarems.org https://bancadeltempoidea.org https://*.bancadeltempoidea.org https://directyp.org https://*.directyp.org https://*.highperformanceformat.com https://*.effectivegatecpm.com https://*.monetag.com; frame-ancestors \u0027self\u0027; base-uri \u0027self\u0027; object-src \u0027none\u0027; form-action \u0027self\u0027 https://accounts.google.com https://saspay.me"
+                                       "Content-Security-Policy":  "default-src \u0027self\u0027; script-src \u0027self\u0027 \u0027unsafe-inline\u0027 \u0027unsafe-eval\u0027 blob: https://vuma.mx https://cdn.jsdelivr.net https://unpkg.com https://accounts.google.com https://aarems.org https://*.aarems.org https://bancadeltempoidea.org https://*.bancadeltempoidea.org https://directyp.org https://*.directyp.org https://*.highperformanceformat.com https://*.effectivegatecpm.com https://*.topcreativeformat.com https://*.monetag.com https://alwingulla.com https://*.alwingulla.com; style-src \u0027self\u0027 \u0027unsafe-inline\u0027 https://vuma.mx https://fonts.googleapis.com; font-src \u0027self\u0027 data: https://vuma.mx https://fonts.gstatic.com; img-src \u0027self\u0027 data: blob: https: http:; media-src \u0027self\u0027 blob: data: https: http:; worker-src \u0027self\u0027 blob:; connect-src \u0027self\u0027 blob: https: http: wss: ws:; frame-src \u0027self\u0027 https://accounts.google.com https://saspay.me https://aarems.org https://*.aarems.org https://bancadeltempoidea.org https://*.bancadeltempoidea.org https://directyp.org https://*.directyp.org https://*.highperformanceformat.com https://*.effectivegatecpm.com https://*.monetag.com; frame-ancestors \u0027self\u0027; base-uri \u0027self\u0027; object-src \u0027none\u0027; form-action \u0027self\u0027 https://accounts.google.com https://saspay.me"
                                    },
                        "continue":  true
                    },
@@ -77,6 +88,10 @@
                        "dest":  "/api/catalog.js?football=1"
                    },
                    {
+                       "src":  "^/api/easyplay/?$",
+                       "dest":  "/api/easyplay.js"
+                   },
+                   {
                        "src":  "^/api/telemetry/?$",
                        "dest":  "/api/telemetry.js"
                    },
@@ -106,7 +121,7 @@
                    },
                    {
                        "src":  "^/get$",
-                       "dest":  "/api/get.js"
+                       "dest":  "/api/proxy.js"
                    },
                    {
                        "src":  "^/(?:kibangou-addon|french-addon|adult-addon)/resolve$",

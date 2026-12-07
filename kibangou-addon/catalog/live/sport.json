@@ -6,8 +6,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3208238801",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/infosport-plus.png",
+        "poster": "/assets/channels/infosport-plus.png"
       },
       "tags": [
         "Sport",
@@ -34,8 +34,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/2985310350",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/mgg-tv.png",
+        "poster": "/assets/channels/mgg-tv.png"
       },
       "tags": [
         "Sport",
@@ -48,8 +48,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/1808973403",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/automoto-la-chaine.png",
+        "poster": "/assets/channels/automoto-la-chaine.png"
       },
       "tags": [
         "Sport",
@@ -62,8 +62,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3404543565",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/discovery-channel.png",
+        "poster": "/assets/channels/discovery-channel.png"
       },
       "tags": [
         "Découverte & Sport",
@@ -90,8 +90,8 @@
       "type": "live",
       "url": "https://d36r8jifhgsk5j.cloudfront.net/Willow_TV1080p.m3u8",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/w-sport.png",
+        "poster": "/assets/channels/w-sport.png"
       },
       "tags": [
         "Sport",
@@ -104,8 +104,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/6981957",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-tv.png",
+        "poster": "/assets/channels/canal-plus-tv.png"
       },
       "tags": [
         "Sport",
@@ -118,8 +118,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/2846119468",
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/canal-plus-sport.png",
+        "poster": "/assets/channels/canal-plus-sport.png"
       },
       "tags": [
         "Sport",

@@ -1272,8 +1272,8 @@
         "Côte d'Ivoire"
       ],
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/a-plus-ivoire.jpg",
+        "poster": "/assets/channels/a-plus-ivoire.jpg"
       },
       "tags": [
         "Côte d'Ivoire",
@@ -1293,8 +1293,8 @@
         "Panafricain & Monde"
       ],
       "images": {
-        "logo": "/logo.svg",
-        "poster": "/logo.svg"
+        "logo": "/assets/channels/africa-24.svg",
+        "poster": "/assets/channels/africa-24.svg"
       },
       "tags": [
         "Panafricain & Monde",

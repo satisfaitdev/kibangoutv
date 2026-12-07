@@ -1,12 +1,28 @@
 import crypto from "node:crypto";
-import { storeGet, storeSet } from "./_store.js";
+import {
+  KEY_BET_TICKETS,
+  KEY_REFERRALS,
+  KEY_USERS,
+  KEY_WALLETS,
+  KEY_TXNS,
+  KEY_WATCHPARTIES,
+  createShareSlotForUser,
+  creditWalletCoinsIdempotent,
+  getAmbassadorPayoutSummary,
+  getReferralStatsForUser,
+  getShareStatusForUser,
+  makeReferralCodeForEmail,
+  recordReferralSignup,
+  redeemShareTokenForUser,
+  requestAmbassadorPayout,
+  revokeShareSlotForUser,
+  storeGet,
+  storeSet
+} from "./_store.js";
 import { checkRateLimit, verifyHmacToken, buildCorsHeaders } from "./_security.js";
 
 // ─── Clés Redis ───────────────────────────────────────────────────────────────
-const KEY_WALLETS        = "kibangou_wallets";
-const KEY_TXNS           = "kibangou_wallet_txns";
 const KEY_SESSIONS       = "kibangou_ad_sessions";
-const KEY_USERS          = "kibangou_users";
 const KEY_MON_CFG        = "kibangou_monetization_cfg";
 const KEY_DAILY          = "kibangou_daily_rewards";
 const KEY_MISSIONS       = "kibangou_missions";
@@ -18,12 +34,72 @@ const MAX_TXNS           = 500;
 const AD_SESSION_TTL     = 300;
 const AD_SESSION_GRACE   = 120;
 
+function sanitizeWatchPartyMedia(rawMedia, fallback = null) {
+  if (!rawMedia || typeof rawMedia !== "object") return fallback;
+  return {
+    ...(fallback && typeof fallback === "object" ? fallback : {}),
+    kind: rawMedia.kind === "live" ? "live" : (fallback?.kind || "vod"),
+    itemId: String(rawMedia.itemId ?? fallback?.itemId ?? "").slice(0, 180),
+    type: String(rawMedia.type ?? fallback?.type ?? "video").slice(0, 24),
+    title: String(rawMedia.title ?? fallback?.title ?? "Watch-Party").slice(0, 120),
+    poster: String(rawMedia.poster ?? fallback?.poster ?? "").slice(0, 280),
+    season: Number(rawMedia.season ?? fallback?.season ?? 0),
+    episode: Number(rawMedia.episode ?? fallback?.episode ?? 0),
+    xtreamId: String(rawMedia.xtreamId ?? fallback?.xtreamId ?? "").slice(0, 32),
+    channelName: String(rawMedia.channelName ?? fallback?.channelName ?? "").slice(0, 120),
+    channelGroup: String(rawMedia.channelGroup ?? fallback?.channelGroup ?? "").slice(0, 80),
+    channelSrc: String(rawMedia.channelSrc ?? fallback?.channelSrc ?? "").slice(0, 220)
+  };
+}
+
+function computeFurthestPlayback(roomRec, now = Date.now()) {
+  const parts = roomRec?.participants && typeof roomRec.participants === "object" ? roomRec.participants : {};
+  const entries = [];
+  for (const [k, p] of Object.entries(parts)) {
+    if (!p || now - Number(p.updatedAt || 0) > 5 * 60_000) {
+      delete parts[k];
+      continue;
+    }
+    const baseTime = Math.max(0, Number(p.currentTime || 0));
+    const rate = Number(p.rate || 1) || 1;
+    const elapsedSec = p.paused ? 0 : Math.min(30, Math.max(0, (now - Number(p.updatedAt || now)) / 1000));
+    entries.push({
+      participantKey: k,
+      userName: String(p.userName || "Membre"),
+      currentTime: baseTime,
+      projectedTime: baseTime + elapsedSec * rate,
+      paused: Boolean(p.paused),
+      rate,
+      updatedAt: Number(p.updatedAt || now)
+    });
+  }
+  if (entries.length === 0 && roomRec?.playback) {
+    const pb = roomRec.playback;
+    const baseTime = Math.max(0, Number(pb.currentTime || 0));
+    const rate = Number(pb.rate || 1) || 1;
+    const elapsedSec = pb.paused ? 0 : Math.min(30, Math.max(0, (now - Number(pb.updatedAt || now)) / 1000));
+    return {
+      participantKey: "",
+      userName: String(pb.updatedBy || roomRec.hostName || "Hôte"),
+      currentTime: baseTime,
+      projectedTime: baseTime + elapsedSec * rate,
+      paused: Boolean(pb.paused),
+      rate,
+      updatedAt: Number(pb.updatedAt || now)
+    };
+  }
+  entries.sort((a, b) => b.projectedTime - a.projectedTime || b.updatedAt - a.updatedAt);
+  return entries[0] || null;
+}
+
 // ─── Configs par défaut ───────────────────────────────────────────────────────
+const KEY_SOCIAL_VISITS = "kibangou_social_visits";
 const DEFAULT_CONFIG = {
   coinsPerRewardedAd:    10,
-  maxRewardedAdsPerDay:  10,
-  minAdDurationSec:      10,
-  rewardedAdCooldownSec: 30,
+  maxRewardedAdsPerDay:  20,
+  minAdDurationSec:      5,
+  rewardedAdCooldownSec: 5,
+  adUnlockMinutes:       10,
   conversionRates: [
     { coins: 20,  minutes: 15   },
     { coins: 50,  minutes: 45   },
@@ -122,6 +198,16 @@ function corsHeaders(req) {
   return buildCorsHeaders(req, "GET, POST, OPTIONS");
 }
 
+function getOrigin(request) {
+  const url = new URL(request.url, "https://kibangoutv.vercel.app");
+  const fwdProto = request.headers.get("x-forwarded-proto");
+  const fwdHost = request.headers.get("x-forwarded-host") || request.headers.get("host");
+  if (fwdHost) {
+    return `${fwdProto || "https"}://${fwdHost}`;
+  }
+  return url.origin;
+}
+
 async function getWallet(email) {
   const wallets = await storeGet(KEY_WALLETS, {});
   return wallets[email] || { coins: 0, earned: 0, spent: 0, viewingMinutes: 0, dailyAdsWatched: 0, dailyAdsDate: "" };
@@ -195,7 +281,7 @@ export async function OPTIONS(request) {
 
 // ─── ROUTEUR GET ──────────────────────────────────────────────────────────────
 export async function GET(request) {
-  const url    = new URL(request.url, "https://kibangoutvv1.vercel.app");
+  const url    = new URL(request.url, "https://kibangoutvv2.vercel.app");
   const path   = url.pathname;
   const sub    = url.searchParams.get("sub") || "";
   const action = url.searchParams.get("action") || "";
@@ -226,6 +312,8 @@ export async function GET(request) {
         reward,
         alreadyClaimed,
         chestClaimed,
+        canClaim: !alreadyClaimed,
+        canChest: !chestClaimed,
         nextReward: STREAK_REWARDS.find(r => r.day === (dayInCycle % 7) + 1),
         schedule:   STREAK_REWARDS,
         chestOdds:  CHEST_REWARDS.map(r => ({ ...r, probability: Math.round((r.weight / 100) * 100) }))
@@ -241,12 +329,32 @@ export async function GET(request) {
     const email    = session?.email ? String(session.email).toLowerCase() : null;
 
     if (!email) {
-      return Response.json({ missions: missions.filter(m => m.active) }, { headers: { ...cors, "Cache-Control": "no-store" } });
+      return Response.json(
+        { missions: missions.filter(m => m.active).map(m => ({ ...m, description: m.desc, reward: m.coins })) },
+        { headers: { ...cors, "Cache-Control": "no-store" } }
+      );
     }
 
     const userMissions = (await storeGet(KEY_USER_MISSIONS, {})) || {};
     const userMap      = userMissions[email] || {};
     const today        = todayUTC();
+    const wallet       = await getWallet(email);
+    const dailyAdsWatched = wallet.dailyAdsDate === today ? (wallet.dailyAdsWatched || 0) : 0;
+    const socialMap    = (await storeGet(KEY_SOCIAL_VISITS, {})) || {};
+    const socialVisits = socialMap[email] || { whatsapp: false, facebook: false, tiktok: false };
+    const allSocialDone = Boolean(socialVisits.whatsapp && socialVisits.facebook && socialVisits.tiktok);
+    const socialProgress = [socialVisits.tiktok, socialVisits.facebook, socialVisits.whatsapp].filter(Boolean).length;
+
+    const profilesList = (await storeGet(`kibangou_profiles_${email}`, [])) || [];
+    const profileCompleted = Array.isArray(profilesList) && profilesList.some(
+      (p) => p && (!p.isMain || p.updatedAt || (p.avatar && p.avatar !== "avatar_1") || p.pin)
+    );
+    const refMap = (await storeGet(KEY_REFERRALS, {})) || {};
+    const refRec = refMap[email] || { signups: [], upgrades: [] };
+    const refSignupCount = Array.isArray(refRec.signups) ? refRec.signups.length : 0;
+    const refUpgradeCount = Array.isArray(refRec.upgrades) ? refRec.upgrades.length : 0;
+    const dailyMap = (await storeGet(KEY_DAILY, {})) || {};
+    const currentStreak = Number(dailyMap[email]?.streak || 0);
 
     const enriched = missions.filter(m => m.active).map(m => {
       const rec        = userMap[m.id] || {};
@@ -254,10 +362,58 @@ export async function GET(request) {
       const totalCount = rec.totalCount || 0;
       const dailyDone  = m.limitPerDay > 0 && todayCount >= m.limitPerDay;
       const totalDone  = m.limitTotal > 0  && totalCount >= m.limitTotal;
-      return { ...m, claimedToday: dailyDone, claimedTotal: totalDone, totalCount, lastClaimedAt: rec.lastClaimedAt || null };
+      let targetAds = 0;
+      let progress = 0;
+      let target = 1;
+      let eligible = false;
+      if (m.id === "daily_login") {
+        progress = 1; target = 1; eligible = true;
+      } else if (m.id === "watch_ad_1" || m.id === "watch_ad_3" || m.id === "watch_ad_5") {
+        targetAds = m.id === "watch_ad_5" ? 5 : (m.id === "watch_ad_3" ? 3 : 1);
+        progress = Math.min(targetAds, dailyAdsWatched);
+        target = targetAds;
+        eligible = dailyAdsWatched >= targetAds;
+      } else if (m.id === "join_whatsapp" || m.id === "follow_facebook" || m.id === "follow_tiktok") {
+        progress = socialProgress;
+        target = 3;
+        eligible = allSocialDone;
+      } else if (m.id === "complete_profile") {
+        progress = profileCompleted ? 1 : 0;
+        target = 1;
+        eligible = profileCompleted;
+      } else if (m.id === "referral_invite") {
+        progress = Math.min(1, refSignupCount);
+        target = 1;
+        eligible = refSignupCount >= 1;
+      } else if (m.id === "referral_active") {
+        progress = Math.min(1, refUpgradeCount);
+        target = 1;
+        eligible = refUpgradeCount >= 1;
+      } else if (m.id === "streak_7") {
+        progress = Math.min(7, currentStreak);
+        target = 7;
+        eligible = currentStreak >= 7;
+      }
+      return {
+        ...m,
+        description: m.desc,
+        reward: m.coins,
+        claimedToday: dailyDone,
+        claimedTotal: totalDone,
+        totalCount,
+        targetAds,
+        progress,
+        target,
+        eligible: !dailyDone && !totalDone && eligible,
+        adsWatchedToday: dailyAdsWatched,
+        lastClaimedAt: rec.lastClaimedAt || null
+      };
     });
 
-    return Response.json({ missions: enriched }, { headers: { ...cors, "Cache-Control": "no-store" } });
+    return Response.json(
+      { missions: enriched, dailyAdsWatched, socialVisits, allSocialDone },
+      { headers: { ...cors, "Cache-Control": "no-store" } }
+    );
   }
 
   // 3. ROUTE /api/monetization
@@ -310,12 +466,45 @@ export async function GET(request) {
   // 4. ROUTE /api/rewards (standard)
   if (action === "config") {
     const cfg = await storeGet(KEY_MON_CFG, DEFAULT_CONFIG);
-    return Response.json({ ...DEFAULT_CONFIG, ...cfg }, { headers: { ...cors, "Cache-Control": "no-store" } });
+    const merged = { ...DEFAULT_CONFIG, ...cfg };
+    return Response.json({ ...merged, config: merged }, { headers: { ...cors, "Cache-Control": "no-store" } });
+  }
+
+  if (action === "watchparty_state") {
+    const room = String(url.searchParams.get("room") || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24);
+    if (!room) return Response.json({ error: "Code room requis." }, { status: 400, headers: cors });
+    const rooms = (await storeGet(KEY_WATCHPARTIES, {})) || {};
+    const rec = rooms[room];
+    if (!rec) return Response.json({ ok: false, error: "Salon Watch-Party introuvable ou expiré." }, { status: 404, headers: cors });
+    const furthest = computeFurthestPlayback(rec, Date.now());
+    return Response.json({ ok: true, room: rec, furthest }, { headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
   const session = getSession(request);
   if (!session?.email) return Response.json({ error: "Connexion requise." }, { status: 401, headers: cors });
   const email = String(session.email).toLowerCase();
+  const origin = getOrigin(request);
+
+  if (action === "referral_stats" || sub === "referral") {
+    const refData = await getReferralStatsForUser(email, origin);
+    return Response.json({ ok: true, ...refData }, { headers: { ...cors, "Cache-Control": "no-store" } });
+  }
+
+  if (action === "share_status" || sub === "sharing") {
+    const shareData = await getShareStatusForUser(email, origin);
+    return Response.json({ ok: true, ...shareData }, { headers: { ...cors, "Cache-Control": "no-store" } });
+  }
+
+  if (action === "ambassador_payout_status") {
+    const summary = await getAmbassadorPayoutSummary(email);
+    return Response.json({ ok: true, summary }, { headers: { ...cors, "Cache-Control": "no-store" } });
+  }
+
+  if (action === "bet_tickets") {
+    const ticketsMap = (await storeGet(KEY_BET_TICKETS, {})) || {};
+    const tickets = Array.isArray(ticketsMap[email]) ? ticketsMap[email] : [];
+    return Response.json({ ok: true, tickets }, { headers: { ...cors, "Cache-Control": "no-store" } });
+  }
 
   if (action === "wallet" || !action) {
     const wallet = await getWallet(email);
@@ -330,8 +519,17 @@ export async function GET(request) {
       note: t.note || t.description || t.type || "Transaction"
     }));
     const cfg    = { ...DEFAULT_CONFIG, ...(await storeGet(KEY_MON_CFG, {})) };
+    const today  = todayUTC();
+    const dailyAdsWatched = wallet.dailyAdsDate === today ? (wallet.dailyAdsWatched || 0) : 0;
+    const maxRewardedAdsPerDay = Math.max(20, Number(cfg.maxRewardedAdsPerDay) || 20);
     return Response.json(
-      { wallet, transactions: txns, conversionRates: cfg.conversionRates },
+      {
+        wallet: { ...wallet, dailyAdsWatched, maxRewardedAdsPerDay },
+        dailyAdsWatched,
+        maxRewardedAdsPerDay,
+        transactions: txns,
+        conversionRates: cfg.conversionRates
+      },
       { headers: { ...cors, "Cache-Control": "no-store" } }
     );
   }
@@ -355,7 +553,7 @@ export async function GET(request) {
 
 // ─── ROUTEUR POST ─────────────────────────────────────────────────────────────
 export async function POST(request) {
-  const url    = new URL(request.url, "https://kibangoutvv1.vercel.app");
+  const url    = new URL(request.url, "https://kibangoutvv2.vercel.app");
   const path   = url.pathname;
   const sub    = url.searchParams.get("sub") || "";
   const action = url.searchParams.get("action") || "";
@@ -398,6 +596,7 @@ export async function POST(request) {
       return Response.json(
         {
           ok: true,
+          success: true,
           coinsEarned: reward.coins,
           newBalance,
           streak:     newStreak,
@@ -421,7 +620,7 @@ export async function POST(request) {
       }
 
       const prize = pickChestReward();
-      let   newBalance = (await storeGet(KEY_WALLETS, {}))[email]?.coins || 0;
+      let   newBalance = ((await storeGet(KEY_WALLETS, {})) || {})[email]?.coins || 0;
 
       if (prize.type === "coins") {
         newBalance = await creditCoins(email, prize.value, `Coffre quotidien : ${prize.label}`, "chest", txnRef);
@@ -432,7 +631,10 @@ export async function POST(request) {
       daily[email] = { ...rec, lastChest: today };
       await storeSet(KEY_DAILY, daily);
 
-      return Response.json({ ok: true, prize, newBalance }, { headers: { ...cors, "Cache-Control": "no-store" } });
+      return Response.json(
+        { ok: true, success: true, prize: { ...prize, amount: prize.value }, newBalance },
+        { headers: { ...cors, "Cache-Control": "no-store" } }
+      );
     }
 
     return Response.json({ error: "Action inconnue." }, { status: 400, headers: cors });
@@ -440,6 +642,28 @@ export async function POST(request) {
 
   // 2. ROUTE /api/missions
   if (path.includes("/missions") || sub === "missions") {
+    if (action === "social_visit") {
+      const rl = checkRateLimit(request, "social_visit", 30, 60_000);
+      if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
+
+      const session = getSession(request);
+      if (!session?.email) return Response.json({ error: "Connexion requise." }, { status: 401, headers: cors });
+
+      const email = String(session.email).toLowerCase();
+      const body = await request.json().catch(() => ({}));
+      const platform = String(body.platform || "").toLowerCase();
+      if (!["whatsapp", "facebook", "tiktok"].includes(platform)) {
+        return Response.json({ error: "Plateforme invalide." }, { status: 400, headers: cors });
+      }
+      const socialMap = (await storeGet(KEY_SOCIAL_VISITS, {})) || {};
+      const cur = socialMap[email] || { whatsapp: false, facebook: false, tiktok: false };
+      cur[platform] = true;
+      socialMap[email] = cur;
+      await storeSet(KEY_SOCIAL_VISITS, socialMap);
+      const allSocialDone = Boolean(cur.whatsapp && cur.facebook && cur.tiktok);
+      return Response.json({ ok: true, socialVisits: cur, allSocialDone }, { headers: { ...cors, "Cache-Control": "no-store" } });
+    }
+
     if (action === "claim" || !action) {
       const rl = checkRateLimit(request, "mission_claim", 20, 60_000);
       if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
@@ -449,11 +673,12 @@ export async function POST(request) {
 
       const email = String(session.email).toLowerCase();
       const body  = await request.json().catch(() => ({}));
-      const { missionId } = body;
+      const rawMissionId = body.missionId;
 
-      if (!missionId) return Response.json({ error: "missionId requis." }, { status: 400, headers: cors });
+      if (!rawMissionId) return Response.json({ error: "missionId requis." }, { status: 400, headers: cors });
 
       const missions = await storeGet(KEY_MISSIONS, DEFAULT_MISSIONS);
+      const missionId = rawMissionId === "watch_ad" && !missions.some(m => m.id === "watch_ad") ? "watch_ad_1" : rawMissionId;
       const mission  = missions.find(m => m.id === missionId);
       if (!mission || !mission.active) return Response.json({ error: "Mission introuvable ou inactive." }, { status: 404, headers: cors });
 
@@ -468,6 +693,67 @@ export async function POST(request) {
       const todayCount = rec.lastDate === today ? (rec.dailyCount || 0) : 0;
       if (mission.limitPerDay > 0 && todayCount >= mission.limitPerDay) {
         return Response.json({ error: "Mission déjà complétée aujourd'hui.", alreadyClaimed: true }, { status: 409, headers: cors });
+      }
+
+      if (missionId === "watch_ad_1" || missionId === "watch_ad_3" || missionId === "watch_ad_5") {
+        const w = await getWallet(email);
+        const watched = w.dailyAdsDate === today ? (w.dailyAdsWatched || 0) : 0;
+        const needed = missionId === "watch_ad_5" ? 5 : (missionId === "watch_ad_3" ? 3 : 1);
+        if (watched < needed) {
+          return Response.json({ error: `Regardez d'abord ${needed} publicité(s) (${watched}/${needed}).` }, { status: 400, headers: cors });
+        }
+      }
+
+      if (missionId === "join_whatsapp" || missionId === "follow_facebook" || missionId === "follow_tiktok") {
+        const socialMap = (await storeGet(KEY_SOCIAL_VISITS, {})) || {};
+        const sv = socialMap[email] || {};
+        if (!sv.whatsapp || !sv.facebook || !sv.tiktok) {
+          return Response.json(
+            { error: "Complétez les 3 réseaux (TikTok, Facebook et WhatsApp) pour débloquer le gain." },
+            { status: 400, headers: cors }
+          );
+        }
+      }
+
+      if (missionId === "complete_profile") {
+        const profilesList = (await storeGet(`kibangou_profiles_${email}`, [])) || [];
+        const profileCompleted = Array.isArray(profilesList) && profilesList.some(
+          (p) => p && (!p.isMain || p.updatedAt || (p.avatar && p.avatar !== "avatar_1") || p.pin)
+        );
+        if (!profileCompleted) {
+          return Response.json(
+            { error: "Personnalisez d'abord votre profil (avatar, PIN ou second profil) dans Profil & Famille." },
+            { status: 400, headers: cors }
+          );
+        }
+      }
+
+      if (missionId === "referral_invite" || missionId === "referral_active") {
+        const refMap = (await storeGet(KEY_REFERRALS, {})) || {};
+        const refRec = refMap[email] || { signups: [], upgrades: [] };
+        if (missionId === "referral_invite" && !(Array.isArray(refRec.signups) && refRec.signups.length >= 1)) {
+          return Response.json(
+            { error: "Invitez d'abord au moins 1 ami avec votre lien de parrainage." },
+            { status: 400, headers: cors }
+          );
+        }
+        if (missionId === "referral_active" && !(Array.isArray(refRec.upgrades) && refRec.upgrades.length >= 1)) {
+          return Response.json(
+            { error: "Un de vos filleuls doit d'abord activer une formule Pro." },
+            { status: 400, headers: cors }
+          );
+        }
+      }
+
+      if (missionId === "streak_7") {
+        const dailyMap = (await storeGet(KEY_DAILY, {})) || {};
+        const streakCount = Number(dailyMap[email]?.streak || 0);
+        if (streakCount < 7) {
+          return Response.json(
+            { error: `Connectez-vous 7 jours de suite (${streakCount}/7).` },
+            { status: 400, headers: cors }
+          );
+        }
       }
 
       const txnRef = `mission_${missionId}_${email}_${today}`;
@@ -486,7 +772,7 @@ export async function POST(request) {
       await storeSet(KEY_USER_MISSIONS, userMissions);
 
       return Response.json(
-        { ok: true, coinsEarned: mission.coins, newBalance, mission: mission.name },
+        { ok: true, success: true, coinsEarned: mission.coins, newBalance, mission: mission.name },
         { headers: { ...cors, "Cache-Control": "no-store" } }
       );
     }
@@ -552,13 +838,14 @@ export async function POST(request) {
 
     const email      = String(session.email).toLowerCase();
     const cfg        = { ...DEFAULT_CONFIG, ...(await storeGet(KEY_MON_CFG, {})) };
+    const maxAdsPerDay = Math.max(20, Number(cfg.maxRewardedAdsPerDay) || 20);
     const wallet     = await getWallet(email);
     const today      = todayUTC();
     const dailyCount = wallet.dailyAdsDate === today ? (wallet.dailyAdsWatched || 0) : 0;
 
-    if (dailyCount >= cfg.maxRewardedAdsPerDay) {
+    if (dailyCount >= maxAdsPerDay) {
       return Response.json(
-        { error: `Limite atteinte : ${cfg.maxRewardedAdsPerDay} pubs par jour.`, limitReached: true },
+        { error: `Limite atteinte : ${maxAdsPerDay} pubs par jour.`, limitReached: true, dailyAdsWatched: dailyCount, maxRewardedAdsPerDay: maxAdsPerDay },
         { status: 429, headers: cors }
       );
     }
@@ -582,14 +869,72 @@ export async function POST(request) {
         sessionId, nonce,
         coinsReward:    cfg.coinsPerRewardedAd,
         expiresIn:      AD_SESSION_TTL,
-        dailyRemaining: cfg.maxRewardedAdsPerDay - dailyCount
+        dailyAdsWatched: dailyCount,
+        maxRewardedAdsPerDay: maxAdsPerDay,
+        dailyRemaining: maxAdsPerDay - dailyCount
+      },
+      { headers: { ...cors, "Cache-Control": "no-store" } }
+    );
+  }
+
+  if (action === "ad_unlock_minutes") {
+    const rl = checkRateLimit(request, "ad_unlock_minutes", 25, 60_000);
+    if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
+
+    const session = getSession(request);
+    if (!session?.email) return Response.json({ error: "Connexion requise." }, { status: 401, headers: cors });
+
+    const email = String(session.email).toLowerCase();
+    const cfg = { ...DEFAULT_CONFIG, ...(await storeGet(KEY_MON_CFG, {})) };
+    const maxAdsPerDay = Math.max(20, Number(cfg.maxRewardedAdsPerDay) || 20);
+    const wallet = await getWallet(email);
+    const today = todayUTC();
+    const prevCount = wallet.dailyAdsDate === today ? (wallet.dailyAdsWatched || 0) : 0;
+
+    if (prevCount >= maxAdsPerDay) {
+      return Response.json(
+        { error: `Limite quotidienne de ${maxAdsPerDay} publicités atteinte.`, limitReached: true, dailyAdsWatched: prevCount, maxRewardedAdsPerDay: maxAdsPerDay },
+        { status: 429, headers: cors }
+      );
+    }
+
+    const minutesAdded = Math.max(5, Math.min(30, Number(cfg.adUnlockMinutes) || 10));
+    wallet.dailyAdsDate = today;
+    wallet.dailyAdsWatched = prevCount + 1;
+    wallet.viewingMinutes = (wallet.viewingMinutes || 0) + minutesAdded;
+    await saveWallet(email, wallet);
+
+    const users = (await storeGet(KEY_USERS, {})) || {};
+    let newAdFreeUntil = Date.now() + minutesAdded * 60000;
+    if (users[email]) {
+      newAdFreeUntil = Math.max(Date.now(), users[email].adFreeUntil || 0) + minutesAdded * 60000;
+      users[email].adFreeUntil = newAdFreeUntil;
+      await storeSet(KEY_USERS, users);
+    }
+
+    await appendTxn({
+      id: `adunlock_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`,
+      email, type: "minutes_bonus", coins: 0, minutes: minutesAdded,
+      note: `Pub lecteur : +${minutesAdded} min de visionnage`,
+      description: `Pub lecteur (+${minutesAdded} min)`,
+      ts: Date.now(), date: Date.now()
+    });
+
+    return Response.json(
+      {
+        ok: true,
+        minutesAdded,
+        newAdFreeUntil,
+        dailyAdsWatched: wallet.dailyAdsWatched,
+        maxRewardedAdsPerDay: maxAdsPerDay,
+        newBalance: wallet.coins
       },
       { headers: { ...cors, "Cache-Control": "no-store" } }
     );
   }
 
   if (action === "ad_session_verify") {
-    const rl = checkRateLimit(request, "ad_verify", 15, 60_000);
+    const rl = checkRateLimit(request, "ad_verify", 25, 60_000);
     if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
 
     const session = getSession(request);
@@ -611,8 +956,9 @@ export async function POST(request) {
     if (Date.now() > adSess.expiresAt) return Response.json({ error: "Session expirée." }, { status: 410, headers: cors });
 
     const cfg = { ...DEFAULT_CONFIG, ...(await storeGet(KEY_MON_CFG, {})) };
+    const maxAdsPerDay = Math.max(20, Number(cfg.maxRewardedAdsPerDay) || 20);
     const dur = Number(durationSec) || 0;
-    const minRequired = Math.max(5, (cfg.minAdDurationSec || 10) - 2);
+    const minRequired = 4;
     if (dur < minRequired) {
       return Response.json({ error: `Durée insuffisante (${minRequired}s min).` }, { status: 400, headers: cors });
     }
@@ -625,7 +971,7 @@ export async function POST(request) {
     const today     = todayUTC();
     const prevCount = wallet.dailyAdsDate === today ? (wallet.dailyAdsWatched || 0) : 0;
 
-    if (prevCount >= cfg.maxRewardedAdsPerDay) {
+    if (prevCount >= maxAdsPerDay) {
       return Response.json({ error: "Limite quotidienne atteinte.", limitReached: true }, { status: 429, headers: cors });
     }
 
@@ -649,7 +995,8 @@ export async function POST(request) {
         coinsAwarded:    reward,
         newBalance:      wallet.coins,
         dailyAdsWatched: wallet.dailyAdsWatched,
-        dailyRemaining:  Math.max(0, cfg.maxRewardedAdsPerDay - wallet.dailyAdsWatched)
+        maxRewardedAdsPerDay: maxAdsPerDay,
+        dailyRemaining:  Math.max(0, maxAdsPerDay - wallet.dailyAdsWatched)
       },
       { headers: { ...cors, "Cache-Control": "no-store" } }
     );
@@ -673,8 +1020,36 @@ export async function POST(request) {
     await saveWallet(email, wallet);
 
     const tId = ticketId || `ticket_${Date.now()}`;
-    const selCount = Array.isArray(selections) ? selections.length : 1;
-    const note = `Pari sportif #${tId.slice(-6)} (${selCount} match${selCount > 1 ? 's' : ''} • Cote ${totalOdds || '1.00'})`;
+    const cleanSelections = Array.isArray(selections)
+      ? selections.slice(0, 20).map((s) => ({
+          matchId: String(s?.matchId || ""),
+          home: String(s?.home || "").slice(0, 60),
+          away: String(s?.away || "").slice(0, 60),
+          league: String(s?.league || "Football").slice(0, 60),
+          pick: String(s?.pick || "home"),
+          pickLabel: String(s?.pickLabel || "").slice(0, 80),
+          odds: Number(s?.odds) || 1.85
+        }))
+      : [];
+    const selCount = cleanSelections.length || 1;
+    const totalOddsNum = Number(totalOdds) || cleanSelections.reduce((a, c) => a * (c.odds || 1), 1) || 1;
+    const potentialGain = Math.round(stakeCoins * totalOddsNum);
+    const note = `Pari sportif #${tId.slice(-6)} (${selCount} match${selCount > 1 ? 's' : ''} • Cote ${totalOddsNum.toFixed(2)})`;
+
+    const ticketsMap = (await storeGet(KEY_BET_TICKETS, {})) || {};
+    const userTickets = Array.isArray(ticketsMap[email]) ? ticketsMap[email] : [];
+    const newTicket = {
+      id: tId,
+      date: Date.now(),
+      stake: stakeCoins,
+      totalOdds: totalOddsNum.toFixed(2),
+      potentialGain,
+      selections: cleanSelections,
+      status: "pending"
+    };
+    userTickets.unshift(newTicket);
+    ticketsMap[email] = userTickets.slice(0, 80);
+    await storeSet(KEY_BET_TICKETS, ticketsMap);
 
     await appendTxn({
       id: `bet_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`,
@@ -692,8 +1067,142 @@ export async function POST(request) {
       ok: true,
       success: true,
       newBalance: wallet.coins,
-      ticketId: tId
+      ticketId: tId,
+      ticket: newTicket
     }, { headers: { ...cors, "Cache-Control": "no-store" } });
+  }
+
+  if (action === "ambassador_withdraw") {
+    const rl = checkRateLimit(request, "ambassador_withdraw", 10, 60_000);
+    if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
+    const session = getSession(request);
+    if (!session?.email) return Response.json({ error: "Connexion requise." }, { status: 401, headers: cors });
+    const email = String(session.email).toLowerCase();
+    const body = await request.json().catch(() => ({}));
+    const res = await requestAmbassadorPayout(email, body);
+    if (!res.ok) return Response.json({ error: res.error }, { status: res.status || 400, headers: cors });
+    return Response.json(res, { headers: { ...cors, "Cache-Control": "no-store" } });
+  }
+
+  if (action === "watchparty_create" || action === "watchparty_sync" || action === "watchparty_chat") {
+    const rl = checkRateLimit(request, "watchparty", 60, 60_000);
+    if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
+    const body = await request.json().catch(() => ({}));
+    const session = getSession(request);
+    const now = Date.now();
+    const rooms = (await storeGet(KEY_WATCHPARTIES, {})) || {};
+    // Purge expired rooms (> 6h)
+    for (const [k, v] of Object.entries(rooms)) {
+      if (!v || now - Number(v.updatedAt || v.createdAt || 0) > 6 * 3600 * 1000) delete rooms[k];
+    }
+
+    if (action === "watchparty_create") {
+      const code = String(body.room || `KIB-${crypto.randomBytes(2).toString("hex").toUpperCase()}`)
+        .toUpperCase()
+        .replace(/[^A-Z0-9_-]/g, "")
+        .slice(0, 24);
+      const hostName = String(body.userName || session?.name || "Hôte").slice(0, 32);
+      const actorKey = String(body.clientId || session?.email || hostName).toLowerCase().slice(0, 64);
+      const media = sanitizeWatchPartyMedia(body.media, null);
+      const startTime = Math.max(0, Number(body.currentTime || 0));
+      const roomRec = {
+        code,
+        hostName,
+        hostEmail: session?.email ? String(session.email).toLowerCase() : "",
+        media,
+        participants: {
+          [actorKey]: {
+            userName: hostName,
+            currentTime: startTime,
+            paused: Boolean(body.paused),
+            rate: Number(body.rate || 1) || 1,
+            updatedAt: now
+          }
+        },
+        playback: {
+          paused: Boolean(body.paused),
+          currentTime: startTime,
+          rate: Number(body.rate || 1) || 1,
+          updatedAt: now,
+          updatedBy: hostName
+        },
+        messages: [
+          {
+            id: `msg_${now}`,
+            userName: "KibangouTV",
+            system: true,
+            text: `Salon ${code} ouvert par ${hostName} — partagez le lien pour regarder ensemble !`,
+            ts: now
+          }
+        ],
+        createdAt: now,
+        updatedAt: now
+      };
+      rooms[code] = roomRec;
+      await storeSet(KEY_WATCHPARTIES, rooms);
+      return Response.json({ ok: true, room: roomRec, furthest: computeFurthestPlayback(roomRec, now) }, { headers: { ...cors, "Cache-Control": "no-store" } });
+    }
+
+    const code = String(body.room || "").toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24);
+    const roomRec = code ? rooms[code] : null;
+    if (!roomRec) {
+      return Response.json({ ok: false, error: "Salon Watch-Party introuvable ou expiré." }, { status: 404, headers: cors });
+    }
+
+    if (action === "watchparty_sync") {
+      const actor = String(body.userName || session?.name || "Membre").slice(0, 32);
+      const actorKey = String(body.clientId || session?.email || actor).toLowerCase().slice(0, 64);
+      if (body.media && typeof body.media === "object") {
+        roomRec.media = sanitizeWatchPartyMedia(body.media, roomRec.media);
+      }
+      if (!roomRec.participants || typeof roomRec.participants !== "object") {
+        roomRec.participants = {};
+      }
+      roomRec.participants[actorKey] = {
+        userName: actor,
+        currentTime: Math.max(0, Number(body.currentTime || 0)),
+        paused: Boolean(body.paused),
+        rate: Number(body.rate || 1) || 1,
+        updatedAt: now
+      };
+      const furthest = computeFurthestPlayback(roomRec, now);
+      if (furthest) {
+        roomRec.playback = {
+          paused: furthest.paused,
+          currentTime: furthest.projectedTime,
+          rate: furthest.rate,
+          updatedAt: now,
+          updatedBy: furthest.userName
+        };
+      }
+      roomRec.updatedAt = now;
+      rooms[code] = roomRec;
+      await storeSet(KEY_WATCHPARTIES, rooms);
+      return Response.json({ ok: true, room: roomRec, furthest }, { headers: { ...cors, "Cache-Control": "no-store" } });
+    }
+
+    if (action === "watchparty_chat") {
+      const userName = String(body.userName || session?.name || "Invité").trim().slice(0, 32) || "Invité";
+      const avatar = String(body.avatar || "").slice(0, 32);
+      const sticker = String(body.sticker || "").trim().replace(/[^a-z0-9_-]/gi, "").slice(0, 32);
+      const text = String(body.text || "").trim().slice(0, 280);
+      if (!text && !sticker) return Response.json({ ok: false, error: "Message vide." }, { status: 400, headers: cors });
+      if (!Array.isArray(roomRec.messages)) roomRec.messages = [];
+      const msg = {
+        id: `m_${now}_${crypto.randomBytes(2).toString("hex")}`,
+        userName,
+        avatar,
+        sticker: sticker || undefined,
+        text,
+        ts: now
+      };
+      roomRec.messages.push(msg);
+      roomRec.messages = roomRec.messages.slice(-60);
+      roomRec.updatedAt = now;
+      rooms[code] = roomRec;
+      await storeSet(KEY_WATCHPARTIES, rooms);
+      return Response.json({ ok: true, message: msg, messages: roomRec.messages }, { headers: { ...cors, "Cache-Control": "no-store" } });
+    }
   }
 
   if (action === "redeem") {
@@ -724,9 +1233,11 @@ export async function POST(request) {
     wallet.viewingMinutes = (wallet.viewingMinutes || 0) + rate.minutes;
     await saveWallet(email, wallet);
 
-    const users = await storeGet(KEY_USERS, {});
+    const users = (await storeGet(KEY_USERS, {})) || {};
+    let newAdFreeUntil = Date.now() + rate.minutes * 60000;
     if (users[email]) {
-      users[email].adFreeUntil = Math.max(Date.now(), users[email].adFreeUntil || 0) + rate.minutes * 60000;
+      newAdFreeUntil = Math.max(Date.now(), users[email].adFreeUntil || 0) + rate.minutes * 60000;
+      users[email].adFreeUntil = newAdFreeUntil;
       await storeSet(KEY_USERS, users);
     }
 
@@ -738,11 +1249,121 @@ export async function POST(request) {
     return Response.json(
       {
         ok: true,
+        success: true,
         coinsSpent:        coins,
         minutesAdded:      rate.minutes,
         newBalance:        wallet.coins,
-        newViewingMinutes: wallet.viewingMinutes
+        newViewingMinutes: wallet.viewingMinutes,
+        newAdFreeUntil
       },
+      { headers: { ...cors, "Cache-Control": "no-store" } }
+    );
+  }
+
+  if (action === "share_create") {
+    const rl = checkRateLimit(request, "share_create", 10, 60_000);
+    if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
+
+    const session = getSession(request);
+    if (!session?.email) return Response.json({ error: "Connexion requise." }, { status: 401, headers: cors });
+
+    const email = String(session.email).toLowerCase();
+    const res = await createShareSlotForUser(email, getOrigin(request));
+    if (!res.ok) return Response.json({ error: res.error }, { status: res.status || 400, headers: cors });
+    return Response.json(
+      {
+        ok: true,
+        slot: res.slot,
+        maxSlots: res.maxSlots,
+        usedSlots: res.usedSlots,
+        availableSlots: res.availableSlots
+      },
+      { headers: { ...cors, "Cache-Control": "no-store" } }
+    );
+  }
+
+  if (action === "share_redeem") {
+    const rl = checkRateLimit(request, "share_redeem", 10, 60_000);
+    if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
+
+    const session = getSession(request);
+    if (!session?.email) return Response.json({ error: "Connexion requise." }, { status: 401, headers: cors });
+
+    const email = String(session.email).toLowerCase();
+    const body = await request.json().catch(() => ({}));
+    const rawToken = body.token || body.code || url.searchParams.get("token") || "";
+    const res = await redeemShareTokenForUser(email, rawToken);
+    if (!res.ok) return Response.json({ error: res.error }, { status: res.status || 400, headers: cors });
+    return Response.json(
+      { ok: true, sharedAccess: res.sharedAccess },
+      { headers: { ...cors, "Cache-Control": "no-store" } }
+    );
+  }
+
+  if (action === "share_revoke") {
+    const rl = checkRateLimit(request, "share_revoke", 15, 60_000);
+    if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
+
+    const session = getSession(request);
+    if (!session?.email) return Response.json({ error: "Connexion requise." }, { status: 401, headers: cors });
+
+    const email = String(session.email).toLowerCase();
+    const body = await request.json().catch(() => ({}));
+    const slotId = body.slotId || body.id || "";
+    const res = await revokeShareSlotForUser(email, slotId);
+    if (!res.ok) return Response.json({ error: res.error }, { status: res.status || 400, headers: cors });
+    return Response.json(res, { headers: { ...cors, "Cache-Control": "no-store" } });
+  }
+
+  if (action === "referral_apply") {
+    const rl = checkRateLimit(request, "referral_apply", 10, 60_000);
+    if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
+
+    const session = getSession(request);
+    if (!session?.email) return Response.json({ error: "Connexion requise." }, { status: 401, headers: cors });
+    const email = String(session.email).toLowerCase();
+    const body = await request.json().catch(() => ({}));
+    const rawCode = String(body.code || body.ref || "").trim().toUpperCase();
+    if (!rawCode) return Response.json({ error: "Code parrain requis." }, { status: 400, headers: cors });
+
+    const users = (await storeGet(KEY_USERS, {})) || {};
+    const meRec = users[email];
+    if (!meRec) return Response.json({ error: "Compte introuvable." }, { status: 404, headers: cors });
+    if (meRec.referredBy) {
+      return Response.json({ error: "Un code parrain est déjà lié à votre compte." }, { status: 409, headers: cors });
+    }
+
+    const sponsor = Object.values(users).find(
+      (u) => u && String(u.referralCode || makeReferralCodeForEmail(u.email)).toUpperCase() === rawCode
+    );
+    if (!sponsor || String(sponsor.email || "").toLowerCase() === email) {
+      return Response.json({ error: "Code parrain invalide ou personnel." }, { status: 400, headers: cors });
+    }
+
+    const sponsorEmail = String(sponsor.email).toLowerCase();
+    sponsor.referralCode = sponsor.referralCode || makeReferralCodeForEmail(sponsorEmail);
+    sponsor.referralCount = (sponsor.referralCount || 0) + 1;
+    sponsor.adFreeUntil = Math.max(Date.now(), sponsor.adFreeUntil || 0) + 86400000;
+    meRec.referredBy = sponsorEmail;
+    users[sponsorEmail] = sponsor;
+    users[email] = meRec;
+    await storeSet(KEY_USERS, users);
+
+    await recordReferralSignup({
+      sponsorEmail,
+      newEmail: email,
+      newName: meRec.name || email.split("@")[0]
+    });
+    const newBalance = await creditWalletCoinsIdempotent(
+      email,
+      25,
+      `Bonus code parrain (${sponsor.referralCode})`,
+      "referral_welcome",
+      `ref_welcome_${email}`
+    );
+
+    return Response.json(
+      { ok: true, sponsorCode: sponsor.referralCode, coinsBonus: 25, newBalance },
       { headers: { ...cors, "Cache-Control": "no-store" } }
     );
   }

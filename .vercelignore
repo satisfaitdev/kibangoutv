@@ -3,4 +3,12 @@ __pycache__
 *.pyc
 .git
 scripts
-C:\Users\SATISFAIT\AppData
+apps
+data
+index-vuma-backup.html
+.env
+.env.local
+api/client-fetch.js
+api/item.js
+api/get.js
+C:\Users\SATISFAIT

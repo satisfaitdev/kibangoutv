@@ -99,7 +99,7 @@ export function buildCorsHeaders(req, methods = "GET, POST, OPTIONS") {
     "Access-Control-Allow-Origin": allowed,
     "Vary": "Origin",
     "Access-Control-Allow-Methods": methods,
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Proxy-Headers, X-Requested-With",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Proxy-Headers, X-Requested-With, X-Installation-Token, X-Device-Id",
     "Access-Control-Allow-Credentials": "true"
   };
 }

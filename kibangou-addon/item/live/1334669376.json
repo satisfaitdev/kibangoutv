@@ -4,8 +4,8 @@
   "type": "live",
   "url": "https://www.vavoo.to/live/play/1334669376",
   "images": {
-    "logo": "/logo.svg",
-    "poster": "/logo.svg"
+    "logo": "/assets/channels/tf1.png",
+    "poster": "/assets/channels/tf1.png"
   },
   "tags": [
     "Généraliste",

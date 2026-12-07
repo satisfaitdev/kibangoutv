@@ -4,8 +4,8 @@
   "type": "live",
   "url": "https://www.vavoo.to/live/play/621108426",
   "images": {
-    "logo": "/logo.svg",
-    "poster": "/logo.svg"
+    "logo": "/assets/channels/arte.png",
+    "poster": "/assets/channels/arte.png"
   },
   "tags": [
     "Culture",

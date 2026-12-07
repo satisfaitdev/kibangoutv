@@ -4,8 +4,8 @@
   "type": "live",
   "url": "https://www.vavoo.to/live/play/584773960",
   "images": {
-    "logo": "/logo.svg",
-    "poster": "/logo.svg"
+    "logo": "/assets/channels/euronews.png",
+    "poster": "/assets/channels/euronews.png"
   },
   "tags": [
     "Info",

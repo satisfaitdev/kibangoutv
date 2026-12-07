@@ -61,12 +61,13 @@
   <header>
     <nav class="nav">
       <a class="brand" href="/">
-        <img src="./logo.svg" alt="KibangouTV">
+        <img src="./logo.webp" alt="KibangouTV">
         Kibangou<span>TV</span> Admin
       </a>
       <div class="tabs" id="admin-nav-tabs" style="display:none;">
         <button type="button" class="tab-btn active" data-tab="analytics">Analytics &amp; Clics</button>
         <button type="button" class="tab-btn" data-tab="monetization">Revenus &amp; Abonnements</button>
+        <button type="button" class="tab-btn" data-tab="plans">Formules &amp; Promos</button>
         <button type="button" class="tab-btn" data-tab="users">Utilisateurs</button>
         <button type="button" class="tab-btn" data-tab="ads">Publicités (Ads)</button>
         <button type="button" class="btn" id="refresh-btn">Actualiser</button>
@@ -87,8 +88,35 @@
     </section>
 
     <div id="admin-panel" style="display:none;">
+      <div id="moviebox-token-alert" class="table-card" style="display:none;border:2px solid #f59e0b;background:rgba(245,158,11,0.12);padding:14px 18px;margin-bottom:18px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <div>
+            <strong id="moviebox-alert-title" style="color:#fbbf24;">Notification Token VOD</strong>
+            <div id="moviebox-alert-msg" style="font-size:0.88rem;color:var(--text);margin-top:4px;"></div>
+          </div>
+          <a href="#moviebox-token-card" class="btn btn-primary" style="text-decoration:none;">Mettre à jour le token</a>
+        </div>
+      </div>
+
       <!-- TAB ANALYTICS -->
       <section id="tab-analytics">
+        <div id="moviebox-token-card" class="table-card" style="margin-bottom:18px;">
+          <div class="table-head">
+            <strong>Token Recherche VOD (validité 90 jours)</strong>
+            <span id="moviebox-token-badge" class="pill">Vérification…</span>
+          </div>
+          <form id="moviebox-token-form" class="ad-form">
+            <label style="grid-column:1/-1;">
+              Nouveau Token JWT VOD
+              <input id="moviebox-token-input" type="text" required placeholder="Collez le nouveau token JWT (eyJ...) après expiration">
+            </label>
+            <div style="grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+              <button type="submit" class="btn btn-primary">Recharger le token</button>
+              <span id="moviebox-token-meta" style="font-size:0.84rem;color:var(--muted);"></span>
+              <span id="moviebox-token-feedback" role="status" style="font-size:0.84rem;color:#34d399;"></span>
+            </div>
+          </form>
+        </div>
         <div class="grid" id="activity-grid"></div>
         <div class="grid" id="summary-grid"></div>
         <div class="split">
@@ -121,8 +149,9 @@
             <form id="sub-form" class="ad-form">
               <input type="email" id="sub-email" placeholder="E-mail utilisateur" required>
               <select id="sub-plan">
+                <option value="no_ads_vip">Abonnement VIP (4 écrans · 4K)</option>
+                <option value="pro_vip">Abonnement Pro (2 écrans · HD)</option>
                 <option value="adult_vip">Abonnement Adulte +18</option>
-                <option value="no_ads_vip">Abonnement Sans Pubs</option>
               </select>
               <input type="number" id="sub-days" value="30" min="1" placeholder="Durée (jours)" required>
               <input type="number" id="sub-amount" value="2000" min="0" placeholder="Montant (FCFA)" required>
@@ -144,6 +173,75 @@
             <table>
               <thead><tr><th>Type</th><th>Utilisateur / Source</th><th>Détail</th><th>Montant</th><th>Date</th></tr></thead>
               <tbody id="ledger-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB FORMULES & PROMOS -->
+      <section id="tab-plans" style="display:none;">
+        <div class="table-card" style="margin-bottom:16px;border:2px solid var(--accent);">
+          <div class="table-head">
+            <strong>Promotion Inscription (Pro Gratuit Temporaire)</strong>
+            <span class="pill" id="promo-live-pill">Inactive</span>
+          </div>
+          <form id="promo-form" class="ad-form">
+            <div>
+              <label style="display:block;font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Formule offerte aux nouveaux inscrits</label>
+              <select id="promo-plan-select" style="width:100%;"></select>
+            </div>
+            <div>
+              <label style="display:block;font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Durée offerte (jours)</label>
+              <input type="number" id="promo-days" min="1" max="365" value="7" required>
+            </div>
+            <div>
+              <label style="display:block;font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Nom de la promo</label>
+              <input type="text" id="promo-label" placeholder="Offre Bienvenue Pro 7j Gratuits">
+            </div>
+            <div>
+              <label style="display:block;font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Début (optionnel)</label>
+              <input type="datetime-local" id="promo-starts">
+            </div>
+            <div>
+              <label style="display:block;font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Fin (optionnel)</label>
+              <input type="datetime-local" id="promo-ends">
+            </div>
+            <label style="display:flex;align-items:center;gap:8px;font-size:0.86rem;color:#E2E8F0;">
+              <input type="checkbox" id="promo-active" style="width:16px;height:16px;accent-color:#E50914;">
+              <span>Activer le Mode Pro Gratuit sur toute nouvelle inscription</span>
+            </label>
+            <button type="submit" class="btn btn-primary" style="justify-content:center;">Enregistrer la Promotion</button>
+          </form>
+        </div>
+
+        <div class="table-card" style="margin-bottom:16px;">
+          <div class="table-head">
+            <strong id="plan-form-heading">Créer ou modifier une formule d'abonnement</strong>
+            <button type="button" id="plan-edit-cancel" class="btn" style="display:none;" onclick="cancelPlanEdit()">Annuler édition</button>
+          </div>
+          <form id="plan-form" class="ad-form">
+            <input type="hidden" id="plan-edit-id" value="">
+            <input type="text" id="plan-name" placeholder="Nom (ex: Pro 1 Semaine)" required>
+            <input type="number" id="plan-price" min="0" step="50" placeholder="Prix (FCFA / XAF)" required>
+            <input type="number" id="plan-days" min="1" max="1825" placeholder="Durée (jours)" required>
+            <input type="number" id="plan-screens" min="1" max="10" value="3" placeholder="Écrans max" required>
+            <input type="text" id="plan-badge" placeholder="Badge (ex: Populaire, optionnel)">
+            <select id="plan-type">
+              <option value="no_ads_vip">Abonnement VIP (4 écrans · 4K · Partage)</option>
+              <option value="pro_vip">Abonnement Pro (2 écrans · HD)</option>
+              <option value="adult_vip">Abonnement Adulte +18</option>
+            </select>
+            <div style="grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:12px;padding:10px 12px;border-radius:10px;background:#0f141c;border:1px solid var(--border);" id="plan-features-boxes"></div>
+            <button type="submit" class="btn btn-primary" style="justify-content:center;">Enregistrer la formule</button>
+          </form>
+        </div>
+
+        <div class="table-card">
+          <div class="table-head"><strong>Formules actives &amp; catalogue dynamique</strong><span class="pill" id="plans-count">0</span></div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>Formule</th><th>Prix</th><th>Durée / Écrans</th><th>Fonctionnalités incluses</th><th>Statut</th><th>Actions</th></tr></thead>
+              <tbody id="plans-body"></tbody>
             </table>
           </div>
         </div>
@@ -173,12 +271,12 @@
         <!-- INTERRUPTEUR GLOBAL PUBS -->
         <div class="table-card" style="margin-bottom:16px;border:2px solid var(--accent);">
           <div class="table-head" style="gap:12px;">
-            <strong>🔛 Publicités globales</strong>
+            <strong>Publicités globales</strong>
             <span class="pill" id="ads-global-pill">Chargement…</span>
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:4px 0;">
             <p style="margin:0;color:var(--muted);font-size:0.86rem;max-width:520px;">
-              Désactivez toutes les publicités pour tous les utilisateurs en un clic. Réactivez à tout moment. Les abonnés VIP Sans-Pubs restent toujours exemptés.
+              Désactivez ou réactivez toutes les publicités (Bannières, Popups, Splash Ad et Pré-roll) en un clic. Les abonnés VIP Sans-Pubs restent exemptés.
             </p>
             <button id="ads-global-btn" class="btn btn-primary" style="min-width:160px;justify-content:center;" onclick="toggleAdsGlobal()">Chargement…</button>
           </div>
@@ -202,26 +300,96 @@
           </form>
         </div>
 
-        <div class="table-card">
-          <div class="table-head"><strong>Créer une publicité / bannière</strong></div>
+        <div class="table-card" style="margin-bottom:16px;">
+          <div class="table-head">
+            <strong id="ad-form-heading">Créer ou modifier une publicité (Bannière · Popup Ad · Splash Ad)</strong>
+            <button type="button" id="ad-edit-cancel" class="btn" style="display:none;" onclick="cancelAdEdit()">Annuler édition</button>
+          </div>
           <form id="ad-form" class="ad-form">
-            <input type="text" id="ad-title" placeholder="Titre de la pub (ex: Offre VIP Canal+)" required>
-            <input type="text" id="ad-text" placeholder="Message court / description">
-            <input type="url" id="ad-link" placeholder="Lien de redirection (https://...)">
-            <input type="url" id="ad-image" placeholder="URL image bannière (optionnel)">
-            <select id="ad-placement">
-              <option value="home_banner">Bannière Accueil</option>
-              <option value="player_preroll">Lecteur Vidéo</option>
-            </select>
-            <button type="submit" class="btn btn-primary" style="justify-content:center;">Publier la pub</button>
+            <input type="hidden" id="ad-edit-id" value="">
+            <input type="text" id="ad-title" placeholder="Titre de la pub (sans emoji)" required>
+            <textarea id="ad-text" rows="2" placeholder="Contenu / message court affiché sur la bannière, le popup ou le splash ad" style="width:100%;padding:10px;border-radius:8px;border:1px solid var(--border);background:#0f141c;color:#fff;font-family:inherit;"></textarea>
+            <input type="text" id="ad-link" placeholder="Lien ou route interne (https://... ou #/plans)">
+            <input type="url" id="ad-image" placeholder="URL image / visuel (optionnel)">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
+              <div>
+                <label style="display:block;font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Type &amp; Positionnement</label>
+                <select id="ad-placement" onchange="syncAdFormSection()" style="width:100%;">
+                  <optgroup label="Bannières &amp; Emplacements">
+                    <option value="home_top">Bannière Accueil — Haut (sous Hero)</option>
+                    <option value="home_middle">Bannière Accueil — Milieu</option>
+                    <option value="home_bottom">Bannière Accueil — Bas</option>
+                    <option value="channels_top">Bannière Page Chaînes TV</option>
+                    <option value="movies_top">Bannière Page Films</option>
+                    <option value="series_top">Bannière Page Séries</option>
+                    <option value="item_detail">Bannière Fiche Film / Série</option>
+                    <option value="history_banner">Bannière Bibliothèque / Historique</option>
+                    <option value="profile_banner">Bannière Page Profil / Paramètres</option>
+                    <option value="auth_banner">Bannière Page Connexion</option>
+                    <option value="banner_ad">Bannière Globale (Bas de page)</option>
+                    <option value="player_preroll">Lecteur Vidéo (Pré-roll)</option>
+                  </optgroup>
+                  <optgroup label="Popups &amp; Démarrage">
+                    <option value="popup_ad">Popup Ad (Fenêtre programmable)</option>
+                    <option value="splash_ad">Splash Ad (Après splash démarrage)</option>
+                  </optgroup>
+                </select>
+              </div>
+              <div>
+                <label style="display:block;font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Ordre d'affichage (position)</label>
+                <input type="number" id="ad-order" min="1" max="99" value="1" placeholder="1" style="width:100%;">
+              </div>
+            </div>
+
+            <!-- Options avancées Popup Ad -->
+            <div id="ad-popup-fields" style="display:none;padding:12px;border-radius:10px;background:rgba(229,9,20,0.06);border:1px solid rgba(229,9,20,0.28);gap:10px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));">
+              <div>
+                <label style="display:block;font-size:0.75rem;color:#E2E8F0;margin-bottom:4px;">Action de déclenchement</label>
+                <select id="ad-popup-trigger" style="width:100%;">
+                  <option value="delay">Après X secondes sur l'app</option>
+                  <option value="route_change">À chaque changement de page</option>
+                  <option value="before_play">Au clic sur Regarder (VOD / Live)</option>
+                  <option value="on_exit_player">En quittant le lecteur vidéo</option>
+                </select>
+              </div>
+              <div>
+                <label style="display:block;font-size:0.75rem;color:#E2E8F0;margin-bottom:4px;">Délai initial (secondes)</label>
+                <input type="number" id="ad-popup-delay" min="0" max="600" value="6" style="width:100%;">
+              </div>
+              <div>
+                <label style="display:block;font-size:0.75rem;color:#E2E8F0;margin-bottom:4px;">Réapparition (minutes)</label>
+                <input type="number" id="ad-popup-repeat" min="0" max="10080" value="15" title="0 = à chaque déclenchement ; sinon attendre X minutes" style="width:100%;">
+              </div>
+              <div>
+                <label style="display:block;font-size:0.75rem;color:#E2E8F0;margin-bottom:4px;">Fermeture auto (sec, 0 = manuel)</label>
+                <input type="number" id="ad-popup-autoclose" min="0" max="120" value="8" style="width:100%;">
+              </div>
+            </div>
+
+            <!-- Options avancées Splash Ad -->
+            <div id="ad-splash-fields" style="display:none;padding:12px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.16);gap:10px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));">
+              <div>
+                <label style="display:block;font-size:0.75rem;color:#E2E8F0;margin-bottom:4px;">Durée avant "Passer" (sec)</label>
+                <input type="number" id="ad-splash-duration" min="3" max="30" value="5" style="width:100%;">
+              </div>
+              <div>
+                <label style="display:block;font-size:0.75rem;color:#E2E8F0;margin-bottom:4px;">Fréquence d'apparition</label>
+                <select id="ad-splash-freq" style="width:100%;">
+                  <option value="cold_startup">Démarrage à froid uniquement (jamais sur F5/actualisation)</option>
+                  <option value="once_per_day">1 fois par jour au démarrage (jamais sur F5/actualisation)</option>
+                </select>
+              </div>
+            </div>
+
+            <button type="submit" id="ad-submit-btn" class="btn btn-primary" style="justify-content:center;">Publier la publicité</button>
           </form>
         </div>
 
         <div class="table-card">
-          <div class="table-head"><strong>Publicités actives &amp; archivées</strong><span class="pill" id="ads-count">0</span></div>
+          <div class="table-head"><strong>Publicités, Popups &amp; Splash Ad configurés</strong><span class="pill" id="ads-count">0</span></div>
           <div style="overflow-x:auto;">
             <table>
-              <thead><tr><th>Titre</th><th>Emplacement</th><th>Lien</th><th>Statut</th><th>Actions</th></tr></thead>
+              <thead><tr><th>Titre &amp; Contenu</th><th>Emplacement &amp; Règles</th><th>Lien</th><th>Statut</th><th>Actions</th></tr></thead>
               <tbody id="ads-body"></tbody>
             </table>
           </div>
@@ -245,7 +413,7 @@
       btn.addEventListener("click", () => {
         currentTab = btn.dataset.tab;
         document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
-        ["analytics", "monetization", "users", "ads"].forEach((t) => {
+        ["analytics", "monetization", "plans", "users", "ads"].forEach((t) => {
           document.getElementById("tab-" + t).style.display = t === currentTab ? "block" : "none";
         });
         refreshAll();
@@ -285,9 +453,222 @@
       document.getElementById("events-body").innerHTML = (data.recent || []).map((ev) => `<tr><td><strong>${esc(ev.metric)}</strong></td><td>${esc(ev.label || ev.value || "—")}</td><td>${esc(ev.path)}</td><td>${esc(ev.device)}</td><td>${esc(ev.connection)}</td><td>${new Date(ev.ts || Date.now()).toLocaleTimeString("fr-FR")}</td></tr>`).join("") || '<tr><td colspan="6" class="empty">Aucun événement</td></tr>';
 
       if (currentTab === "monetization") await loadMonetization();
+      if (currentTab === "plans") await loadPlansAndPromo();
       if (currentTab === "users") await loadUsers();
       if (currentTab === "ads") await loadAds();
+      await loadMovieboxTokenStatus();
     }
+
+    let _cachedPlans = [];
+    let _featuresCatalog = [];
+
+    function renderPlanFeatureCheckboxes(selected = ["no_ads", "hd_4k"]) {
+      const box = document.getElementById("plan-features-boxes");
+      if (!box) return;
+      const list = _featuresCatalog.length ? _featuresCatalog : [
+        { id: "no_ads", label: "Zéro publicité" },
+        { id: "hd_4k", label: "Qualité HD & 4K" },
+        { id: "offline_download", label: "Téléchargement hors-ligne" },
+        { id: "multi_profile", label: "Profils multiples & Enfant" },
+        { id: "watch_party", label: "Watch-Party entre amis" },
+        { id: "adult_pro", label: "Catalogue Adulte +18" }
+      ];
+      const set = new Set(Array.isArray(selected) ? selected : []);
+      box.innerHTML = list.map((f) => `
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.84rem;color:#E2E8F0;cursor:pointer;">
+          <input type="checkbox" class="plan-feat-cb" value="${esc(f.id)}" ${set.has(f.id) ? "checked" : ""} style="width:15px;height:15px;accent-color:#E50914;">
+          <span>${esc(f.label)}</span>
+        </label>
+      `).join("");
+    }
+
+    async function loadPlansAndPromo() {
+      const r = await fetch("/api/admin?action=plans_list", { credentials: "same-origin", cache: "no-store" });
+      if (!r.ok) return;
+      const { plans = [], promo = {}, featuresCatalog = [] } = await r.json();
+      _cachedPlans = plans;
+      _featuresCatalog = featuresCatalog;
+      if (!document.getElementById("plan-edit-id").value) renderPlanFeatureCheckboxes();
+
+      const sel = document.getElementById("promo-plan-select");
+      if (sel) {
+        sel.innerHTML = plans.map((p) => `<option value="${esc(p.id)}">${esc(p.name)} (${p.days}j · ${Number(p.amount).toLocaleString("fr-FR")} FCFA)</option>`).join("");
+        if (promo.planId) sel.value = promo.planId;
+      }
+      document.getElementById("promo-days").value = promo.promoDurationDays || 7;
+      document.getElementById("promo-label").value = promo.label || "";
+      document.getElementById("promo-active").checked = Boolean(promo.active);
+      document.getElementById("promo-starts").value = promo.startsAt ? new Date(promo.startsAt - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
+      document.getElementById("promo-ends").value = promo.endsAt ? new Date(promo.endsAt - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
+      const pPill = document.getElementById("promo-live-pill");
+      if (pPill) {
+        pPill.textContent = promo.isLiveNow ? `Active (${promo.promoDurationDays}j Pro offerts)` : (promo.active ? "Programmée" : "Inactive");
+        pPill.className = "pill" + (promo.isLiveNow ? "" : " pill-red");
+      }
+
+      document.getElementById("plans-count").textContent = `${plans.length} formules`;
+      const featNames = Object.fromEntries(_featuresCatalog.map((f) => [f.id, f.label]));
+      document.getElementById("plans-body").innerHTML = plans.length ? plans.map((p) => `
+        <tr>
+          <td><strong>${esc(p.name)}</strong>${p.badge ? ` <span class="pill">${esc(p.badge)}</span>` : ""}</td>
+          <td><strong>${Number(p.amount || 0).toLocaleString("fr-FR")} ${esc(p.currency || "XAF")}</strong></td>
+          <td>${p.days}j · ${p.maxScreens || 1} écran(s)</td>
+          <td style="font-size:0.78rem;color:var(--muted);">${(p.features || []).map((f) => esc(featNames[f] || f)).join(" · ") || "Basique"}</td>
+          <td><span class="pill ${p.active !== false ? "" : "pill-red"}">${p.active !== false ? "Active" : "Masquée"}</span></td>
+          <td style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn" onclick="editPlan('${esc(p.id)}')">Modifier</button>
+            <button type="button" class="btn" onclick="togglePlan('${esc(p.id)}', ${p.active === false})">${p.active === false ? "Activer" : "Masquer"}</button>
+            <button type="button" class="btn btn-danger" onclick="deletePlan('${esc(p.id)}')">Supprimer</button>
+          </td>
+        </tr>`).join("") : '<tr><td colspan="6" class="empty">Aucune formule configurée.</td></tr>';
+    }
+
+    function editPlan(id) {
+      const p = _cachedPlans.find((x) => x.id === id);
+      if (!p) return;
+      document.getElementById("plan-edit-id").value = p.id;
+      document.getElementById("plan-name").value = p.name || "";
+      document.getElementById("plan-price").value = Number(p.amount || 0);
+      document.getElementById("plan-days").value = Number(p.days || 30);
+      document.getElementById("plan-screens").value = Number(p.maxScreens || 2);
+      document.getElementById("plan-badge").value = p.badge || "";
+      document.getElementById("plan-type").value = p.type || "no_ads_vip";
+      renderPlanFeatureCheckboxes(p.features || []);
+      document.getElementById("plan-form-heading").textContent = `Modifier : ${p.name}`;
+      document.getElementById("plan-edit-cancel").style.display = "inline-flex";
+    }
+
+    function cancelPlanEdit() {
+      document.getElementById("plan-edit-id").value = "";
+      document.getElementById("plan-form")?.reset();
+      renderPlanFeatureCheckboxes();
+      document.getElementById("plan-form-heading").textContent = "Créer ou modifier une formule d'abonnement";
+      document.getElementById("plan-edit-cancel").style.display = "none";
+    }
+
+    async function togglePlan(id, active) {
+      const p = _cachedPlans.find((x) => x.id === id);
+      if (!p) return;
+      await fetch("/api/admin?action=plan_save", {
+        method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
+        body: JSON.stringify({ ...p, active })
+      });
+      loadPlansAndPromo();
+    }
+
+    async function deletePlan(id) {
+      await fetch("/api/admin?action=plan_delete", {
+        method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
+        body: JSON.stringify({ id })
+      });
+      loadPlansAndPromo();
+    }
+
+    document.getElementById("plan-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const features = Array.from(document.querySelectorAll(".plan-feat-cb:checked")).map((cb) => cb.value);
+      const res = await fetch("/api/admin?action=plan_save", {
+        method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
+        body: JSON.stringify({
+          id: document.getElementById("plan-edit-id").value.trim() || undefined,
+          name: document.getElementById("plan-name").value.trim(),
+          amount: Number(document.getElementById("plan-price").value),
+          days: Number(document.getElementById("plan-days").value),
+          maxScreens: Number(document.getElementById("plan-screens").value),
+          badge: document.getElementById("plan-badge").value.trim(),
+          type: document.getElementById("plan-type").value,
+          features,
+          active: true
+        })
+      });
+      if (res.ok) {
+        showToast("Formule enregistrée.");
+        cancelPlanEdit();
+        loadPlansAndPromo();
+      } else {
+        showToast("Erreur lors de l'enregistrement.", true);
+      }
+    });
+
+    document.getElementById("promo-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await fetch("/api/admin?action=promo_save", {
+        method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
+        body: JSON.stringify({
+          active: document.getElementById("promo-active").checked,
+          planId: document.getElementById("promo-plan-select").value,
+          promoDurationDays: Number(document.getElementById("promo-days").value) || 7,
+          label: document.getElementById("promo-label").value.trim(),
+          startsAt: document.getElementById("promo-starts").value || null,
+          endsAt: document.getElementById("promo-ends").value || null
+        })
+      });
+      if (res.ok) {
+        showToast("Promotion enregistrée.");
+        loadPlansAndPromo();
+      } else {
+        showToast("Erreur lors de l'enregistrement de la promo.", true);
+      }
+    });
+
+    async function loadMovieboxTokenStatus() {
+      const badge = document.getElementById("moviebox-token-badge");
+      const meta = document.getElementById("moviebox-token-meta");
+      const alertBox = document.getElementById("moviebox-token-alert");
+      const alertTitle = document.getElementById("moviebox-alert-title");
+      const alertMsg = document.getElementById("moviebox-alert-msg");
+      try {
+        const res = await fetch("/api/admin?action=moviebox_token", { credentials: "same-origin", cache: "no-store" });
+        if (!res.ok) return;
+        const { tokenStatus } = await res.json();
+        if (!tokenStatus) return;
+
+        badge.textContent = tokenStatus.expired
+          ? "Expiré"
+          : tokenStatus.expiringSoon
+            ? `Expire dans ${tokenStatus.daysRemaining}j`
+            : `Actif (${tokenStatus.daysRemaining ?? "?"}j restants)`;
+        badge.style.background = tokenStatus.expired ? "#dc2626" : tokenStatus.expiringSoon ? "#d97706" : "";
+        badge.style.color = (tokenStatus.expired || tokenStatus.expiringSoon) ? "#fff" : "";
+
+        const expText = tokenStatus.expiresAt ? `Expiration : ${new Date(tokenStatus.expiresAt).toLocaleDateString("fr-FR")}` : "";
+        meta.textContent = [tokenStatus.maskedToken, expText].filter(Boolean).join(" · ");
+
+        if (tokenStatus.expired || tokenStatus.expiringSoon || !tokenStatus.configured) {
+          alertBox.style.display = "block";
+          alertBox.style.borderColor = tokenStatus.expired ? "#ef4444" : "#f59e0b";
+          alertTitle.textContent = tokenStatus.expired ? "Token VOD expiré" : "Token VOD proche de l'expiration";
+          alertMsg.textContent = tokenStatus.message;
+        } else {
+          alertBox.style.display = "none";
+        }
+      } catch {}
+    }
+
+    document.getElementById("moviebox-token-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("moviebox-token-input");
+      const fb = document.getElementById("moviebox-token-feedback");
+      fb.style.color = "var(--muted)";
+      fb.textContent = "Enregistrement…";
+      try {
+        const res = await fetch("/api/admin?action=moviebox_token_save", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ token: input.value })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Erreur d'enregistrement");
+        input.value = "";
+        fb.style.color = "#34d399";
+        fb.textContent = "Nouveau token activé !";
+        await loadMovieboxTokenStatus();
+      } catch (err) {
+        fb.style.color = "#f87171";
+        fb.textContent = err.message;
+      }
+    });
 
     async function loadMonetization() {
       const r = await fetch("/api/admin?action=monetization", { credentials: "same-origin", cache: "no-store" });
@@ -366,8 +747,9 @@
           <td>${badges.length ? badges.map((b) => `<span class="pill">${b}</span>`).join(" ") : "Gratuit"}</td>
           <td><span class="pill ${u.banned ? "pill-red" : ""}">${u.banned ? "Suspendu" : "Actif"}</span></td>
           <td style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-primary" onclick="grantVip('${esc(u.email)}', 'both', 30)">Premium 30j</button>
-            <button type="button" class="btn" onclick="grantVip('${esc(u.email)}', 'no_ads_vip', 30)">Sans Pubs 30j</button>
+            <button type="button" class="btn btn-primary" onclick="grantVip('${esc(u.email)}', 'both', 30)">VIP +18 (30j)</button>
+            <button type="button" class="btn" onclick="grantVip('${esc(u.email)}', 'no_ads_vip', 30)">VIP 30j</button>
+            <button type="button" class="btn" onclick="grantVip('${esc(u.email)}', 'pro_vip', 30)">Pro 30j</button>
             <button type="button" class="btn" onclick="grantVip('${esc(u.email)}', 'adult_vip', 30)">Adulte 30j</button>
             ${hasAnyVip ? `<button type="button" class="btn" onclick="grantVip('${esc(u.email)}', 'revoke', 0)">Retirer VIP</button>` : ""}
             <button type="button" class="btn" onclick="toggleBan('${esc(u.email)}', ${!u.banned})">${u.banned ? "Réactiver" : "Suspendre"}</button>
@@ -414,20 +796,76 @@
       loadUsers();
     }
 
+    let _cachedAdsList = [];
+
+    function syncAdFormSection() {
+      const p = document.getElementById("ad-placement")?.value || "";
+      const popupBox = document.getElementById("ad-popup-fields");
+      const splashBox = document.getElementById("ad-splash-fields");
+      if (popupBox) popupBox.style.display = p === "popup_ad" ? "grid" : "none";
+      if (splashBox) splashBox.style.display = p === "splash_ad" ? "grid" : "none";
+    }
+
+    function editAd(id) {
+      const a = _cachedAdsList.find((x) => x.id === id);
+      if (!a) return;
+      document.getElementById("ad-edit-id").value = a.id;
+      document.getElementById("ad-title").value = a.title || "";
+      document.getElementById("ad-text").value = a.text || "";
+      document.getElementById("ad-link").value = a.linkUrl || "";
+      document.getElementById("ad-image").value = a.imageUrl || "";
+      document.getElementById("ad-placement").value = a.placement || "home_top";
+      document.getElementById("ad-order").value = Number(a.positionOrder) || 1;
+      document.getElementById("ad-popup-trigger").value = a.triggerAction || "delay";
+      document.getElementById("ad-popup-delay").value = Number(a.triggerDelaySec ?? 6);
+      document.getElementById("ad-popup-repeat").value = Number(a.repeatMinutes ?? 15);
+      document.getElementById("ad-popup-autoclose").value = Number(a.autoCloseSec ?? 8);
+      document.getElementById("ad-splash-duration").value = Number(a.splashDurationSec ?? 5);
+      document.getElementById("ad-splash-freq").value = a.splashFrequency || "cold_startup";
+      document.getElementById("ad-form-heading").textContent = `Modifier : ${a.title}`;
+      document.getElementById("ad-submit-btn").textContent = "Enregistrer les modifications";
+      document.getElementById("ad-edit-cancel").style.display = "inline-flex";
+      syncAdFormSection();
+      document.getElementById("ad-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    function cancelAdEdit() {
+      document.getElementById("ad-form")?.reset();
+      document.getElementById("ad-edit-id").value = "";
+      document.getElementById("ad-form-heading").textContent = "Créer ou modifier une publicité (Bannière · Popup Ad · Splash Ad)";
+      document.getElementById("ad-submit-btn").textContent = "Publier la publicité";
+      document.getElementById("ad-edit-cancel").style.display = "none";
+      syncAdFormSection();
+    }
+
+    function formatAdRules(a) {
+      if (a.placement === "popup_ad") {
+        const trgMap = { delay: "Délai", route_change: "Navigation", before_play: "Avant lecture", on_exit_player: "Sortie lecteur" };
+        return `${esc(a.placement)} · ${trgMap[a.triggerAction] || "Délai"} (${a.triggerDelaySec ?? 6}s) · Réapparition: ${a.repeatMinutes ?? 15} min · Auto-close: ${a.autoCloseSec ?? 8}s`;
+      }
+      if (a.placement === "splash_ad") {
+        const fq = a.splashFrequency === "once_per_day" ? "1x/jour (démarrage)" : "Démarrage à froid";
+        return `${esc(a.placement)} · ${a.splashDurationSec ?? 5}s · ${fq}`;
+      }
+      return `${esc(a.placement)} · Ordre #${a.positionOrder || 1}`;
+    }
+
     async function loadAds() {
       const r = await fetch("/api/admin?action=ads", { credentials: "same-origin", cache: "no-store" });
       if (!r.ok) return;
       const { ads = [] } = await r.json();
+      _cachedAdsList = ads;
       document.getElementById("ads-count").textContent = `${ads.length} pub(s)`;
       loadAdsGlobal();
       loadAdsNetwork();
       document.getElementById("ads-body").innerHTML = ads.length ? ads.map((a) => `
         <tr>
           <td><strong>${esc(a.title)}</strong><div style="font-size:0.78rem;color:var(--muted)">${esc(a.text)}</div></td>
-          <td>${esc(a.placement)}</td>
+          <td style="font-size:0.8rem;color:#CBD5E1;">${formatAdRules(a)}</td>
           <td>${a.linkUrl ? `<a href="${esc(a.linkUrl)}" target="_blank" style="color:var(--accent)">Ouvrir</a>` : "—"}</td>
           <td><span class="pill ${a.active ? "" : "pill-red"}">${a.active ? "Active" : "En pause"}</span></td>
-          <td style="display:flex;gap:6px;">
+          <td style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn" onclick="editAd('${esc(a.id)}')">Modifier</button>
             <button type="button" class="btn" onclick="toggleAd('${esc(a.id)}', ${!a.active})">${a.active ? "Pause" : "Activer"}</button>
             <button type="button" class="btn btn-danger" onclick="deleteAd('${esc(a.id)}')">Supprimer</button>
           </td>
@@ -466,11 +904,11 @@
       const pill = document.getElementById("ads-global-pill");
       const btn  = document.getElementById("ads-global-btn");
       if (pill) {
-        pill.textContent = enabled ? "✅ Actives" : "🚫 Désactivées";
+        pill.textContent = enabled ? "Actives" : "Désactivées";
         pill.style.background = enabled ? "var(--accent)" : "#ef4444";
       }
       if (btn) {
-        btn.textContent = enabled ? "🚫 Désactiver toutes les pubs" : "✅ Réactiver toutes les pubs";
+        btn.textContent = enabled ? "Désactiver toutes les pubs" : "Réactiver toutes les pubs";
         btn.style.background = enabled ? "#ef4444" : "var(--accent)";
       }
     }
@@ -484,7 +922,7 @@
       if (r.ok) {
         _adsGlobalEnabled = newState;
         _updateAdsGlobalUI(newState);
-        showToast(newState ? "✅ Publicités réactivées sur tout le site." : "🚫 Toutes les publicités sont désactivées.");
+        showToast(newState ? "Publicités réactivées sur tout le site." : "Toutes les publicités sont désactivées.");
       } else {
         showToast("Erreur lors de la mise à jour.", true);
       }
@@ -533,19 +971,33 @@
 
     document.getElementById("ad-form").addEventListener("submit", async (e) => {
       e.preventDefault();
-      await fetch("/api/admin?action=ad_save", {
+      const editId = document.getElementById("ad-edit-id").value.trim();
+      const res = await fetch("/api/admin?action=ad_save", {
         method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
         body: JSON.stringify({
+          id: editId || undefined,
           title: document.getElementById("ad-title").value,
           text: document.getElementById("ad-text").value,
           linkUrl: document.getElementById("ad-link").value,
           imageUrl: document.getElementById("ad-image").value,
           placement: document.getElementById("ad-placement").value,
+          positionOrder: Number(document.getElementById("ad-order").value) || 1,
+          triggerAction: document.getElementById("ad-popup-trigger").value,
+          triggerDelaySec: Number(document.getElementById("ad-popup-delay").value) || 0,
+          repeatMinutes: Number(document.getElementById("ad-popup-repeat").value) || 0,
+          autoCloseSec: Number(document.getElementById("ad-popup-autoclose").value) || 0,
+          splashDurationSec: Number(document.getElementById("ad-splash-duration").value) || 5,
+          splashFrequency: document.getElementById("ad-splash-freq").value,
           active: true
         })
       });
-      e.target.reset();
-      loadAds();
+      if (res.ok) {
+        showToast(editId ? "Publicité mise à jour." : "Publicité publiée.");
+        cancelAdEdit();
+        loadAds();
+      } else {
+        showToast("Erreur lors de l'enregistrement de la pub.", true);
+      }
     });
 
     document.getElementById("admin-unlock-form").addEventListener("submit", async (e) => {

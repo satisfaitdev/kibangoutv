@@ -4,7 +4,7 @@
   "specVersion": 2,
   "version": "1.3.0",
   "description": "Box-Office Francophone, films en français (VF/VOSTFR) et séries françaises en streaming HD",
-  "icon": "/logo.svg",
+  "icon": "/logo.webp",
   "resources": [
     "catalog",
     "item",
