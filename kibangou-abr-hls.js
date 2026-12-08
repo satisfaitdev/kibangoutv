@@ -263,10 +263,12 @@ export class KibangouHls extends OriginalHls {
       !target.startsWith("blob:") &&
       !target.startsWith("data:")
     ) {
-      const streamPrefix = `${location.origin}/api/stream`;
+      const gwOrigin = typeof window.kibGetStreamOrigin === "function" ? window.kibGetStreamOrigin() : "";
+      const streamPrefix = `${gwOrigin || location.origin}/api/stream`;
       const isAlreadyProxied =
         target.startsWith(streamPrefix) ||
         target.startsWith("/api/stream") ||
+        target.startsWith(`${location.origin}/api/stream`) ||
         target.startsWith("/api/live-ts/") ||
         target.startsWith(`${location.origin}/api/live-ts/`);
       const isMixedHttp = location.protocol === "https:" && target.startsWith("http://");

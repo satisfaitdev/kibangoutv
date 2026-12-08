@@ -1,0 +1,16 @@
+kibangoutv.online, www.kibangoutv.online {
+	encode zstd gzip
+	reverse_proxy kibangoutv:8080 {
+		flush_interval -1
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-Host {host}
+	}
+}
+
+:80 {
+	reverse_proxy kibangoutv:8080 {
+		flush_interval -1
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-Host {host}
+	}
+}

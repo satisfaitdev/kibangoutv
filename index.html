@@ -1092,7 +1092,7 @@
       width: 100%;
       height: 100%;
       object-fit: contain;
-      filter: drop-shadow(0 10px 24px rgba(229,9,20,0.4)) drop-shadow(0 4px 10px rgba(0,0,0,0.8));
+      filter: drop-shadow(0 6px 14px rgba(0,0,0,0.55));
       will-change: transform, opacity;
     }
     .kib-sp-p1 { animation: kibSpLeft 0.65s cubic-bezier(0.22,1,0.36,1) both; }
@@ -1116,8 +1116,8 @@
       100% { opacity: 1; transform: scale(1); }
     }
     @keyframes kibSpPulse {
-      0%, 100% { transform: scale(1); filter: drop-shadow(0 10px 24px rgba(229,9,20,0.4)); }
-      50% { transform: scale(1.045); filter: drop-shadow(0 14px 30px rgba(229,9,20,0.65)); }
+      0%, 100% { transform: scale(1); filter: drop-shadow(0 6px 14px rgba(0,0,0,0.55)); }
+      50% { transform: scale(1.03); filter: drop-shadow(0 8px 18px rgba(0,0,0,0.6)); }
     }
 
     /* Vidéo bande-annonce sur la bannière Hero (style themoviebox.xyz) */
@@ -2442,14 +2442,16 @@
         font-size: 0.72rem;
       }
       .kib-vp-pill-dock {
-        padding: 2px 4px;
-        gap: 2px;
-        flex-shrink: 0;
+        padding: 2px 3px;
+        gap: 0;
+        flex-shrink: 1;
+        min-width: 0;
+        overflow: hidden;
       }
       .kib-vp-pill-dock .kib-vp-icon-btn {
-        height: 32px;
-        min-width: 32px;
-        padding: 0 7px;
+        height: 30px;
+        min-width: 28px;
+        padding: 0 5px;
       }
       #kib-vp-exit-btn {
         display: none !important;
@@ -3035,8 +3037,6 @@
     .kib-vp-icon-btn.has-subs {
       position: relative;
       color: #F8FAFC !important;
-      border-color: rgba(229, 9, 20, 0.72) !important;
-      background: rgba(229, 9, 20, 0.22) !important;
     }
     .kib-vp-icon-btn.has-dubs::after,
     .kib-vp-icon-btn.has-subs::after {
@@ -4089,8 +4089,47 @@
     }
     window.__kibangouAwaitWithSignal = awaitWithSignal;
 
+    // Passerelle Cloudflare Stream Worker (décharge /api/stream et /api/proxy hors de Vercel/Koyeb)
+    // En local (localhost / 127.0.0.1), reste sur le serveur local.
+    window.KIBANGOU_STREAM_ORIGIN = window.KIBANGOU_STREAM_ORIGIN || "https://kibangou-stream.satisfait-dev.workers.dev";
+    function getStreamGatewayOrigin() {
+      try {
+        const host = String(location.hostname || "").toLowerCase();
+        if (!host || host === "localhost" || host === "127.0.0.1") return "";
+        const configured = String(window.KIBANGOU_STREAM_ORIGIN || "").trim().replace(/\/+$/, "");
+        if (/^https?:\/\//i.test(configured)) return configured;
+      } catch {}
+      return "";
+    }
+    window.kibGetStreamOrigin = getStreamGatewayOrigin;
+    function buildGatewayPathUrl(pathAndQuery) {
+      const origin = getStreamGatewayOrigin();
+      return origin ? `${origin}${pathAndQuery}` : pathAndQuery;
+    }
+    window.kibBuildStreamUrl = function(rawUrl, headers) {
+      const hdrs = headers && typeof headers === "object" && Object.keys(headers).length > 0 ? headers : null;
+      const base = hdrs ? `/api/stream/h_${toBase64Url(JSON.stringify(hdrs))}` : "/api/stream";
+      return buildGatewayPathUrl(`${base}?u=${encodeURIComponent(rawUrl || "")}`);
+    };
+    window.kibBuildProxyUrl = function(rawUrl) {
+      const s = String(rawUrl || "");
+      // Les endpoints JSON Vavoo (resolve / catalog / source) nécessitent la normalisation Node de api/proxy.js
+      if (
+        s.includes("vavoo.top/live/") ||
+        s.includes("vavoo.top/vod/") ||
+        s.includes("/client-fetch") ||
+        s.includes("/live/resolve") ||
+        s.includes("/vod/resolve") ||
+        s.includes("/vod/source/")
+      ) {
+        return `/api/proxy?url=${encodeURIComponent(s)}`;
+      }
+      return buildGatewayPathUrl(`/api/proxy?url=${encodeURIComponent(s)}`);
+    };
+
     function getProxiedUrl(rawUrl) {
       if (!rawUrl || typeof rawUrl !== "string") return rawUrl;
+      const gwOrigin = getStreamGatewayOrigin();
 
       if (
         rawUrl.startsWith("/api/") ||
@@ -4100,6 +4139,7 @@
         (rawUrl.startsWith("/") && !rawUrl.startsWith("//")) ||
         rawUrl.includes(location.host) ||
         rawUrl.includes(location.origin) ||
+        (gwOrigin && rawUrl.startsWith(gwOrigin)) ||
         rawUrl.includes("kibangoutv.online") ||
         rawUrl.includes("kibangoutv.vercel.app")
       ) {
@@ -4107,7 +4147,7 @@
       }
 
       if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) {
-        return `/api/proxy?url=${encodeURIComponent(rawUrl)}`;
+        return window.kibBuildProxyUrl(rawUrl);
       }
       return rawUrl;
     }
@@ -4124,7 +4164,7 @@
     const origXhrOpen = XMLHttpRequest.prototype.open;
     XMLHttpRequest.prototype.open = function(method, url, ...rest) {
       if (typeof url === "string" && location.protocol === "https:" && url.startsWith("http://")) {
-        url = `/api/stream?u=${encodeURIComponent(url)}`;
+        url = window.kibBuildStreamUrl(url);
       }
       return origXhrOpen.call(this, method, url, ...rest);
     };
@@ -4137,7 +4177,7 @@
           enumerable: true,
           set(val) {
             if (typeof val === "string" && location.protocol === "https:" && val.startsWith("http://")) {
-              val = `/api/stream?u=${encodeURIComponent(val)}`;
+              val = window.kibBuildStreamUrl(val);
             }
             return origSrcDesc.set.call(this, val);
           },
@@ -4485,7 +4525,7 @@
       }
 
       const proxiedUrl = getProxiedUrl(urlStr);
-      const isProxied = proxiedUrl !== urlStr && proxiedUrl.startsWith("/api/proxy");
+      const isProxied = proxiedUrl !== urlStr && (proxiedUrl.startsWith("/api/proxy") || proxiedUrl.includes("/api/proxy?"));
 
       if (isProxied && options.headers) {
         const customHeaders = normalizeHeadersObj(options.headers);
@@ -4646,21 +4686,24 @@
         return wrapFetch(url, options);
       },
       openStream({ url, headers } = {}) {
+        const gwOrigin = getStreamGatewayOrigin();
+        const streamBasePath = `${gwOrigin}/api/stream`;
         if (
           typeof url === "string" &&
           (
             url.startsWith("/api/stream") ||
             url.startsWith("/api/live-ts/") ||
+            (gwOrigin && url.startsWith(`${gwOrigin}/api/stream`)) ||
             (typeof location !== "undefined" && (url.startsWith(location.origin + "/api/stream") || url.startsWith(location.origin + "/api/live-ts/")))
           )
         ) {
           window.__kibangouCurrentStream = { url, headers: null, ts: Date.now() };
-          return Promise.resolve({ base: "/api/stream", entry: url });
+          return Promise.resolve({ base: streamBasePath, entry: url });
         }
-        let base = "/api/stream";
+        let base = streamBasePath;
         const hdrObj = normalizeHeadersObj(headers);
         if (Object.keys(hdrObj).length > 0) {
-          base = `/api/stream/h_${toBase64Url(JSON.stringify(hdrObj))}`;
+          base = `${gwOrigin}/api/stream/h_${toBase64Url(JSON.stringify(hdrObj))}`;
         }
         if (url && !isEmbedHostUrl(url)) {
           window.__kibangouCurrentStream = {
@@ -7794,6 +7837,9 @@
     }
 
     function buildStreamProxyUrl(streamUrl, headers) {
+      if (typeof window.kibBuildStreamUrl === "function") {
+        return window.kibBuildStreamUrl(streamUrl, headers);
+      }
       const hdrs = headers && typeof headers === "object" && Object.keys(headers).length > 0 ? headers : null;
       const base = hdrs && typeof window.__kibangouToBase64Url === "function"
         ? `/api/stream/h_${window.__kibangouToBase64Url(JSON.stringify(hdrs))}`
@@ -16514,7 +16560,7 @@
         </button>
       </div>
 
-      <button type="button" id="kib-vp-skip-intro-btn" class="kib-vp-skip-intro-btn" title="Passer l'intro">Passer l'intro ⏭</button>
+      <button type="button" id="kib-vp-skip-intro-btn" class="kib-vp-skip-intro-btn" title="Passer l'intro"><span>Passer l'intro</span><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5,4 15,12 5,20"/><rect x="17" y="4" width="2.5" height="16"/></svg></button>
       <div id="kib-vp-wp-drawer" class="kib-wp-drawer" role="dialog" aria-label="Watch-Party et Chat direct"></div>
       <div id="kib-vp-popover" class="kib-vp-popover" role="dialog" aria-label="Paramètres du lecteur"></div>
       <div id="kib-vp-upnext-layer" class="kib-vp-upnext-layer" role="dialog" aria-label="À suivre"></div>
@@ -19713,17 +19759,17 @@
         video.controls = false;
         video.removeAttribute('controls');
         let finalUrl = playableUrl;
-        if (!finalUrl.startsWith('/api/stream') && !finalUrl.startsWith('/api/proxy') && !finalUrl.startsWith('blob:')) {
+        const gwOrigin = typeof window.kibGetStreamOrigin === 'function' ? window.kibGetStreamOrigin() : '';
+        const isAlreadyProxied =
+          finalUrl.startsWith('/api/stream') ||
+          finalUrl.startsWith('/api/proxy') ||
+          (gwOrigin && (finalUrl.startsWith(`${gwOrigin}/api/stream`) || finalUrl.startsWith(`${gwOrigin}/api/proxy`)));
+        if (!isAlreadyProxied && !finalUrl.startsWith('blob:')) {
           const hasCustomHeaders = headers && typeof headers === 'object' && Object.keys(headers).length > 0;
           if (hasCustomHeaders || /\.m3u8(\?|$)/i.test(finalUrl) || (location.protocol === 'https:' && finalUrl.startsWith('http://'))) {
-            if (hasCustomHeaders) {
-              const hdrB64 = typeof window.__kibangouToBase64Url === 'function'
-                ? window.__kibangouToBase64Url(JSON.stringify(headers))
-                : btoa(JSON.stringify(headers)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-              finalUrl = `/api/stream/h_${hdrB64}?u=${encodeURIComponent(finalUrl)}`;
-            } else if (/\.m3u8(\?|$)/i.test(finalUrl) || (location.protocol === 'https:' && finalUrl.startsWith('http://'))) {
-              finalUrl = `/api/stream?u=${encodeURIComponent(finalUrl)}`;
-            }
+            finalUrl = typeof window.kibBuildStreamUrl === 'function'
+              ? window.kibBuildStreamUrl(finalUrl, hasCustomHeaders ? headers : null)
+              : `/api/stream?u=${encodeURIComponent(finalUrl)}`;
           }
         }
 

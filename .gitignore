@@ -14,3 +14,5 @@ apps/windows/wv2/
 .env*
 
 .playwright-mcp/
+
+dist-pages/

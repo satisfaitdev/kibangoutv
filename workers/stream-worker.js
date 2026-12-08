@@ -20,6 +20,9 @@ function isAllowedOrigin(origin) {
       h === "www.kibangoutv.online" ||
       h.endsWith(".kibangoutv.online") ||
       (h.endsWith(".vercel.app") && h.startsWith("kibangoutv")) ||
+      (h.endsWith(".pages.dev") && h.includes("kibangou")) ||
+      (h.endsWith(".koyeb.app") && h.includes("kibangou")) ||
+      (h.endsWith(".workers.dev") && h.includes("kibangou")) ||
       h === "localhost" ||
       h === "127.0.0.1"
     );
@@ -35,21 +38,56 @@ function buildCorsHeaders(request, methods = "GET, HEAD, POST, OPTIONS") {
     "Access-Control-Allow-Origin": allowedOrigin,
     "Vary": "Origin",
     "Access-Control-Allow-Methods": methods,
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, Range, X-Proxy-Headers, X-Requested-With",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, Range, X-Proxy-Headers, X-Requested-With, X-Installation-Token, X-Device-Id",
     "Access-Control-Expose-Headers": "*",
     "Access-Control-Allow-Credentials": "true"
   };
 }
 
 function isTrustedRequest(request) {
-  const fetchSite = (request.headers.get("sec-fetch-site") || "").toLowerCase();
-  if (fetchSite === "cross-site") {
-    const origin = request.headers.get("origin") || "";
-    if (!isAllowedOrigin(origin)) return false;
-  }
   const origin = request.headers.get("origin") || "";
+  const referer = request.headers.get("referer") || "";
   if (origin && !isAllowedOrigin(origin)) return false;
+  if (referer && !isAllowedOrigin(referer)) return false;
+  const fetchSite = (request.headers.get("sec-fetch-site") || "").toLowerCase();
+  if (fetchSite === "cross-site" && !origin && !referer) {
+    // Certains lecteurs <video> ou navigateurs stricts n'envoient ni Origin ni Referer
+    const dest = (request.headers.get("sec-fetch-dest") || "").toLowerCase();
+    if (dest && dest !== "video" && dest !== "audio" && dest !== "image" && dest !== "empty") {
+      return false;
+    }
+  }
   return true;
+}
+
+function unwrapAndNormalizeTarget(rawInput) {
+  let target = String(rawInput || "").trim();
+  if (!target) return null;
+  if (target.includes("/live2/logo/") || target.includes("/live/logo/")) {
+    if (!target.startsWith("http")) {
+      const logoName = target.split("logo/")[1];
+      if (logoName) target = `https://vavoo.top/live2/logo/${logoName}`;
+    }
+  }
+  while (target.includes("/api/proxy?url=") || target.includes("/api/proxy.js?url=")) {
+    const parts = target.split(/\/api\/proxy(?:\.js)?\?url=/);
+    const lastPart = parts[parts.length - 1];
+    try {
+      target = decodeURIComponent(lastPart);
+    } catch {
+      target = lastPart;
+    }
+  }
+  if (target.startsWith("//")) target = "https:" + target;
+  return validateTargetUrl(target);
+}
+
+function sanitizeDownloadFilename(rawName) {
+  const base = String(rawName || "kibangoutv-video.mp4")
+    .replace(/[\r\n"\\]/g, "_")
+    .replace(/[/:*?<>|]+/g, "_")
+    .trim();
+  return base.slice(0, 120) || "kibangoutv-video.mp4";
 }
 
 function isPrivateOrBlockedHost(hostname) {
@@ -150,7 +188,7 @@ function rewriteM3u8(playlistText, finalUrl, streamBase) {
 
 async function handleStream(request, urlObj) {
   const cors = buildCorsHeaders(request, "GET, HEAD, OPTIONS");
-  const targetUrl = validateTargetUrl(urlObj.searchParams.get("u") || urlObj.searchParams.get("url"));
+  const targetUrl = unwrapAndNormalizeTarget(urlObj.searchParams.get("u") || urlObj.searchParams.get("url"));
   if (!targetUrl) {
     return Response.json({ error: "Invalid or missing public stream URL" }, { status: 400, headers: cors });
   }
@@ -168,7 +206,8 @@ async function handleStream(request, urlObj) {
 
   const finalUrl = upstreamRes.url || targetUrl;
   const contentType = (upstreamRes.headers.get("content-type") || "application/octet-stream").toLowerCase();
-  const isDownload = urlObj.searchParams.get("dl") === "1";
+  const isDownload = urlObj.searchParams.get("dl") === "1" || urlObj.searchParams.get("download") === "1";
+  const dlFilename = urlObj.searchParams.get("filename") || "";
 
   if (request.method === "HEAD") {
     const h = new Headers(cors);
@@ -210,6 +249,9 @@ async function handleStream(request, urlObj) {
     const val = upstreamRes.headers.get(hName);
     if (val) outHeaders.set(hName, val);
   }
+  if (isDownload && !outHeaders.has("content-disposition")) {
+    outHeaders.set("Content-Disposition", `attachment; filename="${sanitizeDownloadFilename(dlFilename)}"`);
+  }
   return new Response(upstreamRes.body, {
     status: upstreamRes.status,
     headers: outHeaders
@@ -218,7 +260,11 @@ async function handleStream(request, urlObj) {
 
 async function handleProxy(request, urlObj) {
   const cors = buildCorsHeaders(request, "GET, HEAD, POST, OPTIONS");
-  const targetUrl = validateTargetUrl(urlObj.searchParams.get("url") || urlObj.searchParams.get("u"));
+  let rawTarget = urlObj.searchParams.get("url") || urlObj.searchParams.get("u") || "";
+  if (urlObj.pathname.startsWith("/live2/logo/") || urlObj.pathname.startsWith("/live/logo/")) {
+    rawTarget = `https://vavoo.top${urlObj.pathname}${urlObj.search}`;
+  }
+  const targetUrl = unwrapAndNormalizeTarget(rawTarget);
   if (!targetUrl) {
     return Response.json({ error: "Missing or invalid target url" }, { status: 400, headers: cors });
   }
@@ -230,6 +276,8 @@ async function handleProxy(request, urlObj) {
   } catch {}
 
   const upstreamHeaders = sanitizeForwardHeaders(parsedCustom);
+  const reqRange = request.headers.get("range");
+  if (reqRange) upstreamHeaders.set("Range", reqRange);
   const init = {
     method: request.method,
     headers: upstreamHeaders,
@@ -256,6 +304,11 @@ async function handleProxy(request, urlObj) {
   const outHeaders = new Headers(cors);
   outHeaders.set("Content-Type", ct);
   outHeaders.set("Cache-Control", "no-store");
+  outHeaders.set("X-Final-Url", upstreamRes.url || targetUrl);
+  for (const hName of ["content-range", "accept-ranges", "content-length"]) {
+    const val = upstreamRes.headers.get(hName);
+    if (val) outHeaders.set(hName, val);
+  }
   return new Response(upstreamRes.body, { status: upstreamRes.status, headers: outHeaders });
 }
 
@@ -278,7 +331,12 @@ export default {
       if (urlObj.pathname.startsWith("/api/stream") || urlObj.pathname.startsWith("/stream")) {
         return await handleStream(request, urlObj);
       }
-      if (urlObj.pathname.startsWith("/api/proxy") || urlObj.pathname.startsWith("/proxy")) {
+      if (
+        urlObj.pathname.startsWith("/api/proxy") ||
+        urlObj.pathname.startsWith("/proxy") ||
+        urlObj.pathname.startsWith("/live2/logo/") ||
+        urlObj.pathname.startsWith("/live/logo/")
+      ) {
         return await handleProxy(request, urlObj);
       }
       return Response.json({ error: "Route introuvable" }, { status: 404, headers: cors });
