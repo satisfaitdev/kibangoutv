@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>KibangouTV - Canal+, beIN Sports, Télé Congo, Films & Séries</title>
   
   <!-- Moteur Vuma -->
@@ -16,7 +16,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="KibangouTV">
   <meta name="application-name" content="KibangouTV">
 
@@ -48,6 +48,8 @@
       --text-muted: #8E99A4;
       --sat: env(safe-area-inset-top, 0px);
       --sab: env(safe-area-inset-bottom, 0px);
+      --kib-safe-top: max(var(--kib-sat, 0px), env(safe-area-inset-top, 0px));
+      --kib-safe-bottom: max(0px, env(safe-area-inset-bottom, 0px));
     }
 
     html,
@@ -57,17 +59,16 @@
       padding: 0;
       width: 100%;
       height: 100%;
+      min-height: 100dvh;
       overflow: hidden;
       overscroll-behavior: none;
     }
 
     html.pwa-standalone,
     html.pwa-standalone body {
-      position: fixed !important;
-      inset: 0 !important;
       width: 100% !important;
-      height: 100% !important;
-      min-height: 100% !important;
+      height: 100dvh !important;
+      min-height: 100dvh !important;
       max-height: none !important;
       overflow: hidden !important;
       overscroll-behavior: none !important;
@@ -75,10 +76,10 @@
     }
 
     html.pwa-standalone .app-root {
-      position: fixed !important;
-      inset: 0 !important;
+      position: relative !important;
       width: 100% !important;
-      height: 100% !important;
+      height: 100dvh !important;
+      min-height: 100dvh !important;
       background-color: #0E1318 !important;
     }
 
@@ -132,7 +133,7 @@
       z-index: 20 !important;
       background: #0E1318 !important;
       overflow-y: auto !important;
-      padding: 20px 16px 96px !important;
+      padding: calc(66px + max(var(--kib-sat, 0px), env(safe-area-inset-top, 0px))) 16px calc(96px + env(safe-area-inset-bottom, 0px)) !important;
       box-sizing: border-box !important;
     }
     @media (min-width: 769px) {
@@ -3678,7 +3679,8 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 24px;
+      padding: max(24px, calc(16px + max(var(--kib-sat, 0px), env(safe-area-inset-top, 0px)))) 16px max(24px, calc(16px + env(safe-area-inset-bottom, 0px)));
+      min-height: 100dvh;
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       color: #FFFFFF;
       transition: opacity 0.3s ease, transform 0.3s ease;
@@ -4820,7 +4822,7 @@
   <div id="kib-profile-drawer-backdrop" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.65);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);z-index:99998;opacity:0;transition:opacity 0.25s ease;"></div>
   <aside id="kib-profile-drawer" class="kib-profile-right-drawer" style="display:none;" role="dialog" aria-label="Menu Profil et Famille">
     <!-- Header Drawer -->
-    <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid rgba(255,255,255,0.08);flex-shrink:0;">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:calc(16px + max(var(--kib-sat, 0px), env(safe-area-inset-top, 0px))) max(20px, env(safe-area-inset-right, 0px)) 16px 20px;border-bottom:1px solid rgba(255,255,255,0.08);flex-shrink:0;">
       <div style="font-size:1.05rem;font-weight:800;color:#fff;letter-spacing:-0.01em;">Profil &amp; Famille</div>
       <button type="button" id="kib-drawer-close-btn" style="background:rgba(255,255,255,0.08);border:none;color:#CBD5E1;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background 0.15s;" aria-label="Fermer">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -5039,18 +5041,20 @@
       .kib-picker-card {
         max-width: 100vw !important; max-height: none !important; min-height: 100dvh !important;
         border-radius: 0 !important; border: none !important; box-shadow: none !important;
-        padding: 24px 16px 32px !important; justify-content: flex-start !important; background: #0D1117 !important;
+        padding: calc(22px + max(var(--kib-sat, 0px), env(safe-area-inset-top, 0px))) 16px max(32px, calc(18px + env(safe-area-inset-bottom, 0px))) !important; justify-content: flex-start !important; background: #0D1117 !important;
       }
       #kib-manage-panel {
         padding: 0 !important; background: #0D1117 !important; align-items: stretch !important;
       }
       .kib-manage-card {
         width: 100vw !important; max-height: none !important; min-height: 100dvh !important;
-        border-radius: 0 !important; border: none !important; padding: 20px 16px 32px !important; background: #0D1117 !important;
+        border-radius: 0 !important; border: none !important; padding: calc(22px + max(var(--kib-sat, 0px), env(safe-area-inset-top, 0px))) 16px max(32px, calc(18px + env(safe-area-inset-bottom, 0px))) !important; background: #0D1117 !important;
       }
       #kib-profile-form > div {
         width: 100vw !important; min-height: 100dvh !important; max-height: none !important;
         border-radius: 0 !important; border: none !important; background: #0D1117 !important;
+        padding-top: calc(22px + max(var(--kib-sat, 0px), env(safe-area-inset-top, 0px))) !important;
+        padding-bottom: max(32px, calc(18px + env(safe-area-inset-bottom, 0px))) !important;
       }
       #kib-profile-form {
         padding: 0 !important; align-items: stretch !important;
@@ -6658,7 +6662,7 @@
         overlay.innerHTML = `
           <div class="kib-picker-card">
             <!-- Bouton fermer / retour -->
-            <button id="kib-profile-picker-back" type="button" aria-label="Fermer" style="position:absolute;top:16px;right:16px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#CBD5E1;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .2s;">
+            <button id="kib-profile-picker-back" type="button" aria-label="Fermer" style="position:absolute;top:calc(16px + max(var(--kib-sat, 0px), env(safe-area-inset-top, 0px)));right:max(16px, env(safe-area-inset-right, 0px));background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#CBD5E1;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .2s;">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
 
@@ -7427,9 +7431,12 @@
         const isPortrait = window.innerHeight >= window.innerWidth;
         let targetSat = nativeSat;
         if (isPortrait && maxSide >= 812) {
+          const screenH = window.screen?.height || 0;
+          const statusDelta = Math.max(0, screenH - window.innerHeight);
           if (isStandalone) {
-            const minStand = maxSide >= 920 ? 59 : 50;
-            if (nativeSat < minStand) targetSat = minStand;
+            if (nativeSat === 0 && statusDelta < 16) {
+              targetSat = maxSide >= 920 ? 59 : 50;
+            }
           } else if (nativeSat > 0 && nativeSat < 52 && maxSide >= 920) {
             targetSat = 56;
           } else if (nativeSat === 0 && window.innerHeight >= 800 && !/CriOS|FxiOS|EdgiOS/i.test(ua)) {
@@ -15996,7 +16003,8 @@
       background: rgba(0,0,0,0.92);
       display: none; flex-direction: column;
       align-items: center; justify-content: center;
-      padding: 24px;
+      padding: max(24px, calc(16px + max(var(--kib-sat, 0px), env(safe-area-inset-top, 0px)))) 16px max(24px, calc(16px + env(safe-area-inset-bottom, 0px)));
+      min-height: 100dvh;
     }
     #kib-rewarded-ad-backdrop.open { display: flex; }
     .kib-rewarded-box {
