@@ -7,11 +7,15 @@ import {
   getActiveSharedAccessForMember,
   getDynamicPlansList,
   getDynamicPlansMap,
+  getSyncByEmail,
+  getUserByEmail,
   getUserSubscriptionTier,
   isPersistentStoreConfigured,
   makeReferralCodeForEmail,
   recordReferralSignup,
   resolvePlanById,
+  saveSyncByEmail,
+  saveUserByEmail,
   storeGet,
   storeSet
 } from "./_store.js";
@@ -314,8 +318,7 @@ export async function GET(request) {
       return Response.json({ error: "Non authentifié." }, { status: 401, headers: { ...cors, "Cache-Control": "no-store" } });
     }
     const email = String(tok.email).toLowerCase();
-    const syncMap = (await storeGet(KEY_SYNC, {})) || {};
-    const data = syncMap[email] || { resumeByProfile: {}, favoritesByProfile: {}, prefs: {}, introMarkers: {}, updatedAt: 0 };
+    const data = await getSyncByEmail(email);
     return Response.json({ ok: true, sync: data }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
@@ -883,8 +886,7 @@ export async function POST(request) {
     if (!tok || !tok.email) return Response.json({ error: "Non authentifié." }, { status: 401, headers: cors });
 
     const email = String(tok.email).toLowerCase();
-    const syncMap = (await storeGet(KEY_SYNC, {})) || {};
-    const prev = syncMap[email] || { resumeByProfile: {}, favoritesByProfile: {}, prefs: {}, introMarkers: {}, updatedAt: 0 };
+    const prev = await getSyncByEmail(email);
     const nextResume = { ...(prev.resumeByProfile || {}) };
     if (body?.resumeByProfile && typeof body.resumeByProfile === "object") {
       for (const [pid, list] of Object.entries(body.resumeByProfile)) {
@@ -903,15 +905,15 @@ export async function POST(request) {
     const nextIntros = body?.introMarkers && typeof body.introMarkers === "object"
       ? { ...(prev.introMarkers || {}), ...body.introMarkers }
       : (prev.introMarkers || {});
-    syncMap[email] = {
+    const nextSync = {
       resumeByProfile: nextResume,
       favoritesByProfile: nextFavs,
       prefs: nextPrefs,
       introMarkers: nextIntros,
       updatedAt: Date.now()
     };
-    await storeSet(KEY_SYNC, syncMap);
-    return Response.json({ ok: true, sync: syncMap[email] }, { status: 200, headers: cors });
+    await saveSyncByEmail(email, nextSync);
+    return Response.json({ ok: true, sync: nextSync }, { status: 200, headers: cors });
   }
 
   if (action === "device_revoke") {
@@ -923,12 +925,11 @@ export async function POST(request) {
     const email = String(tok.email).toLowerCase();
     const targetSid = String(body?.sid || "").trim();
     if (!targetSid) return Response.json({ error: "sid requis." }, { status: 400, headers: cors });
-    const users = await loadUsers();
-    const uRec = users[email];
+    const uRec = await getUserByEmail(email);
     if (!uRec) return Response.json({ error: "Compte introuvable." }, { status: 404, headers: cors });
     uRec.activeSessions = (Array.isArray(uRec.activeSessions) ? uRec.activeSessions : []).filter((s) => s !== targetSid);
     if (uRec.sessionMeta && uRec.sessionMeta[targetSid]) delete uRec.sessionMeta[targetSid];
-    await saveUsers(users);
+    await saveUserByEmail(email, uRec);
     return Response.json({ ok: true, revokedSid: targetSid, activeSessions: uRec.activeSessions }, { status: 200, headers: cors });
   }
 

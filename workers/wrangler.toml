@@ -1,0 +1,8 @@
+name = "kibangou-stream"
+main = "stream-worker.js"
+compatibility_date = "2026-12-01"
+
+# Optionnel : décommente après déploiement si tu ajoutes un sous-domaine stream.kibangoutv.online sur Cloudflare DNS
+# routes = [
+#   { pattern = "stream.kibangoutv.online/*", zone_name = "kibangoutv.online" }
+# ]

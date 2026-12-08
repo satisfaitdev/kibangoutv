@@ -212,27 +212,173 @@ function getRedisCreds() {
   return url && token ? { url, token } : null;
 }
 
+function getSupabaseCreds() {
+  const url = (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/+$/, "");
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || "";
+  return url && key ? { url, key } : null;
+}
+
+export function isSupabaseConfigured() {
+  return Boolean(getSupabaseCreds());
+}
+
 export function isPersistentStoreConfigured() {
-  return Boolean(getRedisCreds());
+  return Boolean(getSupabaseCreds() || getRedisCreds());
+}
+
+const SB_MAP_TABLES = Object.freeze({
+  [KEY_USERS]: { table: "kib_users", pk: "email" },
+  [KEY_WALLETS]: { table: "kib_wallets", pk: "email" },
+  [KEY_SYNC]: { table: "kib_user_sync", pk: "email" },
+  [KEY_REFERRALS]: { table: "kib_referrals", pk: "sponsor_email" },
+  [KEY_SUB_SHARES]: { table: "kib_sub_shares", pk: "owner_email" },
+  [KEY_AMBASSADOR_PAYOUTS]: { table: "kib_ambassador_payouts", pk: "email" }
+});
+
+async function sbRest(creds, pathAndQuery, init = {}) {
+  const res = await fetch(`${creds.url}/rest/v1/${pathAndQuery}`, {
+    method: init.method || "GET",
+    headers: {
+      apikey: creds.key,
+      Authorization: `Bearer ${creds.key}`,
+      "Content-Type": "application/json",
+      ...(init.headers || {})
+    },
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    cache: "no-store"
+  });
+  return res;
+}
+
+async function redisGetDirect(key) {
+  const creds = getRedisCreds();
+  if (!creds) return { found: false, value: null };
+  try {
+    const res = await fetch(`${creds.url}/get/${encodeURIComponent(key)}`, {
+      headers: { Authorization: `Bearer ${creds.token}` },
+      cache: "no-store"
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && typeof data.result === "string") {
+        return { found: true, value: JSON.parse(data.result) };
+      }
+    }
+  } catch {}
+  return { found: false, value: null };
+}
+
+async function sbWriteCollection(creds, key, value, ttlSec = 0) {
+  const mapSpec = SB_MAP_TABLES[key];
+  if (mapSpec && value && typeof value === "object" && !Array.isArray(value)) {
+    const nowIso = new Date().toISOString();
+    const rows = Object.entries(value)
+      .filter(([k]) => Boolean(k))
+      .map(([k, v]) => {
+        const cleanPk = String(k).trim().toLowerCase();
+        const row = { [mapSpec.pk]: cleanPk, data: v, updated_at: nowIso };
+        if (key === KEY_USERS) {
+          row.referral_code = v?.referralCode || makeReferralCodeForEmail(cleanPk);
+        }
+        return row;
+      });
+    for (let i = 0; i < rows.length; i += 200) {
+      const chunk = rows.slice(i, i + 200);
+      const res = await sbRest(creds, `${mapSpec.table}?on_conflict=${mapSpec.pk}`, {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: chunk
+      });
+      if (!res.ok) return { ok: false, status: res.status };
+    }
+    return { ok: true, status: 200 };
+  }
+
+  if (key === KEY_TXNS && Array.isArray(value)) {
+    const rows = value
+      .filter((t) => t && t.id)
+      .map((t) => ({
+        id: String(t.id),
+        email: String(t.email || "").trim().toLowerCase(),
+        ref: t.ref ? String(t.ref) : null,
+        ts: Number(t.ts || t.date || Date.now()),
+        data: t
+      }));
+    for (let i = 0; i < rows.length; i += 200) {
+      const chunk = rows.slice(i, i + 200);
+      const res = await sbRest(creds, "kib_wallet_txns?on_conflict=id", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: chunk
+      });
+      if (!res.ok) return { ok: false, status: res.status };
+    }
+    return { ok: true, status: 200 };
+  }
+
+  const expiresAt = ttlSec > 0 ? new Date(Date.now() + ttlSec * 1000).toISOString() : null;
+  const res = await sbRest(creds, "kib_kv_store?on_conflict=key", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: [{ key, value, expires_at: expiresAt, updated_at: new Date().toISOString() }]
+  });
+  return { ok: res.ok, status: res.status };
+}
+
+async function sbReadCollection(creds, key) {
+  const mapSpec = SB_MAP_TABLES[key];
+  if (mapSpec) {
+    const res = await sbRest(creds, `${mapSpec.table}?select=${mapSpec.pk},data&limit=5000`);
+    if (!res.ok) return { ok: false, empty: true, value: null };
+    const rows = await res.json();
+    if (!Array.isArray(rows) || rows.length === 0) return { ok: true, empty: true, value: {} };
+    const out = {};
+    for (const r of rows) {
+      if (r && r[mapSpec.pk]) out[r[mapSpec.pk]] = r.data;
+    }
+    return { ok: true, empty: false, value: out };
+  }
+
+  if (key === KEY_TXNS) {
+    const res = await sbRest(creds, `kib_wallet_txns?select=data&order=ts.desc&limit=${MAX_TXNS}`);
+    if (!res.ok) return { ok: false, empty: true, value: null };
+    const rows = await res.json();
+    if (!Array.isArray(rows) || rows.length === 0) return { ok: true, empty: true, value: [] };
+    return { ok: true, empty: false, value: rows.map((r) => r.data).filter(Boolean) };
+  }
+
+  const res = await sbRest(creds, `kib_kv_store?key=eq.${encodeURIComponent(key)}&select=value,expires_at&limit=1`);
+  if (!res.ok) return { ok: false, empty: true, value: null };
+  const rows = await res.json();
+  if (!Array.isArray(rows) || rows.length === 0) return { ok: true, empty: true, value: null };
+  const row = rows[0];
+  if (row.expires_at && new Date(row.expires_at).getTime() <= Date.now()) {
+    return { ok: true, empty: true, value: null };
+  }
+  return { ok: true, empty: false, value: row.value };
 }
 
 export async function storeGet(key, fallback = null) {
-  const creds = getRedisCreds();
-  if (creds) {
+  const sb = getSupabaseCreds();
+  if (sb) {
     try {
-      const res = await fetch(`${creds.url}/get/${encodeURIComponent(key)}`, {
-        headers: { Authorization: `Bearer ${creds.token}` },
-        cache: "no-store"
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data && typeof data.result === "string") {
-          return JSON.parse(data.result);
+      const sbRes = await sbReadCollection(sb, key);
+      if (sbRes.ok && !sbRes.empty && sbRes.value !== null && sbRes.value !== undefined) {
+        return sbRes.value;
+      }
+      if (sbRes.ok && sbRes.empty) {
+        const legacy = await redisGetDirect(key);
+        if (legacy.found && legacy.value !== null && legacy.value !== undefined) {
+          await sbWriteCollection(sb, key, legacy.value).catch(() => {});
+          return legacy.value;
         }
         return fallback;
       }
     } catch {}
   }
+
+  const legacy = await redisGetDirect(key);
+  if (legacy.found) return legacy.value;
 
   try {
     const file = path.join(TMP_DIR, `${key.replace(/[^a-zA-Z0-9_-]/g, "_")}.json`);
@@ -245,10 +391,21 @@ export async function storeGet(key, fallback = null) {
 
 export async function storeSet(key, value, ttlSec = 0) {
   const serialized = JSON.stringify(value);
+  const sb = getSupabaseCreds();
+  let sbOk = false;
+  let sbStatus = 0;
+  if (sb) {
+    try {
+      const r = await sbWriteCollection(sb, key, value, ttlSec);
+      sbOk = r.ok;
+      sbStatus = r.status;
+    } catch {}
+  }
+
   const creds = getRedisCreds();
   let redisOk = false;
   let redisStatus = 0;
-  if (creds) {
+  if (creds && (!sb || !sbOk)) {
     try {
       const cmd = ttlSec > 0
         ? ["SET", key, serialized, "EX", String(ttlSec)]
@@ -271,7 +428,87 @@ export async function storeSet(key, value, ttlSec = 0) {
     const file = path.join(TMP_DIR, `${key.replace(/[^a-zA-Z0-9_-]/g, "_")}.json`);
     fs.writeFileSync(file, serialized, "utf-8");
   } catch {}
-  return { redisOk, redisStatus };
+  return { ok: sbOk || redisOk, supabaseOk: sbOk, supabaseStatus: sbStatus, redisOk, redisStatus };
+}
+
+export async function getUserByEmail(email) {
+  const clean = String(email || "").trim().toLowerCase();
+  if (!clean) return null;
+  const sb = getSupabaseCreds();
+  if (sb) {
+    try {
+      const res = await sbRest(sb, `kib_users?email=eq.${encodeURIComponent(clean)}&select=data&limit=1`);
+      if (res.ok) {
+        const rows = await res.json();
+        if (Array.isArray(rows) && rows[0]?.data) return rows[0].data;
+      }
+    } catch {}
+  }
+  const users = (await storeGet(KEY_USERS, {})) || {};
+  return users[clean] || null;
+}
+
+export async function saveUserByEmail(email, userRec) {
+  const clean = String(email || "").trim().toLowerCase();
+  if (!clean || !userRec) return false;
+  const sb = getSupabaseCreds();
+  if (sb) {
+    try {
+      const res = await sbRest(sb, "kib_users?on_conflict=email", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: [{
+          email: clean,
+          referral_code: userRec.referralCode || makeReferralCodeForEmail(clean),
+          data: userRec,
+          updated_at: new Date().toISOString()
+        }]
+      });
+      if (res.ok) return true;
+    } catch {}
+  }
+  const users = (await storeGet(KEY_USERS, {})) || {};
+  users[clean] = userRec;
+  await storeSet(KEY_USERS, users);
+  return true;
+}
+
+export async function getSyncByEmail(email) {
+  const clean = String(email || "").trim().toLowerCase();
+  const empty = { resumeByProfile: {}, favoritesByProfile: {}, prefs: {}, introMarkers: {}, updatedAt: 0 };
+  if (!clean) return empty;
+  const sb = getSupabaseCreds();
+  if (sb) {
+    try {
+      const res = await sbRest(sb, `kib_user_sync?email=eq.${encodeURIComponent(clean)}&select=data&limit=1`);
+      if (res.ok) {
+        const rows = await res.json();
+        if (Array.isArray(rows) && rows[0]?.data) return rows[0].data;
+      }
+    } catch {}
+  }
+  const syncMap = (await storeGet(KEY_SYNC, {})) || {};
+  return syncMap[clean] || empty;
+}
+
+export async function saveSyncByEmail(email, syncRec) {
+  const clean = String(email || "").trim().toLowerCase();
+  if (!clean || !syncRec) return false;
+  const sb = getSupabaseCreds();
+  if (sb) {
+    try {
+      const res = await sbRest(sb, "kib_user_sync?on_conflict=email", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: [{ email: clean, data: syncRec, updated_at: new Date().toISOString() }]
+      });
+      if (res.ok) return true;
+    } catch {}
+  }
+  const syncMap = (await storeGet(KEY_SYNC, {})) || {};
+  syncMap[clean] = syncRec;
+  await storeSet(KEY_SYNC, syncMap);
+  return true;
 }
 
 export function makeReferralCodeForEmail(email) {
@@ -310,6 +547,30 @@ export async function creditWalletCoinsIdempotent(email, amount, note, type, ref
   const cleanEmail = String(email || "").trim().toLowerCase();
   if (!cleanEmail || amount <= 0) return false;
 
+  const now = Date.now();
+  const txId = `tx_${now}_${crypto.randomBytes(4).toString("hex")}`;
+  const sb = getSupabaseCreds();
+  if (sb) {
+    try {
+      const res = await sbRest(sb, "rpc/kib_credit_coins_idempotent", {
+        method: "POST",
+        body: {
+          p_id: txId,
+          p_email: cleanEmail,
+          p_amount: Math.round(Number(amount)),
+          p_type: String(type || "reward"),
+          p_note: String(note || ""),
+          p_ref: ref ? String(ref) : null,
+          p_ts: now
+        }
+      });
+      if (res.ok) {
+        const result = await res.json();
+        return Boolean(result);
+      }
+    } catch {}
+  }
+
   const txns = (await storeGet(KEY_TXNS, [])) || [];
   if (ref && Array.isArray(txns) && txns.some((t) => t && t.ref === ref)) {
     return false;
@@ -329,10 +590,9 @@ export async function creditWalletCoinsIdempotent(email, amount, note, type, ref
   wallets[cleanEmail] = wallet;
   await storeSet(KEY_WALLETS, wallets);
 
-  const now = Date.now();
   const list = Array.isArray(txns) ? txns : [];
   list.unshift({
-    id: `tx_${now}_${crypto.randomBytes(4).toString("hex")}`,
+    id: txId,
     email: cleanEmail,
     type,
     coins: +amount,
