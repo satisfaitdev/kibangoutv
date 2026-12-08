@@ -71,6 +71,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (android.os.Build.VERSION.SDK_INT >= 21) {
+            getWindow().setStatusBarColor(Color.parseColor("#0E1318"));
+            getWindow().setNavigationBarColor(Color.parseColor("#0E1318"));
+        }
         rootLayout = new FrameLayout(this);
         rootLayout.setBackgroundColor(Color.parseColor("#0E1318"));
 

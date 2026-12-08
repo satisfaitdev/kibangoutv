@@ -172,7 +172,24 @@ export async function GET(request) {
 
   if (action === "rates") {
     const r = await saspayFetch("/pricing/my-rates/");
-    return Response.json(r.data, { status: r.status, headers: { ...cors, "Cache-Control": "no-store" } });
+    const rawList = Array.isArray(r.data?.data) ? r.data.data : (Array.isArray(r.data?.rates) ? r.data.rates : []);
+    const iso3To2 = { COG: "CG", COD: "CD", CIV: "CI", CMR: "CM", SEN: "SN", GAB: "GA", BEN: "BJ", MLI: "ML", BFA: "BF", TGO: "TG", NER: "NE", GIN: "GN" };
+    const normalized = rawList.map((rt) => {
+      let cc = String(rt?.country_code || rt?.country || "").trim().toUpperCase();
+      if (iso3To2[cc]) cc = iso3To2[cc];
+      if (!cc && /congo.*brazza|^congo$/i.test(String(rt?.country_name || ""))) cc = "CG";
+      return { ...rt, country_code: cc || rt?.country_code, country: cc || rt?.country };
+    });
+    const fallbackCongo = [
+      { country_code: "CG", country_name: "Congo-Brazzaville", currency: "XAF", network_code: "mtn_cg", network_name: "MTN Mobile Money", payin: { available: true } },
+      { country_code: "CG", country_name: "Congo-Brazzaville", currency: "XAF", network_code: "airtel_cg", network_name: "Airtel Money", payin: { available: true } }
+    ];
+    const hasCg = normalized.some((rt) => String(rt.country_code || "").toUpperCase() === "CG");
+    const merged = hasCg ? normalized : [...fallbackCongo, ...normalized];
+    return Response.json(
+      { ...(typeof r.data === "object" && r.data ? r.data : {}), ok: true, data: merged },
+      { status: 200, headers: { ...cors, "Cache-Control": "no-store" } }
+    );
   }
 
   if (action === "verify") {

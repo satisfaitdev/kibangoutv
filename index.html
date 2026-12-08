@@ -8,7 +8,7 @@
   <!-- Moteur Vuma -->
   <link rel="stylesheet" href="https://vuma.mx/latest/style.css">
   <link rel="icon" href="/logo.webp" type="image/webp">
-  <meta name="theme-color" content="#E50914">
+  <meta name="theme-color" content="#0E1318">
   
   <!-- PWA Manifest & Icônes App -->
   <link rel="manifest" href="/manifest.webmanifest">
@@ -46,6 +46,40 @@
       --surface-dark: #151C24;
       --surface-border: #232D38;
       --text-muted: #8E99A4;
+      --sat: env(safe-area-inset-top, 0px);
+      --sab: env(safe-area-inset-bottom, 0px);
+    }
+
+    html,
+    body {
+      background-color: #0E1318 !important;
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
+    html.pwa-standalone,
+    html.pwa-standalone body {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      min-height: 100% !important;
+      max-height: none !important;
+      overflow: hidden !important;
+      overscroll-behavior: none !important;
+      background-color: #0E1318 !important;
+    }
+
+    html.pwa-standalone .app-root {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      background-color: #0E1318 !important;
     }
 
     /* Masquer l'option Social dans la sidebar et la bottom nav */
@@ -368,10 +402,10 @@
         top: 0;
         left: 0;
         right: 0;
-        height: calc(54px + var(--sat, 0px));
-        padding-top: var(--sat, 0px);
-        padding-left: 12px;
-        padding-right: 12px;
+        height: calc(54px + max(var(--kib-sat, 0px), var(--sat, 0px), env(safe-area-inset-top, 0px)));
+        padding-top: max(var(--kib-sat, 0px), var(--sat, 0px), env(safe-area-inset-top, 0px));
+        padding-left: max(12px, env(safe-area-inset-left, 0px));
+        padding-right: max(12px, env(safe-area-inset-right, 0px));
         align-items: center;
         justify-content: space-between;
         background: rgba(14, 19, 24, 0.28);
@@ -393,12 +427,12 @@
       }
 
       .app-root > .main {
-        padding-top: calc(54px + var(--sat, 0px)) !important;
+        padding-top: calc(54px + max(var(--kib-sat, 0px), var(--sat, 0px), env(safe-area-inset-top, 0px))) !important;
         box-sizing: border-box !important;
       }
 
       .sidebar {
-        top: calc(54px + var(--sat, 0px) + min(var(--host-solid-top, 0px), var(--rail-gap, 14px))) !important;
+        top: calc(54px + max(var(--kib-sat, 0px), var(--sat, 0px), env(safe-area-inset-top, 0px)) + min(var(--host-solid-top, 0px), var(--rail-gap, 14px))) !important;
       }
     }
 
@@ -408,10 +442,10 @@
       top: 0;
       left: 0;
       right: 0;
-      height: calc(54px + var(--sat, 0px));
-      padding-top: var(--sat, 0px);
-      padding-left: 12px;
-      padding-right: 12px;
+      height: calc(54px + max(var(--kib-sat, 0px), var(--sat, 0px), env(safe-area-inset-top, 0px)));
+      padding-top: max(var(--kib-sat, 0px), var(--sat, 0px), env(safe-area-inset-top, 0px));
+      padding-left: max(12px, env(safe-area-inset-left, 0px));
+      padding-right: max(12px, env(safe-area-inset-right, 0px));
       align-items: center;
       justify-content: space-between;
       background: rgba(14, 19, 24, 0.28);
@@ -423,12 +457,12 @@
     }
 
     html.pwa-standalone .app-root > .main {
-      padding-top: calc(54px + var(--sat, 0px)) !important;
+      padding-top: calc(54px + max(var(--kib-sat, 0px), var(--sat, 0px), env(safe-area-inset-top, 0px))) !important;
       box-sizing: border-box !important;
     }
 
     html.pwa-standalone .sidebar {
-      top: calc(54px + var(--sat, 0px) + min(var(--host-solid-top, 0px), var(--rail-gap, 14px))) !important;
+      top: calc(54px + max(var(--kib-sat, 0px), var(--sat, 0px), env(safe-area-inset-top, 0px)) + min(var(--host-solid-top, 0px), var(--rail-gap, 14px))) !important;
     }
 
     @media (max-width: 768px) {
@@ -467,7 +501,7 @@
     }
     #kib-mobile-vod-tabs {
       position: fixed;
-      top: calc(62px + var(--sat, 0px));
+      top: calc(62px + max(var(--kib-sat, 0px), var(--sat, 0px), env(safe-area-inset-top, 0px)));
       left: 50%;
       transform: translateX(-50%);
       z-index: 9990;
@@ -541,7 +575,7 @@
     }
     @media (max-width: 768px) {
       body.kib-has-vod-tabs #kibangou-catalogs-page {
-        padding-top: calc(122px + var(--sat, 0px)) !important;
+        padding-top: calc(122px + max(var(--kib-sat, 0px), var(--sat, 0px), env(safe-area-inset-top, 0px))) !important;
       }
       body.kib-has-vod-tabs .cached-view.view-active .catalog-view {
         padding-top: 64px !important;
@@ -559,7 +593,7 @@
     }
     #kib-adult-tabs {
       position: fixed;
-      top: calc(62px + var(--sat, 0px));
+      top: calc(62px + max(var(--kib-sat, 0px), var(--sat, 0px), env(safe-area-inset-top, 0px)));
       left: 50%;
       transform: translateX(-50%);
       z-index: 9990;
@@ -4737,7 +4771,12 @@
       <div id="view-tv-pair" style="width:100%; display:none; flex-direction:column; align-items:center; text-align:center;">
         <div class="auth-title">Connexion TV rapide</div>
         <div class="auth-subtitle">Scannez ce QR Code avec votre téléphone connecté ou entrez le code dans Profil → Lier une TV</div>
-        <img id="tv-pair-qr" alt="QR Code TV" style="width:180px;height:180px;border-radius:14px;background:#fff;padding:8px;margin:12px 0;" />
+        <div style="position:relative;width:196px;height:196px;border-radius:16px;background:#fff;padding:10px;margin:12px 0;box-sizing:border-box;display:flex;align-items:center;justify-content:center;box-shadow:0 12px 32px rgba(0,0,0,0.45);">
+          <img id="tv-pair-qr" alt="QR Code TV KibangouTV" style="width:100%;height:100%;display:block;border-radius:8px;object-fit:contain;" />
+          <div aria-hidden="true" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:11px;background:#fff;padding:3px;box-shadow:0 2px 10px rgba(0,0,0,0.32);display:flex;align-items:center;justify-content:center;">
+            <img src="/assets/splash/logo-main.webp" alt="" style="width:100%;height:100%;border-radius:8px;object-fit:cover;background:#0B0F14;" />
+          </div>
+        </div>
         <div id="tv-pair-code" style="font-family:monospace;font-size:1.75rem;font-weight:800;letter-spacing:6px;color:#E50914;margin-bottom:8px;">------</div>
         <div id="tv-pair-status" style="font-size:0.84rem;color:#94A3B8;">En attente de validation depuis votre téléphone...</div>
       </div>
@@ -6062,16 +6101,54 @@
         const openTvLinkModalFromDrawer = () => {
           toggleDrawer(false);
           document.getElementById("kib-tv-link-modal")?.remove();
+          let qrStream = null;
+          let qrScanTimer = null;
+          const stopQrCamera = () => {
+            if (qrScanTimer) { clearInterval(qrScanTimer); qrScanTimer = null; }
+            if (qrStream) {
+              try { qrStream.getTracks().forEach((t) => t.stop()); } catch {}
+              qrStream = null;
+            }
+            const camWrap = document.getElementById("kib-tv-qr-cam-wrap");
+            if (camWrap) camWrap.style.display = "none";
+          };
+          const extractTvCodeFromScan = (rawVal) => {
+            const s = String(rawVal || "").trim();
+            if (!s) return "";
+            try {
+              const u = new URL(s);
+              const q = u.searchParams.get("tv_pair") || u.searchParams.get("code");
+              if (q) return q.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+            } catch {}
+            const m = s.match(/tv_pair=([A-Za-z0-9]{4,10})/i) || s.match(/\b([A-Z0-9]{5,8})\b/i);
+            return m ? m[1].toUpperCase() : "";
+          };
+
           const m = document.createElement("div");
           m.id = "kib-tv-link-modal";
-          m.style.cssText = "position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,0.75);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:18px;";
+          m.style.cssText = "position:fixed;inset:0;z-index:100025;background:rgba(0,0,0,0.78);backdrop-filter:blur(10px);display:flex;align-items:flex-end;justify-content:center;padding:0;";
           m.innerHTML = `
-            <div style="width:100%;max-width:390px;background:#151C24;border:1px solid rgba(255,255,255,0.12);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 50px rgba(0,0,0,0.7);">
+            <div style="width:100%;max-width:460px;background:#151C24;border:1px solid rgba(255,255,255,0.12);border-radius:22px 22px 0 0;padding:10px 20px max(22px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;box-shadow:0 -14px 44px rgba(0,0,0,0.75);max-height:88dvh;overflow-y:auto;">
+              <div style="width:40px;height:4px;border-radius:999px;background:rgba(255,255,255,0.2);margin:2px auto 4px;"></div>
               <div style="display:flex;align-items:center;justify-content:space-between;">
                 <strong style="color:#fff;font-size:1.02rem;">Liaison Smart TV</strong>
                 <button type="button" id="kib-tv-modal-close" style="background:rgba(255,255,255,0.08);border:none;color:#CBD5E1;width:30px;height:30px;border-radius:50%;cursor:pointer;">✕</button>
               </div>
-              <div style="font-size:0.8rem;color:#94A3B8;">Entrez le code affiché sur votre téléviseur pour connecter votre compte.</div>
+              <div style="font-size:0.8rem;color:#94A3B8;">Scannez le QR Code affiché sur la TV ou entrez le code à 6 caractères.</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" id="kib-tv-qr-scan-btn" style="flex:1;min-width:150px;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 12px;border-radius:10px;border:1px solid rgba(229,9,20,0.45);background:rgba(229,9,20,0.14);color:#fff;font-size:0.84rem;font-weight:700;cursor:pointer;">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="4" height="4"/><rect x="13" y="7" width="4" height="4"/><rect x="7" y="13" width="4" height="4"/><rect x="13" y="13" width="4" height="4"/></svg>
+                  <span>Scanner le QR Code</span>
+                </button>
+                <label style="display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.06);color:#CBD5E1;font-size:0.8rem;font-weight:700;cursor:pointer;">
+                  <input type="file" id="kib-tv-qr-file" accept="image/*" capture="environment" style="display:none;" />
+                  <span>Photo QR</span>
+                </label>
+              </div>
+              <div id="kib-tv-qr-cam-wrap" style="display:none;position:relative;border-radius:14px;overflow:hidden;background:#0B0F14;border:1px solid rgba(229,9,20,0.45);">
+                <video id="kib-tv-qr-video" autoplay playsinline muted style="width:100%;max-height:220px;object-fit:cover;display:block;"></video>
+                <button type="button" id="kib-tv-qr-cam-stop" style="position:absolute;top:8px;right:8px;padding:5px 10px;border-radius:999px;border:none;background:rgba(0,0,0,0.72);color:#fff;font-size:0.74rem;font-weight:700;cursor:pointer;">Fermer caméra</button>
+              </div>
               <div style="display:flex;gap:8px;">
                 <input type="text" id="kib-tv-modal-code" maxlength="8" placeholder="Code TV (ex: A1B2C3)" style="padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.06);color:#fff;font-size:0.88rem;flex:1;min-width:0;text-transform:uppercase;">
                 <button type="button" id="kib-tv-modal-submit" style="padding:10px 14px;border-radius:10px;border:none;background:#E50914;color:#fff;font-size:0.84rem;font-weight:700;cursor:pointer;white-space:nowrap;">Lier la TV</button>
@@ -6082,34 +6159,122 @@
           document.body.appendChild(m);
           const codeIn = m.querySelector("#kib-tv-modal-code");
           const msgEl = m.querySelector("#kib-tv-modal-msg");
+          const showMsg = (txt, color = "#94A3B8") => {
+            if (!msgEl) return;
+            msgEl.style.display = "block";
+            msgEl.style.color = color;
+            msgEl.textContent = txt;
+          };
           const submitFn = async () => {
             const code = (codeIn?.value || "").trim().toUpperCase();
             if (!code) return;
-            if (msgEl) { msgEl.style.display = "block"; msgEl.style.color = "#94A3B8"; msgEl.textContent = "Liaison en cours..."; }
+            showMsg("Liaison en cours...", "#94A3B8");
             try {
               const r = await fetch("/api/auth?action=tv_pair_confirm", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: window.__kibAuthHeaders({ "Content-Type": "application/json" }),
                 credentials: "same-origin",
                 body: JSON.stringify({ code })
               });
               const j = await r.json().catch(() => ({}));
-              if (msgEl) {
-                msgEl.style.display = "block";
-                msgEl.style.color = r.ok ? "#4ADE80" : "#F87171";
-                msgEl.textContent = r.ok ? "TV liée à votre compte !" : (j.error || "Code TV invalide.");
+              showMsg(r.ok ? "TV liée à votre compte !" : (j.error || "Code TV invalide."), r.ok ? "#4ADE80" : "#F87171");
+              if (r.ok) {
+                stopQrCamera();
+                if (codeIn) codeIn.value = "";
               }
-              if (r.ok && codeIn) codeIn.value = "";
             } catch {
-              if (msgEl) {
-                msgEl.style.display = "block";
-                msgEl.style.color = "#F87171";
-                msgEl.textContent = "Erreur réseau lors de la liaison TV.";
-              }
+              showMsg("Erreur réseau lors de la liaison TV.", "#F87171");
             }
           };
-          m.querySelector("#kib-tv-modal-close")?.addEventListener("click", () => m.remove());
-          m.addEventListener("click", (ev) => { if (ev.target === m) m.remove(); });
+
+          const ensureQrDecoder = async () => {
+            if (typeof window.BarcodeDetector === "function") {
+              try {
+                const det = new window.BarcodeDetector({ formats: ["qr_code"] });
+                return async (src) => {
+                  const codes = await det.detect(src);
+                  return codes?.[0]?.rawValue || "";
+                };
+              } catch {}
+            }
+            if (!window.jsQR) {
+              await new Promise((resolve) => {
+                const s = document.createElement("script");
+                s.src = "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js";
+                s.onload = resolve;
+                s.onerror = resolve;
+                document.head.appendChild(s);
+              });
+            }
+            const cvs = document.createElement("canvas");
+            const ctx2d = cvs.getContext("2d", { willReadFrequently: true });
+            return async (src) => {
+              if (!window.jsQR || !ctx2d) return "";
+              const w = src.videoWidth || src.naturalWidth || src.width || 0;
+              const h = src.videoHeight || src.naturalHeight || src.height || 0;
+              if (!w || !h) return "";
+              cvs.width = w;
+              cvs.height = h;
+              ctx2d.drawImage(src, 0, 0, w, h);
+              const imgData = ctx2d.getImageData(0, 0, w, h);
+              const res = window.jsQR(imgData.data, w, h);
+              return res?.data || "";
+            };
+          };
+
+          m.querySelector("#kib-tv-qr-scan-btn")?.addEventListener("click", async () => {
+            if (!navigator.mediaDevices?.getUserMedia) {
+              showMsg("Caméra indisponible : utilisez le bouton Photo QR ou saisissez le code.", "#F59E0B");
+              return;
+            }
+            try {
+              qrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } } });
+              const camWrap = m.querySelector("#kib-tv-qr-cam-wrap");
+              const camVid = m.querySelector("#kib-tv-qr-video");
+              if (camWrap && camVid) {
+                camVid.srcObject = qrStream;
+                camWrap.style.display = "block";
+                const decodeFn = await ensureQrDecoder();
+                showMsg("Pointez la caméra vers le QR Code TV...", "#94A3B8");
+                qrScanTimer = setInterval(async () => {
+                  if (!camVid || camVid.readyState < 2) return;
+                  const raw = await decodeFn(camVid).catch(() => "");
+                  const parsedCode = extractTvCodeFromScan(raw);
+                  if (parsedCode) {
+                    stopQrCamera();
+                    if (codeIn) codeIn.value = parsedCode;
+                    await submitFn();
+                  }
+                }, 350);
+              }
+            } catch {
+              showMsg("Permission caméra refusée : utilisez « Photo QR » ou entrez le code manuellement.", "#F87171");
+            }
+          });
+          m.querySelector("#kib-tv-qr-cam-stop")?.addEventListener("click", stopQrCamera);
+          m.querySelector("#kib-tv-qr-file")?.addEventListener("change", async (ev) => {
+            const file = ev.target?.files?.[0];
+            if (!file) return;
+            const img = new Image();
+            const objUrl = URL.createObjectURL(file);
+            img.onload = async () => {
+              const decodeFn = await ensureQrDecoder();
+              const raw = await decodeFn(img).catch(() => "");
+              URL.revokeObjectURL(objUrl);
+              const parsedCode = extractTvCodeFromScan(raw);
+              if (parsedCode) {
+                if (codeIn) codeIn.value = parsedCode;
+                await submitFn();
+              } else {
+                showMsg("Aucun QR Code détecté sur cette image.", "#F87171");
+              }
+            };
+            img.src = objUrl;
+          });
+
+          const closeTvModal = () => { stopQrCamera(); m.remove(); };
+          m.querySelector("#kib-tv-modal-close")?.addEventListener("click", closeTvModal);
+          m.addEventListener("click", (ev) => { if (ev.target === m) closeTvModal(); });
           m.querySelector("#kib-tv-modal-submit")?.addEventListener("click", submitFn);
           codeIn?.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); submitFn(); } });
           setTimeout(() => codeIn?.focus(), 60);
@@ -6332,7 +6497,9 @@
               }
             }
           }
-        } catch {}
+        } catch {} finally {
+          window.__kibAuthSyncDone = true;
+        }
       })();
 
       const isTvDevice = (
@@ -6357,7 +6524,7 @@
           const { code, pairUrl } = await r.json();
           if (!code) return;
           document.getElementById("tv-pair-code").textContent = code;
-          document.getElementById("tv-pair-qr").src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(pairUrl)}`;
+          document.getElementById("tv-pair-qr").src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&ecc=H&margin=0&data=${encodeURIComponent(pairUrl)}`;
           tvPollTimer = setInterval(async () => {
             try {
               const sr = await fetch(`/api/auth?action=tv_pair_status&code=${encodeURIComponent(code)}`, { credentials: "same-origin", cache: "no-store" });
@@ -6477,10 +6644,12 @@
 
         const canAddExtraProfile = profiles.length === 0 || (typeof window.__kibHasPlanFeature === "function" && window.__kibHasPlanFeature("multi_profile"));
         const maxProfilesAllowed = canAddExtraProfile ? Math.max(1, Number(u.maxProfiles || tierInfo?.maxProfiles || (tierInfo?.key === "vip" ? 5 : 3))) : 1;
-        const addBtn = profiles.length < maxProfilesAllowed ? `
-          <div class="kib-pcard" id="kib-add-profile-btn" style="display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;padding:12px;border-radius:16px;transition:transform .2s,background .2s;" onmouseover="this.style.transform='scale(1.04)';this.style.background='rgba(255,255,255,0.06)'" onmouseout="this.style.transform='scale(1)';this.style.background='transparent'">
-            <div style="width:88px;height:88px;border-radius:50%;background:rgba(255,255,255,0.04);border:2px dashed rgba(255,255,255,0.24);display:flex;align-items:center;justify-content:center;color:#94a3b8;transition:border-color .2s;">
+        const showAddTile = profiles.length === 0 || (profiles.length < 5 && (!canAddExtraProfile || profiles.length < maxProfilesAllowed));
+        const addBtn = showAddTile ? `
+          <div class="kib-pcard" id="kib-add-profile-btn" style="display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;padding:12px;border-radius:16px;transition:transform .2s,background .2s;position:relative;" onmouseover="this.style.transform='scale(1.04)';this.style.background='rgba(255,255,255,0.06)'" onmouseout="this.style.transform='scale(1)';this.style.background='transparent'">
+            <div style="position:relative;width:88px;height:88px;border-radius:50%;background:rgba(255,255,255,0.04);border:2px dashed ${!canAddExtraProfile ? "rgba(229,9,20,0.48)" : "rgba(255,255,255,0.24)"};display:flex;align-items:center;justify-content:center;color:${!canAddExtraProfile ? "#FCA5A5" : "#94a3b8"};transition:border-color .2s;">
               <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              ${!canAddExtraProfile && profiles.length > 0 ? `<span style="position:absolute;bottom:-4px;background:#E50914;color:#fff;font-size:0.56rem;font-weight:800;padding:2px 6px;border-radius:999px;letter-spacing:0.4px;">PRO</span>` : ""}
             </div>
             <span style="color:#94a3b8;font-size:14px;font-weight:600;">${profiles.length === 0 ? "Créer mon profil" : "Ajouter"}</span>
           </div>` : "";
@@ -7239,8 +7408,46 @@
     const SVG_USER_PROFILE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>`;
     const SVG_DOWNLOAD = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>`;
 
+    function syncIosSafeAreaTop(isStandalone) {
+      try {
+        const ua = navigator.userAgent || "";
+        const isIphone = /iPhone|iPod/i.test(ua);
+        if (!isIphone) {
+          document.documentElement.style.removeProperty("--kib-sat");
+          return;
+        }
+        const probe = document.createElement("div");
+        probe.style.cssText = "position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top,0px);visibility:hidden;pointer-events:none;";
+        document.documentElement.appendChild(probe);
+        const nativeSat = probe.getBoundingClientRect().height || 0;
+        probe.remove();
+
+        const maxSide = Math.max(window.screen?.height || 0, window.screen?.width || 0);
+        const isPortrait = window.innerHeight >= window.innerWidth;
+        let targetSat = nativeSat;
+        if (isPortrait && maxSide >= 812) {
+          if (isStandalone) {
+            const minStand = maxSide >= 920 ? 59 : 50;
+            if (nativeSat < minStand) targetSat = minStand;
+          } else if (nativeSat > 0 && nativeSat < 52 && maxSide >= 920) {
+            targetSat = 56;
+          } else if (nativeSat === 0 && window.innerHeight >= 800 && !/CriOS|FxiOS|EdgiOS/i.test(ua)) {
+            const chromeDiff = Math.max(0, (window.screen?.availHeight || window.innerHeight) - window.innerHeight);
+            if (chromeDiff < 70) targetSat = maxSide >= 920 ? 58 : 48;
+          }
+        }
+        if (targetSat > nativeSat) {
+          document.documentElement.style.setProperty("--kib-sat", `${targetSat}px`);
+        } else {
+          document.documentElement.style.removeProperty("--kib-sat");
+        }
+      } catch {}
+    }
+
     function syncStandaloneMode() {
+      const isTouch = (navigator.maxTouchPoints || 0) > 0 || window.matchMedia("(pointer: coarse)").matches;
       const isStandalone = Boolean(
+        (isTouch && window.matchMedia("(display-mode: fullscreen)").matches) ||
         window.matchMedia("(display-mode: standalone)").matches ||
         window.matchMedia("(display-mode: window-controls-overlay)").matches ||
         window.matchMedia("(display-mode: minimal-ui)").matches ||
@@ -7248,12 +7455,34 @@
         location.search.includes("source=pwa")
       );
       document.documentElement.classList.toggle("pwa-standalone", isStandalone);
+      syncIosSafeAreaTop(isStandalone);
+      if (isStandalone && (window.scrollY !== 0 || window.scrollX !== 0)) {
+        window.scrollTo(0, 0);
+      }
     }
     syncStandaloneMode();
+    setTimeout(syncStandaloneMode, 350);
+    setTimeout(syncStandaloneMode, 1100);
+    window.addEventListener("pageshow", syncStandaloneMode, { passive: true });
+    window.addEventListener("resize", syncStandaloneMode, { passive: true });
     try {
+      window.matchMedia("(display-mode: fullscreen)").addEventListener("change", syncStandaloneMode);
       window.matchMedia("(display-mode: standalone)").addEventListener("change", syncStandaloneMode);
       window.matchMedia("(display-mode: window-controls-overlay)").addEventListener("change", syncStandaloneMode);
       window.matchMedia("(display-mode: minimal-ui)").addEventListener("change", syncStandaloneMode);
+      const resetWindowScroll = () => {
+        if (!document.documentElement.classList.contains("pwa-standalone")) return;
+        if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
+        if (document.documentElement.scrollTop !== 0) document.documentElement.scrollTop = 0;
+        if (document.body && document.body.scrollTop !== 0) document.body.scrollTop = 0;
+      };
+      window.addEventListener("scroll", resetWindowScroll, { passive: true });
+      window.addEventListener("focusout", () => setTimeout(resetWindowScroll, 60), { passive: true });
+      window.addEventListener("orientationchange", () => setTimeout(() => { syncStandaloneMode(); resetWindowScroll(); }, 120), { passive: true });
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", () => setTimeout(resetWindowScroll, 60), { passive: true });
+        window.visualViewport.addEventListener("scroll", resetWindowScroll, { passive: true });
+      }
     } catch {}
 
     window.performLogout = function() {
@@ -7839,10 +8068,56 @@
       });
     }
 
+    window.__kibCanDownloadOffline = function() {
+      try {
+        if (typeof window.__kibHasPlanFeature === "function") {
+          return Boolean(window.__kibHasPlanFeature("offline_download"));
+        }
+        const u = window.kibAuthUser || JSON.parse(localStorage.getItem("kibangoutv_user") || "{}");
+        if (!u || (!u.id && !u.email)) return false;
+        const now = Date.now();
+        if (u.planTier === "free" || u.planTier === "ad_free") return false;
+        const hasVip = Number(u.noAdsVipUntil || 0) > now || Number(u.adultVipUntil || 0) > now;
+        if (!hasVip) return false;
+        if (Array.isArray(u.planFeatures) && u.planFeatures.length > 0) {
+          return u.planFeatures.includes("offline_download");
+        }
+        const remDays = (Math.max(Number(u.noAdsVipUntil || 0), Number(u.adultVipUntil || 0)) - now) / 86400000;
+        return remDays >= 6.2 || Number(u.adultVipUntil || 0) > now;
+      } catch {
+        return false;
+      }
+    };
+    window.__kibRequireDownloadPlan = function() {
+      if (window.__kibCanDownloadOffline()) return true;
+      const msg = "Le téléchargement hors-ligne est réservé aux abonnés Pro et VIP. Les comptes Gratuits et Bonus (Sans Pubs) permettent uniquement le streaming en ligne.";
+      if (typeof window.__kibShowNoticeModal === "function") {
+        window.__kibShowNoticeModal({
+          title: "Téléchargement réservé aux abonnés Pro",
+          message: msg,
+          primaryText: "Voir les offres",
+          cancelText: "Fermer",
+          onPrimary: () => {
+            try {
+              const overlay = document.getElementById("kib-mv-player-overlay");
+              if (overlay && overlay.classList.contains("open")) {
+                document.getElementById("kib-mv-btn-close")?.click();
+              }
+            } catch {}
+            location.hash = "#/plans";
+          }
+        });
+      } else {
+        showToast(msg);
+      }
+      return false;
+    };
+
     window.__kibGetWifiQueue = function() {
       try { return JSON.parse(localStorage.getItem("kib_wifi_dl_queue") || "[]"); } catch { return []; }
     };
     window.__kibQueueWifiDownload = function(item) {
+      if (!window.__kibRequireDownloadPlan()) return;
       if (!item || !item.title) return;
       const list = window.__kibGetWifiQueue();
       const key = `${item.itemId || ""}:${item.season || 0}:${item.episode || 0}`;
@@ -7853,6 +8128,7 @@
       showToast(`Ajouté à la file Wi-Fi / Nuit : ${item.title}`);
     };
     window.__kibProcessWifiQueue = async function(force = false) {
+      if (!window.__kibCanDownloadOffline()) return;
       const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
       const isWifi = !conn || conn.type === "wifi" || conn.type === "ethernet" || (!conn.saveData && conn.effectiveType === "4g");
       if (!force && !isWifi) {
@@ -7979,6 +8255,7 @@
     }
 
     async function downloadResolvedVideo(resolved, title) {
+      if (!window.__kibRequireDownloadPlan()) return false;
       if (!resolved || !resolved.url) return false;
       const rawUrl = String(resolved.url);
       let origTarget = rawUrl;
@@ -8239,6 +8516,7 @@
     }
 
     async function downloadFromSourceItem(el, idx, btnEl) {
+      if (!window.__kibRequireDownloadPlan()) return;
       const meta = findSourceMetaForElement(el, idx);
       const title = getActiveItemTitle();
       if (!meta || !meta.url) {
@@ -8264,6 +8542,7 @@
     }
 
     async function downloadCurrentItemFromDetails(btnEl) {
+      if (!window.__kibRequireDownloadPlan()) return false;
       const origHtml = btnEl.innerHTML;
       btnEl.disabled = true;
       const wordEl = btnEl.querySelector(".kibangou-dl-word");
@@ -8613,12 +8892,13 @@
         }
 
         if (!live && !item.classList.contains("source-item-error") && !item.querySelector(".kibangou-src-dl-btn")) {
+          const canDl = window.__kibCanDownloadOffline();
           const dlBtn = document.createElement("button");
           dlBtn.type = "button";
           dlBtn.className = "kibangou-src-dl-btn";
-          dlBtn.title = "Télécharger cette source";
-          dlBtn.setAttribute("aria-label", "Télécharger cette source");
-          dlBtn.innerHTML = `${SVG_DOWNLOAD}<span>Télécharger</span>`;
+          dlBtn.title = canDl ? "Télécharger cette source" : "Téléchargement réservé aux abonnés Pro";
+          dlBtn.setAttribute("aria-label", canDl ? "Télécharger cette source" : "Téléchargement Pro");
+          dlBtn.innerHTML = `${SVG_DOWNLOAD}<span>${canDl ? "Télécharger" : "Pro"}</span>`;
           dlBtn.addEventListener("click", (ev) => {
             ev.stopPropagation();
             ev.preventDefault();
@@ -8899,13 +9179,14 @@
       if (!playBtn || playBtn.classList.contains("is-busy") || (!isMoviboxDetail && playBtn.classList.contains("is-empty"))) return;
       const playWrap = heroActions.querySelector(".item-play-wrap") || playBtn;
       if (!heroActions.querySelector("#kibangou-item-download-btn")) {
+        const canDl = window.__kibCanDownloadOffline();
         const dlBtn = document.createElement("button");
         dlBtn.type = "button";
         dlBtn.id = "kibangou-item-download-btn";
         dlBtn.className = "btn-hero-glass kibangou-download-btn";
-        dlBtn.title = "Télécharger la vidéo";
-        dlBtn.setAttribute("aria-label", "Télécharger");
-        dlBtn.innerHTML = `${SVG_DOWNLOAD}<span class="kibangou-dl-word">Télécharger</span>`;
+        dlBtn.title = canDl ? "Télécharger la vidéo" : "Téléchargement réservé aux abonnés Pro / VIP";
+        dlBtn.setAttribute("aria-label", canDl ? "Télécharger" : "Téléchargement Pro");
+        dlBtn.innerHTML = `${SVG_DOWNLOAD}<span class="kibangou-dl-word">${canDl ? "Télécharger" : "Télécharger (Pro)"}</span>`;
         dlBtn.addEventListener("click", (e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -9012,9 +9293,21 @@
         room: "",
         clientId: savedClientId,
         pollTimer: null,
+        pollInFlight: false,
         lastSyncAt: 0,
         lastHeartbeatAt: 0,
+        lastAutoSeekAt: 0,
+        suppressLocalEventsUntil: 0,
+        switchingMediaKey: "",
+        switchingAt: 0,
+        clockOffsetMs: null,
+        lastAppliedSeq: 0,
+        syncStatusText: "En attente",
+        hostNotifyTimer: null,
+        activeDrawerEl: null,
+        getMediaCtxFn: null,
         pickerTab: "",
+        anchor: null,
         furthest: null,
         messages: [],
         media: null
@@ -9035,6 +9328,393 @@
           if (u?.name) return u.name;
         } catch {}
         return "Spectateur";
+      };
+      const normWpTitle = (s) => String(s || "").toLowerCase().replace(/\[[^\]]*\]|\([^)]*\)/g, "").replace(/[^a-z0-9]+/g, "").trim();
+      const findActiveWpVideoEl = (explicitEl) => {
+        if (explicitEl && document.contains(explicitEl)) return explicitEl;
+        const uo = document.getElementById("kib-mv-player-overlay");
+        if (uo && uo.classList.contains("open")) return document.getElementById("kib-mv-video");
+        return document.querySelector(".player-root video.player-video, .channels-view video.player-video");
+      };
+      const getActiveWpMediaCtx = (customFn) => {
+        const uo = document.getElementById("kib-mv-player-overlay");
+        if (uo && uo.classList.contains("open") && typeof window.__kibGetUnifiedPlayerCtx === "function") {
+          const uCtx = window.__kibGetUnifiedPlayerCtx();
+          if (uCtx && (uCtx.itemId || uCtx.title)) return uCtx;
+        }
+        if (typeof customFn === "function") {
+          try {
+            const c = customFn();
+            if (c && (c.itemId || c.channelName || c.title)) return c;
+          } catch {}
+        }
+        const vEl = findActiveWpVideoEl();
+        if (!isLiveContext()) {
+          const mHash = location.hash.match(/^#\/(?:item|player)\/([^/]+)\/([^/]+)\/([^?]+)/);
+          const det = window.__kibangouActiveItemDetail;
+          return {
+            kind: "vod",
+            addonId: mHash ? decodeURIComponent(mHash[1]) : "kibangou-direct",
+            type: mHash && mHash[2] === "series" ? "series" : "video",
+            itemId: mHash ? decodeURIComponent(mHash[3]) : (det?.id || ""),
+            title: getActiveItemTitle() || det?.name || wpState.media?.title || "KibangouTV",
+            poster: det?.poster || det?.images?.poster || wpState.media?.poster || "",
+            season: 0,
+            episode: 0,
+            paused: Boolean(vEl ? vEl.paused : true),
+            currentTime: Number(vEl ? (vEl.currentTime || 0) : 0),
+            rate: Number(vEl ? (vEl.playbackRate || 1) : 1)
+          };
+        }
+        const chName = window.__kibGetActiveChannelName() || wpState.media?.channelName || "TV en direct";
+        return {
+          kind: "live",
+          channelName: chName,
+          channelSrc: window.__kibGetCurrentChannelSrc() || wpState.media?.channelSrc || "kibangou-direct/easyplay_live",
+          xtreamId: String(window.__kibangouPendingXtreamId || wpState.media?.xtreamId || ""),
+          title: chName,
+          paused: Boolean(vEl ? vEl.paused : false),
+          currentTime: 0,
+          rate: 1
+        };
+      };
+      const isWpHost = () => {
+        if (!wpState.room) return false;
+        const hostCid = String(wpState.anchor?.hostClientId || wpState.furthest?.participantKey || "").toLowerCase();
+        return !hostCid || hostCid === String(wpState.clientId || "").toLowerCase();
+      };
+      const updateClockOffsetFromResponse = (serverNow, tReqMs) => {
+        if (!Number.isFinite(Number(serverNow)) || Number(serverNow) <= 0) return;
+        const tRecv = Date.now();
+        const rtt = Math.max(0, Math.min(4000, tRecv - (tReqMs || tRecv)));
+        const estServerNow = Number(serverNow) + rtt / 2;
+        const sampleOffset = estServerNow - tRecv;
+        wpState.clockOffsetMs = wpState.clockOffsetMs == null
+          ? sampleOffset
+          : Math.round(wpState.clockOffsetMs * 0.65 + sampleOffset * 0.35);
+      };
+      const computeExpectedHostTime = (anchorObj) => {
+        const a = anchorObj || wpState.anchor || wpState.furthest;
+        if (!a) return 0;
+        const base = Math.max(0, Number(a.basePosition ?? a.currentTime ?? 0));
+        const rate = Number(a.rate || 1) || 1;
+        if (a.paused) return base;
+        const estServerClock = Date.now() + Number(wpState.clockOffsetMs || 0);
+        const anchorMs = Number(a.anchorServerMs || a.updatedAt || estServerClock);
+        const elapsed = Math.max(0, Math.min(40, (estServerClock - anchorMs) / 1000));
+        return Math.max(0, base + elapsed * rate);
+      };
+      const refreshWpDrawerStatusUi = () => {
+        const drw = wpState.activeDrawerEl;
+        if (!drw || !document.contains(drw)) return;
+        const subEl = drw.querySelector("#kib-wp-leader-sub");
+        if (subEl) {
+          if (!wpState.room) {
+            subEl.innerHTML = "VOD &amp; TV Direct en groupe";
+          } else {
+            const a = wpState.anchor || wpState.furthest;
+            const hostName = a?.hostName || a?.userName || "Hôte";
+            const badge = `<strong style="color:#FFFFFF;background:rgba(229,9,20,0.85);padding:1px 7px;border-radius:999px;">${escapeHtml(wpState.room)}</strong>`;
+            const roleTxt = isWpHost() ? "Vous (Hôte)" : escapeHtml(hostName);
+            const expTime = computeExpectedHostTime(a);
+            const posTxt = wpState.media?.kind === "live" ? "Direct" : (a?.paused ? `Pause ${fmtWpSec(expTime)}` : fmtWpSec(expTime));
+            subEl.innerHTML = `${badge} · Hôte : <span style="color:#FACC15;font-weight:700;">${roleTxt}</span> (${posTxt}) · <span style="color:#86EFAC;font-weight:700;">${escapeHtml(wpState.syncStatusText || "Actif")}</span>`;
+          }
+        }
+      };
+      const navigateGuestToRoomMedia = (m, targetSec = 0) => {
+        if (!m) return false;
+        const mKey = m.kind === "live"
+          ? `live:${m.channelName || m.title || ""}:${m.channelSrc || ""}`
+          : `vod:${m.itemId || normWpTitle(m.title)}:${Number(m.season || 0)}:${Number(m.episode || 0)}`;
+        if (wpState.switchingMediaKey === mKey && Date.now() - (wpState.switchingAt || 0) < 6500) {
+          return false;
+        }
+        wpState.switchingMediaKey = mKey;
+        wpState.switchingAt = Date.now();
+        if (m.kind === "vod" && (m.itemId || m.title) && typeof window.__kibOpenUnifiedVodPlayer === "function") {
+          const safeId = m.itemId || `title:${m.title}`;
+          const addonId = m.addonId || "kibangou-direct";
+          const targetItemHash = `#/item/${encodeURIComponent(addonId)}/${m.type || "video"}/${encodeURIComponent(safeId)}`;
+          if (location.hash !== targetItemHash) location.hash = targetItemHash;
+          wpState.suppressLocalEventsUntil = Date.now() + 2500;
+          window.__kibOpenUnifiedVodPlayer({
+            itemId: safeId,
+            addonId,
+            type: m.type || "video",
+            title: m.title || "Watch-Party",
+            poster: m.poster || "",
+            season: Number(m.season || 0),
+            episode: Number(m.episode || 0),
+            resumeTime: Math.max(0, Number(targetSec || 0)),
+            fromWatchParty: true,
+            openWatchParty: true
+          });
+          return true;
+        }
+        if (m.kind === "live" && m.channelName) {
+          window.__kibangouPendingChannelName = m.channelName;
+          window.__kibangouPendingChannelTs = Date.now();
+          if (m.xtreamId) window.__kibangouPendingXtreamId = m.xtreamId;
+          const src = m.channelSrc || "kibangou-direct/easyplay_live";
+          const targetChHash = `#/channels?src=${encodeURIComponent(src)}`;
+          if (location.hash !== targetChHash) location.hash = targetChHash;
+          setTimeout(() => window.__kibTriggerChannelAutoplay?.(), 140);
+          return true;
+        }
+        return false;
+      };
+      const applyAuthoritativeAnchorToGuest = (rm, anchorObj) => {
+        if (!wpState.room || !rm) return;
+        const m = rm.media || wpState.media;
+        const a = anchorObj || wpState.anchor;
+        if (!a) return;
+        if (isWpHost()) {
+          wpState.syncStatusText = a.paused ? "Hôte (Pause)" : "Mode Hôte ✓";
+          return;
+        }
+        const expectedPos = computeExpectedHostTime(a);
+        const curCtx = getActiveWpMediaCtx(wpState.getMediaCtxFn);
+        if (m && m.kind === "vod") {
+          const uoOpen = Boolean(document.getElementById("kib-mv-player-overlay")?.classList.contains("open"));
+          const sameId = Boolean(m.itemId && curCtx.itemId && m.itemId === curCtx.itemId);
+          const sameTitle = Boolean(m.title && curCtx.title && normWpTitle(m.title) === normWpTitle(curCtx.title));
+          const sameEp = Number(m.season || 0) === Number(curCtx.season || 0) && Number(m.episode || 0) === Number(curCtx.episode || 0);
+          if (!uoOpen || ((!sameId && !sameTitle) || !sameEp)) {
+            wpState.syncStatusText = "Ouverture du film...";
+            navigateGuestToRoomMedia(m, expectedPos);
+            return;
+          }
+        } else if (m && m.kind === "live" && m.channelName) {
+          const curCh = normWpTitle(curCtx.channelName || "");
+          const wantCh = normWpTitle(m.channelName || "");
+          if (!location.hash.startsWith("#/channels") || (curCh && wantCh && curCh !== wantCh)) {
+            wpState.syncStatusText = "Changement de chaîne...";
+            navigateGuestToRoomMedia(m, 0);
+            return;
+          }
+        }
+
+        const vEl = findActiveWpVideoEl();
+        if (!vEl) return;
+        const hostSeq = Number(a.seq || 0);
+        const seqChanged = hostSeq > Number(wpState.lastAppliedSeq || 0);
+        if (seqChanged) wpState.lastAppliedSeq = hostSeq;
+
+        if (m?.kind === "live") {
+          wpState.syncStatusText = "Direct synchronisé ✓";
+          const hls = window.__kibangouHls;
+          if (hls && typeof hls.liveSyncPosition === "number" && Number.isFinite(vEl.currentTime)) {
+            const liveLag = hls.liveSyncPosition - vEl.currentTime;
+            if (liveLag > 8.5 && Date.now() - (wpState.lastAutoSeekAt || 0) > 5000) {
+              wpState.lastAutoSeekAt = Date.now();
+              wpState.suppressLocalEventsUntil = Date.now() + 900;
+              try { vEl.currentTime = Math.max(0, hls.liveSyncPosition - 1.5); } catch {}
+              wpState.syncStatusText = "Recalage direct...";
+            }
+          }
+          if (a.paused && !vEl.paused) {
+            wpState.suppressLocalEventsUntil = Date.now() + 700;
+            try { vEl.pause(); } catch {}
+          } else if (!a.paused && vEl.paused) {
+            wpState.suppressLocalEventsUntil = Date.now() + 700;
+            vEl.play().catch(() => {
+              vEl.muted = true;
+              vEl.play().catch(() => {});
+              showToast("Autoplay Watch-Party sans son : activez le son 🔊");
+            });
+          }
+          return;
+        }
+
+        if (vEl.readyState < 1) {
+          wpState.syncStatusText = "Chargement flux...";
+          return;
+        }
+
+        const targetRate = Number(a.rate || 1) || 1;
+        if (a.paused) {
+          wpState.syncStatusText = "Pause hôte";
+          if (!vEl.paused) {
+            wpState.suppressLocalEventsUntil = Date.now() + 800;
+            try { vEl.pause(); } catch {}
+          }
+          if (Math.abs((vEl.currentTime || 0) - expectedPos) > 0.65 && Date.now() - (wpState.lastAutoSeekAt || 0) > 1000) {
+            wpState.lastAutoSeekAt = Date.now();
+            wpState.suppressLocalEventsUntil = Date.now() + 950;
+            try { vEl.currentTime = expectedPos; } catch {}
+          }
+          if (vEl.playbackRate !== targetRate) {
+            try { vEl.playbackRate = targetRate; } catch {}
+          }
+          return;
+        }
+
+        if (vEl.paused) {
+          wpState.suppressLocalEventsUntil = Date.now() + 800;
+          vEl.play().catch((err) => {
+            if (err && err.name === "NotAllowedError") {
+              vEl.muted = true;
+              vEl.play().catch(() => {});
+              wpState.syncStatusText = "Son coupé (auto) 🔇";
+              showToast("Watch-Party : lecture démarrée en muet, cliquez pour le son 🔊");
+            }
+          });
+        }
+
+        const drift = Number(vEl.currentTime || 0) - expectedPos;
+        const absDrift = Math.abs(drift);
+        if (absDrift > 2.2 || (seqChanged && absDrift > 0.65)) {
+          if (Date.now() - (wpState.lastAutoSeekAt || 0) >= 1200) {
+            wpState.lastAutoSeekAt = Date.now();
+            wpState.suppressLocalEventsUntil = Date.now() + 1000;
+            try {
+              if (vEl.playbackRate !== targetRate) vEl.playbackRate = targetRate;
+              vEl.currentTime = expectedPos;
+            } catch {}
+            wpState.syncStatusText = "Resynchronisé ✓";
+          }
+        } else if (absDrift > 0.45) {
+          const gentleRate = drift < 0 ? Math.min(1.12, targetRate * 1.07) : Math.max(0.88, targetRate * 0.93);
+          if (Math.abs(vEl.playbackRate - gentleRate) > 0.01) {
+            wpState.suppressLocalEventsUntil = Date.now() + 500;
+            try { vEl.playbackRate = gentleRate; } catch {}
+          }
+          wpState.syncStatusText = drift < 0 ? "Rattrapage (+7%)..." : "Ajustement (-7%)...";
+        } else {
+          if (Math.abs(vEl.playbackRate - targetRate) > 0.01) {
+            wpState.suppressLocalEventsUntil = Date.now() + 500;
+            try { vEl.playbackRate = targetRate; } catch {}
+          }
+          wpState.syncStatusText = "Synchronisé ✓";
+        }
+      };
+      const pushWpSyncPayload = async (eventKind = "heartbeat", extraOpts = {}) => {
+        if (!wpState.room) return null;
+        const vEl = findActiveWpVideoEl();
+        const ctx = getActiveWpMediaCtx(wpState.getMediaCtxFn);
+        const curPos = Number(vEl ? (vEl.currentTime || 0) : (ctx.currentTime || 0));
+        const curPaused = Boolean(vEl ? vEl.paused : ctx.paused);
+        const curRate = Number(vEl ? (vEl.playbackRate || 1) : (ctx.rate || 1));
+        const tReq = Date.now();
+        try {
+          const res = await fetch("/api/rewards?action=watchparty_sync", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              room: wpState.room,
+              clientId: wpState.clientId,
+              userName: getWpActorName(),
+              media: ctx,
+              paused: curPaused,
+              currentTime: curPos,
+              rate: curRate,
+              event: eventKind,
+              takeControl: Boolean(extraOpts.takeControl)
+            })
+          });
+          if (!res.ok) return null;
+          const j = await res.json().catch(() => null);
+          if (j?.serverNow) updateClockOffsetFromResponse(j.serverNow, tReq);
+          if (j?.anchor) wpState.anchor = j.anchor;
+          if (j?.furthest) wpState.furthest = j.furthest;
+          if (j?.room?.media) wpState.media = j.room.media;
+          if (Array.isArray(j?.room?.messages)) wpState.messages = j.room.messages;
+          refreshWpDrawerStatusUi();
+          return j;
+        } catch {
+          return null;
+        }
+      };
+      window.__kibNotifyWpHostState = function(eventKind = "sync", immediate = false) {
+        if (!wpState.room) return;
+        if (Date.now() < (wpState.suppressLocalEventsUntil || 0) && eventKind !== "media") return;
+        if (!isWpHost() && eventKind !== "media") return;
+        const trigger = () => pushWpSyncPayload(eventKind);
+        if (immediate) {
+          if (wpState.hostNotifyTimer) { clearTimeout(wpState.hostNotifyTimer); wpState.hostNotifyTimer = null; }
+          trigger();
+          return;
+        }
+        if (wpState.hostNotifyTimer) clearTimeout(wpState.hostNotifyTimer);
+        wpState.hostNotifyTimer = setTimeout(trigger, 140);
+      };
+      const bindWpVideoEvents = (vEl) => {
+        if (!vEl || vEl.dataset.kibWpBound === "1") return;
+        vEl.dataset.kibWpBound = "1";
+        ["play", "pause", "seeked", "ratechange"].forEach((evName) => {
+          vEl.addEventListener(evName, () => {
+            if (!wpState.room) return;
+            if (Date.now() < (wpState.suppressLocalEventsUntil || 0)) return;
+            if (!isWpHost()) return;
+            const kind = evName === "seeked" ? "seek" : (evName === "ratechange" ? "rate" : evName);
+            window.__kibNotifyWpHostState(kind, evName === "play" || evName === "pause");
+          });
+        });
+      };
+      window.__kibStartWatchPartySyncLoop = function() {
+        if (wpState.pollTimer || !wpState.room) return;
+        wpState.pollTimer = setInterval(async () => {
+          if (!wpState.room) {
+            clearInterval(wpState.pollTimer);
+            wpState.pollTimer = null;
+            return;
+          }
+          if (wpState.pollInFlight) return;
+          wpState.pollInFlight = true;
+          try {
+            const vEl = findActiveWpVideoEl();
+            if (vEl) bindWpVideoEvents(vEl);
+            const nowMs = Date.now();
+            const hbPeriod = isWpHost() ? 3000 : 6000;
+            if (vEl && nowMs - (wpState.lastHeartbeatAt || 0) >= hbPeriod) {
+              wpState.lastHeartbeatAt = nowMs;
+              pushWpSyncPayload("heartbeat");
+            }
+            const tReq = Date.now();
+            const r = await fetch(`/api/rewards?action=watchparty_state&room=${encodeURIComponent(wpState.room)}`, { cache: "no-store" });
+            if (r.status === 404) {
+              wpState.room = "";
+              wpState.anchor = null;
+              wpState.furthest = null;
+              wpState.messages = [];
+              if (wpState.pollTimer) { clearInterval(wpState.pollTimer); wpState.pollTimer = null; }
+              window.__kibSyncWatchPartyFloatingFab?.();
+              if (wpState.activeDrawerEl && wpState.activeDrawerEl.classList.contains("open")) {
+                window.__kibRenderWatchPartyDrawer(wpState.activeDrawerEl, wpState.getMediaCtxFn, findActiveWpVideoEl());
+              }
+              return;
+            }
+            if (!r.ok) return;
+            const j = await r.json().catch(() => null);
+            const rm = j?.room;
+            if (!rm) return;
+            if (j.serverNow) updateClockOffsetFromResponse(j.serverNow, tReq);
+            const prevLen = (wpState.messages || []).length;
+            wpState.messages = rm.messages || [];
+            wpState.anchor = j.anchor || wpState.anchor;
+            wpState.furthest = j.furthest || wpState.furthest;
+            wpState.media = rm.media || wpState.media;
+            applyAuthoritativeAnchorToGuest(rm, j.anchor || wpState.anchor);
+            refreshWpDrawerStatusUi();
+            const drw = wpState.activeDrawerEl;
+            if (drw && drw.classList.contains("open") && wpState.messages.length !== prevLen) {
+              const activeEl = document.activeElement;
+              const msgsBox = drw.querySelector("#kib-wp-msgs");
+              if (msgsBox && activeEl && (activeEl.id === "kib-wp-chat-input" || drw.contains(activeEl))) {
+                msgsBox.innerHTML = wpState.renderMsgsFn ? wpState.renderMsgsFn() : msgsBox.innerHTML;
+                msgsBox.scrollTop = msgsBox.scrollHeight;
+              } else if (msgsBox && wpState.renderMsgsFn) {
+                msgsBox.innerHTML = wpState.renderMsgsFn();
+                msgsBox.scrollTop = msgsBox.scrollHeight;
+              }
+            }
+          } catch {}
+          finally {
+            wpState.pollInFlight = false;
+          }
+        }, 1500);
       };
       const openJoinedDrawerForCurrentContext = () => {
         const uo = document.getElementById("kib-mv-player-overlay");
@@ -9060,14 +9740,7 @@
           const mountTarget = isPr ? host : document.body;
           if (drw.parentElement !== mountTarget) mountTarget.appendChild(drw);
           drw.classList.add("open");
-          window.__kibRenderWatchPartyDrawer(drw, () => ({
-            kind: "live",
-            channelName: window.__kibGetActiveChannelName() || wpState.media?.channelName || "TV en direct",
-            channelSrc: window.__kibGetCurrentChannelSrc(),
-            title: window.__kibGetActiveChannelName() || wpState.media?.title || "TV en direct",
-            paused: false,
-            currentTime: 0
-          }), document.querySelector(".player-root video.player-video, .channels-view video.player-video"));
+          window.__kibRenderWatchPartyDrawer(drw, () => getActiveWpMediaCtx(), findActiveWpVideoEl());
           return true;
         }
         return false;
@@ -9076,42 +9749,34 @@
         const clean = String(roomCode || "").trim().toUpperCase();
         if (!clean) return false;
         try {
+          const tReq = Date.now();
           const r = await fetch(`/api/rewards?action=watchparty_state&room=${encodeURIComponent(clean)}`, { cache: "no-store" });
           const j = await r.json().catch(() => ({}));
           if (!r.ok || !j?.ok || !j?.room) {
             showToast(j?.error || "Salon Watch-Party introuvable.");
             return false;
           }
+          if (j.serverNow) updateClockOffsetFromResponse(j.serverNow, tReq);
           wpState.room = clean;
           wpState.messages = j.room.messages || [];
           wpState.media = j.room.media || null;
+          wpState.anchor = j.anchor || null;
           wpState.furthest = j.furthest || null;
+          wpState.lastAppliedSeq = 0;
+          wpState.syncStatusText = isWpHost() ? "Mode Hôte ✓" : "Connexion au flux...";
           window.__kibSyncWatchPartyFloatingFab?.();
+          window.__kibStartWatchPartySyncLoop?.();
           const m = j.room.media;
-          const targetStartSec = Number(j.furthest?.projectedTime ?? j.room.playback?.currentTime ?? 0);
-          if (m && m.kind === "vod" && m.itemId && typeof window.__kibOpenUnifiedVodPlayer === "function") {
-            const targetItemHash = `#/item/kibangou-direct/${m.type || "video"}/${encodeURIComponent(m.itemId)}`;
-            if (location.hash !== targetItemHash) location.hash = targetItemHash;
-            window.__kibOpenUnifiedVodPlayer({
-              itemId: m.itemId,
-              type: m.type || "video",
-              title: m.title || "Watch-Party",
-              poster: m.poster || "",
-              season: Number(m.season || 0),
-              episode: Number(m.episode || 0),
-              resumeTime: targetStartSec,
-              openWatchParty: true
-            });
-            setTimeout(() => openJoinedDrawerForCurrentContext(), 350);
+          const targetStartSec = computeExpectedHostTime(j.anchor || j.furthest);
+          if (m && m.kind === "vod" && (m.itemId || m.title) && typeof window.__kibOpenUnifiedVodPlayer === "function") {
+            navigateGuestToRoomMedia(m, targetStartSec);
+            setTimeout(() => openJoinedDrawerForCurrentContext(), 450);
           } else if (m && m.kind === "live" && m.channelName) {
-            window.__kibangouPendingChannelName = m.channelName;
-            const src = m.channelSrc || "kibangou-direct/easyplay_live";
-            const targetChHash = `#/channels?src=${encodeURIComponent(src)}`;
-            if (location.hash !== targetChHash) location.hash = targetChHash;
+            navigateGuestToRoomMedia(m, 0);
             let tries = 0;
             const waitJoin = setInterval(() => {
               tries++;
-              if (openJoinedDrawerForCurrentContext() || tries > 20) clearInterval(waitJoin);
+              if (openJoinedDrawerForCurrentContext() || tries > 22) clearInterval(waitJoin);
             }, 400);
           } else {
             openJoinedDrawerForCurrentContext();
@@ -9125,12 +9790,11 @@
       };
       window.__kibRenderWatchPartyDrawer = function(drawerEl, getMediaCtxFn, videoEl) {
         if (!drawerEl) return;
-        if (wpState.pollTimer) { clearInterval(wpState.pollTimer); wpState.pollTimer = null; }
-        const findVideoEl = () => videoEl && document.contains(videoEl)
-          ? videoEl
-          : (document.getElementById("kib-mv-player-overlay")?.classList.contains("open")
-              ? document.getElementById("kib-mv-video")
-              : document.querySelector(".player-root video.player-video, .channels-view video.player-video"));
+        wpState.activeDrawerEl = drawerEl;
+        if (typeof getMediaCtxFn === "function") wpState.getMediaCtxFn = getMediaCtxFn;
+        const vBound = findActiveWpVideoEl(videoEl);
+        if (vBound) bindWpVideoEvents(vBound);
+        const findVideoEl = () => findActiveWpVideoEl(videoEl);
         const syncFabBadge = () => {
           const fab = document.getElementById("kib-wp-floating-fab");
           if (fab) fab.classList.toggle("has-room", Boolean(wpState.room));
@@ -9153,11 +9817,13 @@
         };
         const getLeaderSubtitle = () => {
           if (!wpState.room) return "VOD &amp; TV Direct en groupe";
-          const f = wpState.furthest;
+          const a = wpState.anchor || wpState.furthest;
           const badge = `<strong style="color:#FFFFFF;background:rgba(229,9,20,0.85);padding:1px 7px;border-radius:999px;">${escapeHtml(wpState.room)}</strong>`;
-          if (f && f.userName) {
-            const posTxt = wpState.media?.kind === "live" ? "Direct" : fmtWpSec(f.projectedTime ?? f.currentTime ?? 0);
-            return `${badge} · En tête : <span style="color:#FACC15;font-weight:700;">${escapeHtml(f.userName)}</span> (${posTxt})`;
+          if (a) {
+            const roleTxt = isWpHost() ? "Vous (Hôte)" : escapeHtml(a.hostName || a.userName || "Hôte");
+            const expTime = computeExpectedHostTime(a);
+            const posTxt = wpState.media?.kind === "live" ? "Direct" : (a.paused ? `Pause ${fmtWpSec(expTime)}` : fmtWpSec(expTime));
+            return `${badge} · Hôte : <span style="color:#FACC15;font-weight:700;">${roleTxt}</span> (${posTxt}) · <span style="color:#86EFAC;font-weight:700;">${escapeHtml(wpState.syncStatusText || "Actif")}</span>`;
           }
           return `Salon : ${badge}`;
         };
@@ -9170,6 +9836,7 @@
             ${m.sticker ? renderStickerCardHtml(m.sticker, m.text) : `<div style="font-size:0.82rem;color:#FFFFFF;margin-top:2px;word-break:break-word;white-space:pre-wrap;text-shadow:0 1px 3px rgba(0,0,0,0.75);">${escapeHtml(m.text || "")}</div>`}
           </div>
         `).join("") || `<div style="color:#E2E8F0;font-size:0.8rem;text-align:center;padding:18px 8px;text-shadow:0 1px 3px rgba(0,0,0,0.85);">Créez ou rejoignez un salon pour regarder ensemble &amp; discuter en direct !</div>`;
+        wpState.renderMsgsFn = renderMessagesHtml;
 
         const renderInner = () => {
           syncFabBadge();
@@ -9191,7 +9858,7 @@
             <div style="padding:10px 12px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;flex-direction:column;gap:8px;">
               ${!wpState.room ? `
                 <div style="display:flex;gap:6px;">
-                  <button type="button" id="kib-wp-create" style="flex:1;padding:8px;border-radius:9px;border:none;background:#E50914;color:#FFFFFF;font-size:0.78rem;font-weight:800;cursor:pointer;">+ Créer salon</button>
+                  <button type="button" id="kib-wp-create" style="flex:1;padding:8px;border-radius:9px;border:none;background:#E50914;color:#FFFFFF;font-size:0.78rem;font-weight:800;cursor:pointer;">+ Créer salon (Hôte)</button>
                 </div>
                 <div style="display:flex;gap:6px;">
                   <input id="kib-wp-join-in" placeholder="Code ex: KIB-A1B2" maxlength="20" style="flex:1;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.18);background:rgba(10,12,16,0.62);color:#FFFFFF;font-size:0.78rem;outline:none;text-transform:uppercase;">
@@ -9200,7 +9867,8 @@
               ` : `
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
                   <button type="button" id="kib-wp-copy-link" style="flex:1;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.12);color:#FFFFFF;font-size:0.73rem;font-weight:700;cursor:pointer;">Inviter (Lien)</button>
-                  <button type="button" id="kib-wp-sync-now" title="Aligner ma lecture sur la personne la plus avancée du groupe" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(250,204,21,0.45);background:rgba(250,204,21,0.14);color:#FEF08A;font-size:0.73rem;font-weight:800;cursor:pointer;">Sync (Chef) ▶</button>
+                  <button type="button" id="kib-wp-sync-now" title="${isWpHost() ? "Pousser ma position à tout le groupe" : "Me caler immédiatement sur l'hôte"}" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(250,204,21,0.45);background:rgba(250,204,21,0.14);color:#FEF08A;font-size:0.73rem;font-weight:800;cursor:pointer;">${isWpHost() ? "Sync Groupe ▶" : "Sync Hôte ▶"}</button>
+                  ${!isWpHost() ? `<button type="button" id="kib-wp-take-host" title="Devenir l'hôte qui contrôle la lecture du salon" style="padding:7px 9px;border-radius:8px;border:1px solid rgba(56,189,248,0.45);background:rgba(56,189,248,0.16);color:#BAE6FD;font-size:0.72rem;font-weight:700;cursor:pointer;">Devenir Hôte</button>` : ""}
                   <button type="button" id="kib-wp-leave" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(229,9,20,0.55);background:rgba(229,9,20,0.24);color:#FFFFFF;font-size:0.73rem;font-weight:700;cursor:pointer;">Quitter</button>
                 </div>
               `}
@@ -9224,12 +9892,13 @@
             e.stopPropagation();
             wpState.pickerTab = "";
             drawerEl.classList.remove("open");
-            if (wpState.pollTimer) { clearInterval(wpState.pollTimer); wpState.pollTimer = null; }
           });
           drawerEl.querySelector("#kib-wp-create")?.addEventListener("click", async (e) => {
             e.stopPropagation();
             const vEl = findVideoEl();
-            const ctx = typeof getMediaCtxFn === "function" ? getMediaCtxFn() : {};
+            if (vEl) bindWpVideoEvents(vEl);
+            const ctx = getActiveWpMediaCtx(getMediaCtxFn);
+            const tReq = Date.now();
             const r = await fetch("/api/rewards?action=watchparty_create", {
               method: "POST",
               credentials: "same-origin",
@@ -9245,10 +9914,14 @@
             });
             const j = await r.json().catch(() => ({}));
             if (r.ok && j?.room) {
+              if (j.serverNow) updateClockOffsetFromResponse(j.serverNow, tReq);
               wpState.room = j.room.code;
               wpState.messages = j.room.messages || [];
               wpState.media = j.room.media || ctx;
+              wpState.anchor = j.anchor || null;
               wpState.furthest = j.furthest || null;
+              wpState.syncStatusText = "Mode Hôte ✓";
+              window.__kibStartWatchPartySyncLoop?.();
               showToast(`Salon ${wpState.room} créé !`);
               renderInner();
             } else {
@@ -9277,71 +9950,54 @@
             }
             try { await navigator.clipboard.writeText(url); showToast("Lien d'invitation Watch-Party copié !"); } catch { showToast(url); }
           });
+          drawerEl.querySelector("#kib-wp-take-host")?.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            if (!wpState.room) return;
+            const resJson = await pushWpSyncPayload("media", { takeControl: true });
+            if (resJson?.ok) {
+              wpState.syncStatusText = "Mode Hôte ✓";
+              showToast("Vous contrôlez maintenant la lecture du salon !");
+              renderInner();
+            }
+          });
           drawerEl.querySelector("#kib-wp-sync-now")?.addEventListener("click", async (e) => {
             e.stopPropagation();
             if (!wpState.room) return;
-            const vEl = findVideoEl();
-            const ctx = typeof getMediaCtxFn === "function" ? getMediaCtxFn() : {};
-            const myTime = Number(vEl?.currentTime ?? ctx.currentTime ?? 0);
+            if (isWpHost()) {
+              await pushWpSyncPayload("seek");
+              const vEl = findVideoEl();
+              showToast(`Position diffusée au groupe (${fmtWpSec(vEl?.currentTime || 0)}) !`);
+              refreshWpDrawerStatusUi();
+              return;
+            }
+            const tReq = Date.now();
             const stateRes = await fetch(`/api/rewards?action=watchparty_state&room=${encodeURIComponent(wpState.room)}`, { cache: "no-store" });
             const stateJson = await stateRes.json().catch(() => ({}));
+            if (stateJson?.serverNow) updateClockOffsetFromResponse(stateJson.serverNow, tReq);
             const rm = stateJson?.room;
-            const furthest = stateJson?.furthest;
             if (rm) {
               wpState.media = rm.media || wpState.media;
-              wpState.furthest = furthest || wpState.furthest;
+              wpState.anchor = stateJson.anchor || wpState.anchor;
+              wpState.furthest = stateJson.furthest || wpState.furthest;
+              wpState.lastAutoSeekAt = 0;
+              wpState.lastAppliedSeq = 0;
+              applyAuthoritativeAnchorToGuest(rm, stateJson.anchor);
+              showToast(`Synchronisé sur ${stateJson.anchor?.hostName || "l'hôte"} (${fmtWpSec(computeExpectedHostTime(stateJson.anchor))}) !`);
             }
-            if (rm?.media?.kind === "vod" && rm.media.itemId && ctx.itemId && (rm.media.itemId !== ctx.itemId || Number(rm.media.season || 0) !== Number(ctx.season || 0) || Number(rm.media.episode || 0) !== Number(ctx.episode || 0))) {
-              window.__kibOpenUnifiedVodPlayer?.({
-                ...rm.media,
-                resumeTime: Number(furthest?.projectedTime ?? rm.playback?.currentTime ?? 0)
-              });
-              showToast(`Bascule vers ${rm.media.title} (${furthest?.userName || "Groupe"})`);
-              return;
-            }
-            if (rm?.media?.kind === "live" && rm.media.channelName && ctx.channelName && rm.media.channelName !== ctx.channelName) {
-              window.__kibangouPendingChannelName = rm.media.channelName;
-              location.hash = `#/channels?src=${encodeURIComponent(rm.media.channelSrc || "kibangou-direct/easyplay_live")}`;
-              showToast(`Passage sur ${rm.media.channelName}...`);
-              return;
-            }
-            const leaderTime = Number(furthest?.projectedTime ?? rm?.playback?.currentTime ?? 0);
-            if (rm?.media?.kind !== "live" && vEl && leaderTime > myTime + 1.2) {
-              try { vEl.currentTime = leaderTime; } catch {}
-              if (furthest?.paused && !vEl.paused) vEl.pause();
-              else if (furthest && !furthest.paused && vEl.paused) vEl.play().catch(() => {});
-              showToast(`Synchronisé sur ${furthest?.userName || "le chef"} (${fmtWpSec(leaderTime)}) !`);
-            } else if (rm?.media?.kind === "live" && vEl) {
-              if (window.__kibangouHls && typeof window.__kibangouHls.liveSyncPosition === "number") {
-                try { vEl.currentTime = Math.max(0, window.__kibangouHls.liveSyncPosition - 1); } catch {}
-              }
-              showToast(`Synchronisé sur le direct (${furthest?.userName || "Groupe"}) !`);
-            } else {
-              await fetch("/api/rewards?action=watchparty_sync", {
-                method: "POST",
-                credentials: "same-origin",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  room: wpState.room,
-                  clientId: wpState.clientId,
-                  userName: getWpActorName(),
-                  media: ctx,
-                  paused: Boolean(vEl?.paused ?? ctx.paused),
-                  currentTime: myTime,
-                  rate: Number(vEl?.playbackRate ?? 1)
-                })
-              }).catch(() => {});
-              showToast(`Vous êtes en tête du groupe (${fmtWpSec(myTime)}) !`);
-            }
-            const subEl = drawerEl.querySelector("#kib-wp-leader-sub");
-            if (subEl) subEl.innerHTML = getLeaderSubtitle();
+            refreshWpDrawerStatusUi();
           });
           drawerEl.querySelector("#kib-wp-leave")?.addEventListener("click", (e) => {
             e.stopPropagation();
             wpState.room = "";
+            wpState.anchor = null;
             wpState.messages = [];
             wpState.furthest = null;
             wpState.pickerTab = "";
+            if (wpState.pollTimer) { clearInterval(wpState.pollTimer); wpState.pollTimer = null; }
+            const vEl = findVideoEl();
+            if (vEl && vEl.playbackRate !== 1) {
+              try { vEl.playbackRate = 1; } catch {}
+            }
             renderInner();
           });
           drawerEl.querySelector("#kib-wp-btn-emoji")?.addEventListener("click", (e) => {
@@ -9418,67 +10074,17 @@
         };
 
         renderInner();
-        wpState.pollTimer = setInterval(async () => {
-          if (!wpState.room) return;
-          try {
-            const vEl = findVideoEl();
-            const nowMs = Date.now();
-            if (vEl && nowMs - (wpState.lastHeartbeatAt || 0) >= 6000) {
-              wpState.lastHeartbeatAt = nowMs;
-              const ctx = typeof getMediaCtxFn === "function" ? getMediaCtxFn() : {};
-              fetch("/api/rewards?action=watchparty_sync", {
-                method: "POST",
-                credentials: "same-origin",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  room: wpState.room,
-                  clientId: wpState.clientId,
-                  userName: getWpActorName(),
-                  media: ctx,
-                  paused: Boolean(vEl.paused),
-                  currentTime: Number(vEl.currentTime || 0),
-                  rate: Number(vEl.playbackRate || 1)
-                })
-              }).catch(() => {});
-            }
-            const r = await fetch(`/api/rewards?action=watchparty_state&room=${encodeURIComponent(wpState.room)}`, { cache: "no-store" });
-            if (r.status === 404) {
-              wpState.room = "";
-              wpState.furthest = null;
-              wpState.messages = [];
-              if (wpState.pollTimer) { clearInterval(wpState.pollTimer); wpState.pollTimer = null; }
-              renderInner();
-              return;
-            }
-            if (!r.ok) return;
-            const j = await r.json();
-            const rm = j?.room;
-            if (!rm) return;
-            const prevLen = (wpState.messages || []).length;
-            wpState.messages = rm.messages || [];
-            wpState.furthest = j.furthest || wpState.furthest;
-            wpState.media = rm.media || wpState.media;
-            const subEl = drawerEl.querySelector("#kib-wp-leader-sub");
-            if (subEl) subEl.innerHTML = getLeaderSubtitle();
-            if (drawerEl.classList.contains("open") && wpState.messages.length !== prevLen) {
-              const activeEl = document.activeElement;
-              if (activeEl && activeEl.id === "kib-wp-chat-input") {
-                const msgsBox = drawerEl.querySelector("#kib-wp-msgs");
-                if (msgsBox) {
-                  msgsBox.innerHTML = renderMessagesHtml();
-                  msgsBox.scrollTop = msgsBox.scrollHeight;
-                }
-              } else {
-                renderInner();
-              }
-            }
-          } catch {}
-        }, 3000);
+        if (wpState.room) window.__kibStartWatchPartySyncLoop?.();
       };
       window.__kibHasPlanFeature = function(featureId) {
         try {
           const u = window.kibAuthUser || JSON.parse(localStorage.getItem("kibangoutv_user") || "{}");
+          if (!u || (!u.id && !u.email)) return false;
           const now = Date.now();
+          const tier = String(u.planTier || "").toLowerCase();
+          if (tier === "free" || tier === "ad_free") {
+            return featureId === "no_ads" && tier === "ad_free" && (Number(u.adFreeUntil || 0) > now || Number(u.noAdsVipUntil || 0) > now);
+          }
           const hasPaidOrPromoVip = Number(u.noAdsVipUntil || 0) > now || Number(u.adultVipUntil || 0) > now;
           if (!hasPaidOrPromoVip) return false;
           if (Array.isArray(u.planFeatures) && u.planFeatures.length > 0) {
@@ -9601,15 +10207,7 @@
               const mountTarget = isPr ? pr : document.body;
               if (drw.parentElement !== mountTarget) mountTarget.appendChild(drw);
               openUpgradeOrDrawer(drw, () => {
-                const chName = window.__kibGetActiveChannelName() || "TV en direct";
-                window.__kibRenderWatchPartyDrawer(drw, () => ({
-                  kind: "live",
-                  channelName: chName,
-                  channelSrc: window.__kibGetCurrentChannelSrc(),
-                  title: chName,
-                  paused: false,
-                  currentTime: 0
-                }), pr.querySelector("video.player-video"));
+                window.__kibRenderWatchPartyDrawer(drw, () => getActiveWpMediaCtx(), pr.querySelector("video.player-video"));
               });
             }
           });
@@ -9745,6 +10343,7 @@
           dlBtn.innerHTML = `${SVG_DOWNLOAD}<span>Télécharger</span>`;
           dlBtn.addEventListener("click", async (e) => {
             e.stopPropagation();
+            if (!window.__kibRequireDownloadPlan()) return;
             const streamInfo = window.__kibangouCurrentStream;
             if (streamInfo && streamInfo.url && !isEmbedHostUrl(streamInfo.url)) {
               dlBtn.disabled = true;
@@ -12426,9 +13025,49 @@
       { country: "BJ", countryName: "Bénin", currency: "XOF", network: "moov_bj", networkName: "Moov Money" }
     ];
 
+    function kibNormalizeCountryCode(rawCode, rawName = "") {
+      const iso3To2 = { COG: "CG", COD: "CD", CIV: "CI", CMR: "CM", SEN: "SN", GAB: "GA", BEN: "BJ", MLI: "ML", BFA: "BF", TGO: "TG", NER: "NE", GIN: "GN", KEN: "KE", UGA: "UG", TZA: "TZ", RWA: "RW", GHA: "GH", NGA: "NG" };
+      let c = String(rawCode || "").trim().toUpperCase();
+      if (iso3To2[c]) c = iso3To2[c];
+      if ((!c || c.length > 2) && /congo.*brazza|^congo$/i.test(String(rawName || ""))) c = "CG";
+      if ((!c || c.length > 2) && /rd\s*congo|kinshasa|democrat/i.test(String(rawName || ""))) c = "CD";
+      return c;
+    }
+
+    function kibMergePaymentMethods(mappedList = [], fallbackMethods = KIB_DEFAULT_PAYMENT_METHODS) {
+      const base = Array.isArray(fallbackMethods) && fallbackMethods.length ? fallbackMethods : KIB_DEFAULT_PAYMENT_METHODS;
+      const seen = new Set();
+      const merged = [];
+      const pushMethod = (m) => {
+        if (!m) return;
+        const country = kibNormalizeCountryCode(m.country, m.countryName);
+        const network = String(m.network || "").trim();
+        if (!country || !network) return;
+        const key = `${country}|${network}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        const meta = KIB_BILLING_COUNTRY_META[country] || {};
+        merged.push({
+          country,
+          countryName: m.countryName || meta.name || country,
+          currency: m.currency || (country === "CD" ? "CDF" : "XAF"),
+          network,
+          networkName: m.networkName || network
+        });
+      };
+      // Toujours garantir Congo-Brazzaville en premier
+      base.filter((m) => kibNormalizeCountryCode(m.country) === "CG").forEach(pushMethod);
+      (Array.isArray(mappedList) ? mappedList : []).forEach(pushMethod);
+      base.forEach(pushMethod);
+      merged.sort((a, b) => (a.country === "CG" ? -1 : (b.country === "CG" ? 1 : 0)));
+      return merged;
+    }
+    window.__kibMergePaymentMethods = kibMergePaymentMethods;
+
     function kibGetCountriesList(paymentMethods) {
+      const merged = kibMergePaymentMethods(paymentMethods, KIB_DEFAULT_PAYMENT_METHODS);
       const map = new Map();
-      for (const m of (paymentMethods || KIB_DEFAULT_PAYMENT_METHODS)) {
+      for (const m of merged) {
         if (!map.has(m.country)) {
           const meta = KIB_BILLING_COUNTRY_META[m.country] || {};
           map.set(m.country, {
@@ -12449,15 +13088,15 @@
         const mapped = rates
           .filter((rt) => (rt.network_code || rt.network) && (rt.country_code || rt.country) && (!rt.payin || rt.payin.available !== false))
           .map((rt) => ({
-            country: String(rt.country_code || rt.country).toUpperCase(),
+            country: kibNormalizeCountryCode(rt.country_code || rt.country, rt.country_name),
             countryName: rt.country_name || rt.country_code || rt.country,
             currency: rt.currency || "XAF",
             network: rt.network_code || rt.network,
             networkName: rt.network_name || rt.network_code || rt.network
           }));
-        return mapped.length ? mapped : fallbackMethods.slice();
+        return kibMergePaymentMethods(mapped, fallbackMethods);
       } catch {
-        return fallbackMethods.slice();
+        return kibMergePaymentMethods([], fallbackMethods);
       }
     }
 
@@ -12465,9 +13104,10 @@
       document.getElementById("plans-country-modal")?.remove();
       const cm = document.createElement("div");
       cm.id = "plans-country-modal";
-      cm.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(10,13,18,0.84);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;";
+      cm.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(10,13,18,0.84);backdrop-filter:blur(6px);display:flex;align-items:flex-end;justify-content:center;padding:0;";
       cm.innerHTML = `
-        <div class="s-group" style="width:100%;max-width:420px;margin:0;max-height:80vh;display:flex;flex-direction:column;">
+        <div class="s-group" style="width:100%;max-width:480px;margin:0;border-radius:22px 22px 0 0;max-height:82dvh;display:flex;flex-direction:column;padding-bottom:max(14px,env(safe-area-inset-bottom));">
+          <div style="width:40px;height:4px;border-radius:999px;background:rgba(255,255,255,0.22);margin:8px auto 2px;flex-shrink:0;"></div>
           <div class="s-group-head" style="justify-content:space-between;">
             <span class="s-group-title" style="color:#fff;">Choisir votre pays</span>
             <button type="button" id="cm-close" style="background:none;border:none;color:#94A3B8;font-size:18px;cursor:pointer;">✕</button>
@@ -12475,7 +13115,7 @@
           <div class="kibangou-s-row">
             <input type="search" id="cm-search" placeholder="Rechercher un pays..." style="width:100%;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#0E1318;color:#fff;font-size:0.9rem;outline:none;">
           </div>
-          <div id="cm-list" style="overflow-y:auto;max-height:52vh;padding:4px 12px 12px;display:flex;flex-direction:column;gap:6px;"></div>
+          <div id="cm-list" style="overflow-y:auto;max-height:54dvh;padding:4px 12px 12px;display:flex;flex-direction:column;gap:6px;"></div>
         </div>`;
       document.body.appendChild(cm);
       cm.querySelector("#cm-close").addEventListener("click", () => cm.remove());
@@ -12507,13 +13147,13 @@
       const existing = document.getElementById("kibangou-plans-page");
       if (existing) existing.remove();
       const FEATURE_LABELS = {
-        no_ads: "Zéro publicité",
-        hd_4k: "HD 1080p & 4K Ultra HD",
-        offline_download: "Hors-ligne & File Wi-Fi",
-        multi_profile: "Multi-profils & Enfant",
+        no_ads: "Sans pub",
+        hd_4k: "HD & 4K",
+        offline_download: "Hors-ligne",
+        multi_profile: "Multi-profils",
         watch_party: "Watch-Party",
         family_share: "Partage 3 proches",
-        adult_pro: "Catalogue Adulte +18"
+        adult_pro: "Adulte +18"
       };
       const DURATIONS = [
         { key: "1d", label: "1 jour", days: 1, discount: "" },
@@ -12581,11 +13221,10 @@
           if (pj?.promo?.isLiveNow) promoBanner = pj.promo;
         }
       } catch {}
+
+      let selectedTierKey = "vip";
       let selectedDurationKey = "1m";
-
       const COUNTRY_META = KIB_BILLING_COUNTRY_META;
-      const OPERATOR_META = KIB_BILLING_OPERATOR_META;
-
       let savedPayAcc = null;
       let preselectObj = null;
       try {
@@ -12602,9 +13241,13 @@
       if (preselectObj?.durationKey && DURATIONS.some((d) => d.key === preselectObj.durationKey)) {
         selectedDurationKey = preselectObj.durationKey;
       }
+      if (preselectObj?.planId) {
+        if (String(preselectObj.planId).startsWith("pro_")) selectedTierKey = "pro";
+        else if (String(preselectObj.planId).startsWith("adult_")) selectedTierKey = "adult_vip";
+      }
 
-      let paymentMethods = KIB_DEFAULT_PAYMENT_METHODS.slice();
-      let selectedCountry = savedPayAcc?.country || "CG";
+      let paymentMethods = kibMergePaymentMethods([], KIB_DEFAULT_PAYMENT_METHODS);
+      let selectedCountry = kibNormalizeCountryCode(savedPayAcc?.country || "CG") || "CG";
       let selectedMethod = paymentMethods.find((m) => m.network === savedPayAcc?.network && m.country === selectedCountry)
         || paymentMethods.find((m) => m.country === selectedCountry)
         || paymentMethods[0];
@@ -12614,170 +13257,130 @@
       page.id = "kibangou-plans-page";
       page.className = "kibangou-fullpage";
       page.innerHTML = `
-        <div style="max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:16px;">
+        <div style="max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:14px;">
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-            <h1 style="margin:0;color:#fff;font-size:1.55rem;font-weight:800;text-align:left;">Formules KibangouTV</h1>
-            ${promoBanner ? `<span style="font-size:0.76rem;font-weight:700;padding:5px 11px;border-radius:999px;background:rgba(229,9,20,0.16);border:1px solid rgba(229,9,20,0.4);color:#FCA5A5;">${escapeHtml(promoBanner.label || "Offre spéciale active")}</span>` : ""}
+            <h1 style="margin:0;color:#fff;font-size:1.45rem;font-weight:800;">Abonnements</h1>
+            ${promoBanner ? `<span style="font-size:0.74rem;font-weight:700;padding:4px 10px;border-radius:999px;background:rgba(229,9,20,0.16);border:1px solid rgba(229,9,20,0.4);color:#FCA5A5;">${escapeHtml(promoBanner.label || "Promo active")}</span>` : ""}
           </div>
 
-          <div id="plans-step-list" style="display:flex;flex-direction:column;gap:14px;">
-            <div class="s-group" style="margin:0;">
-              <div class="s-group-head">
-                <span class="s-gicon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
-                <span class="s-group-title" style="color:#FFFFFF;">Choisir la durée &amp; options</span>
-              </div>
-              <div class="kibangou-s-row" style="gap:12px;">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-                  <label for="plans-duration-select" style="font-size:0.84rem;font-weight:600;color:#CBD5E1;">Durée de la formule :</label>
-                  <div style="position:relative;flex:1;min-width:190px;max-width:300px;">
-                    <select id="plans-duration-select" class="kib-plan-dur-select" aria-label="Durée de la formule">
-                      ${DURATIONS.map((d) => `<option value="${d.key}" ${d.key === selectedDurationKey ? "selected" : ""}>${d.label}${d.discount ? ` (${d.discount})` : ""}</option>`).join("")}
-                    </select>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);pointer-events:none;" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-                  </div>
+          <div class="s-group" style="margin:0;padding:16px;display:flex;flex-direction:column;gap:12px;">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
+              <div>
+                <label for="plans-tier-select" style="display:block;font-size:0.74rem;font-weight:700;color:#94A3B8;margin-bottom:5px;">Formule</label>
+                <div style="position:relative;">
+                  <select id="plans-tier-select" class="kib-plan-dur-select" aria-label="Choisir une formule">
+                    <option value="vip" ${selectedTierKey === "vip" ? "selected" : ""}>VIP · 4 écrans · 4K</option>
+                    <option value="pro" ${selectedTierKey === "pro" ? "selected" : ""}>Pro · 2 écrans · HD</option>
+                    <option value="adult_vip" ${selectedTierKey === "adult_vip" ? "selected" : ""}>Adulte +18 · 2 écrans</option>
+                    <option value="free" ${selectedTierKey === "free" ? "selected" : ""}>Gratuit · 1 écran</option>
+                  </select>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2.2" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);pointer-events:none;" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
                 </div>
-                <label style="display:flex;align-items:center;gap:10px;font-size:0.86rem;color:#E2E8F0;cursor:pointer;padding-top:8px;border-top:1px solid rgba(255,255,255,0.06);">
-                  <input type="checkbox" id="plans-include-adult" style="width:17px;height:17px;accent-color:#E50914;">
-                  <span id="plans-include-adult-label">Ajouter l'accès Adulte +18 (+1 000 FCFA) sur mon abonnement Pro ou VIP</span>
-                </label>
+              </div>
+              <div id="plans-duration-col">
+                <label for="plans-duration-select" style="display:block;font-size:0.74rem;font-weight:700;color:#94A3B8;margin-bottom:5px;">Durée</label>
+                <div style="position:relative;">
+                  <select id="plans-duration-select" class="kib-plan-dur-select" aria-label="Durée de l'abonnement">
+                    ${DURATIONS.map((d) => `<option value="${d.key}" ${d.key === selectedDurationKey ? "selected" : ""}>${d.label}${d.discount ? ` (${d.discount})` : ""}</option>`).join("")}
+                  </select>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2.2" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);pointer-events:none;" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                </div>
               </div>
             </div>
-            <div id="plans-cards-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:14px;"></div>
+            <label id="plans-include-adult-row" style="display:flex;align-items:center;gap:10px;font-size:0.84rem;color:#E2E8F0;cursor:pointer;padding-top:8px;border-top:1px solid rgba(255,255,255,0.06);">
+              <input type="checkbox" id="plans-include-adult" style="width:17px;height:17px;accent-color:#E50914;">
+              <span id="plans-include-adult-label">+ Option Adulte +18</span>
+            </label>
           </div>
 
-          <div id="plans-step-pay" style="display:none;flex-direction:column;gap:14px;">
-            <button type="button" id="plans-back-btn" style="align-self:flex-start;background:none;border:none;color:#94A3B8;font-size:0.86rem;cursor:pointer;">← Changer de formule</button>
-            <div class="s-group" style="margin:0;">
-              <div class="s-group-head">
-                <span class="s-gicon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></span>
-                <span class="s-group-title" style="color:#CBD5E1;">Résumé de la commande</span>
-              </div>
-              <div class="kibangou-s-row">
-                <div id="plans-pay-summary" style="color:#fff;font-weight:700;font-size:0.98rem;"></div>
-              </div>
-            </div>
+          <div id="plans-cards-grid"></div>
+        </div>
 
-            <div class="s-group" style="margin:0;">
-              <div class="s-group-head">
-                <span class="s-gicon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
-                <span class="s-group-title" style="color:#CBD5E1;">Pays &amp; Moyen de paiement</span>
-              </div>
-              <div class="kibangou-s-row" style="gap:12px;">
-                <button type="button" id="plans-country-trigger" style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#0E1318;color:#fff;font-size:0.92rem;font-weight:600;cursor:pointer;">
-                  <span id="plans-country-label">🇨🇬 Congo-Brazzaville</span>
-                  <span style="color:#94A3B8;font-size:0.8rem;">Changer ▾</span>
-                </button>
-                <div id="plans-methods-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;"></div>
-              </div>
+        <!-- Bottom Modal Paiement Mobile Money -->
+        <div id="kib-plan-checkout-modal" class="kib-modal-backdrop" role="dialog" aria-modal="true" aria-label="Finaliser l'abonnement" style="z-index:100028;">
+          <div class="kib-modal" style="background:#151C24;border:1px solid rgba(255,255,255,0.12);max-width:480px;">
+            <div class="kib-modal-handle"></div>
+            <div class="kib-modal-header">
+              <div class="kib-modal-title">Paiement Mobile Money</div>
+              <button type="button" class="kib-modal-close" id="plans-checkout-close" aria-label="Fermer">✕</button>
             </div>
-
-            <div class="s-group" style="margin:0;">
-              <div class="s-group-head">
-                <span class="s-gicon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span>
-                <span class="s-group-title" style="color:#CBD5E1;">Coordonnées Mobile Money</span>
+            <div style="padding:14px 20px 18px;display:flex;flex-direction:column;gap:12px;">
+              <div id="plans-pay-summary" style="padding:10px 12px;border-radius:10px;background:rgba(229,9,20,0.12);border:1px solid rgba(229,9,20,0.35);color:#fff;font-weight:800;font-size:0.9rem;"></div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <div>
+                  <label for="plans-country-select" style="display:block;font-size:0.72rem;font-weight:700;color:#94A3B8;margin-bottom:4px;">Pays</label>
+                  <select id="plans-country-select" style="width:100%;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#0B0F14;color:#fff;font-size:0.84rem;outline:none;"></select>
+                </div>
+                <div>
+                  <label for="plans-operator-select" style="display:block;font-size:0.72rem;font-weight:700;color:#94A3B8;margin-bottom:4px;">Opérateur</label>
+                  <select id="plans-operator-select" style="width:100%;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#0B0F14;color:#fff;font-size:0.84rem;outline:none;"></select>
+                </div>
               </div>
-              <div class="kibangou-s-row" style="gap:10px;">
-                <input type="text" id="plans-name-input" placeholder="Nom complet" style="width:100%;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#0E1318;color:#fff;font-size:0.92rem;">
-                <input type="tel" id="plans-phone-input" placeholder="Numéro sans indicatif (ex: 06 123 45 67)" style="width:100%;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#0E1318;color:#fff;font-size:0.92rem;">
-                <div id="plans-pay-status" style="font-size:0.84rem;color:#94A3B8;min-height:18px;"></div>
-                <button type="button" id="plans-confirm-softpay" style="width:100%;padding:12px 16px;border-radius:10px;border:none;background:#E50914;color:#FFFFFF;font-weight:800;font-size:0.95rem;cursor:pointer;box-shadow:0 4px 14px rgba(229,9,20,0.35);">Payer directement depuis l'app</button>
-              </div>
+              <input type="text" id="plans-name-input" placeholder="Nom complet" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#0B0F14;color:#fff;font-size:0.9rem;outline:none;">
+              <input type="tel" id="plans-phone-input" inputmode="numeric" placeholder="Numéro Mobile Money (ex: 06 123 45 67)" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#0B0F14;color:#fff;font-size:0.9rem;outline:none;">
+              <div id="plans-pay-status" style="font-size:0.8rem;color:#94A3B8;min-height:16px;"></div>
+              <button type="button" id="plans-confirm-softpay" style="width:100%;padding:12px 16px;border-radius:11px;border:none;background:#E50914;color:#FFFFFF;font-weight:800;font-size:0.92rem;cursor:pointer;box-shadow:0 4px 14px rgba(229,9,20,0.35);">Payer maintenant</button>
             </div>
           </div>
         </div>`;
+
       const fbHost = document.querySelector(".sidebar")?.parentElement || document.body;
       fbHost.appendChild(page);
 
-      const getCountriesList = () => kibGetCountriesList(paymentMethods);
+      const countrySel = page.querySelector("#plans-country-select");
+      const operatorSel = page.querySelector("#plans-operator-select");
+      const checkoutModal = page.querySelector("#kib-plan-checkout-modal");
 
       const renderSelectedCountryAndMethods = () => {
-        const countries = getCountriesList();
-        const cur = countries.find((c) => c.code === selectedCountry) || countries[0];
-        if (!cur) return;
-        selectedCountry = cur.code;
-        page.querySelector("#plans-country-label").textContent = `${cur.flag} ${cur.name}`;
+        const countries = kibGetCountriesList(paymentMethods);
+        if (!countries.some((c) => c.code === selectedCountry)) {
+          selectedCountry = countries[0]?.code || "CG";
+        }
+        if (countrySel) {
+          countrySel.innerHTML = countries.map((c) => `<option value="${escapeHtml(c.code)}">${c.flag} ${escapeHtml(c.name)}</option>`).join("");
+          countrySel.value = selectedCountry;
+        }
         const list = paymentMethods.filter((m) => m.country === selectedCountry);
         if (!selectedMethod || selectedMethod.country !== selectedCountry) {
           selectedMethod = (savedPayAcc?.network ? list.find((m) => m.network === savedPayAcc.network) : null) || list[0] || paymentMethods[0];
         }
-        const grid = page.querySelector("#plans-methods-grid");
-        grid.innerHTML = list.map((m) => {
-          const op = OPERATOR_META(m.network, m.networkName);
-          const active = selectedMethod && selectedMethod.network === m.network;
-          return `
-            <button type="button" class="plans-method-btn" data-network="${escapeHtml(m.network)}" style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;border:1px solid ${active ? "#E50914" : "rgba(255,255,255,0.12)"};background:${active ? "rgba(229,9,20,0.16)" : "rgba(255,255,255,0.04)"};color:#fff;cursor:pointer;text-align:left;">
-              ${op.logo}
-              <span style="font-size:0.84rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(m.networkName)}</span>
-            </button>`;
-        }).join("");
-        grid.querySelectorAll(".plans-method-btn").forEach((b) => {
-          b.addEventListener("click", () => {
-            const n = b.getAttribute("data-network");
-            selectedMethod = list.find((x) => x.network === n) || selectedMethod;
-            renderSelectedCountryAndMethods();
-          });
-        });
+        if (operatorSel) {
+          operatorSel.innerHTML = list.map((m) => `<option value="${escapeHtml(m.network)}">${escapeHtml(m.networkName)}</option>`).join("");
+          if (selectedMethod) operatorSel.value = selectedMethod.network;
+        }
       };
 
-      const openCountryPickerModal = () => kibOpenSharedCountryModal({
-        paymentMethods,
-        selectedCountry,
-        onSelect: (picked) => {
-          selectedCountry = picked;
-          selectedMethod = null;
-          renderSelectedCountryAndMethods();
-        }
+      countrySel?.addEventListener("change", () => {
+        selectedCountry = countrySel.value || "CG";
+        selectedMethod = null;
+        renderSelectedCountryAndMethods();
       });
-
+      operatorSel?.addEventListener("change", () => {
+        const net = operatorSel.value;
+        selectedMethod = paymentMethods.find((m) => m.country === selectedCountry && m.network === net) || selectedMethod;
+      });
       renderSelectedCountryAndMethods();
-      page.querySelector("#plans-country-trigger").addEventListener("click", openCountryPickerModal);
 
       const adultChk = page.querySelector("#plans-include-adult");
+      const tierSelectEl = page.querySelector("#plans-tier-select");
+      const durSelect = page.querySelector("#plans-duration-select");
       const findPlanForTierAndDur = (tierKey, durObj) => {
         return plans.find((p) => p.tier === tierKey && (p.durationKey === durObj.key || Number(p.days) === Number(durObj.days)))
           || plans.find((p) => p.tier === tierKey)
           || null;
       };
 
-      const planCoversCache = {};
-      const collectPosterPool = (homeData) => {
-        const rails = Array.isArray(homeData?.rails) ? homeData.rails : [];
-        const urls = [];
-        const seen = new Set();
-        rails.forEach((r) => {
-          (Array.isArray(r?.items) ? r.items : []).forEach((it) => {
-            const u = String(it?.cover || it?.backdrop || "").trim();
-            if (u && !seen.has(u)) {
-              seen.add(u);
-              urls.push(u);
-            }
-          });
-        });
-        return urls;
-      };
-      const getTierMosaicCovers = (tierKey, cardIdx) => {
-        if (Array.isArray(planCoversCache[tierKey]) && planCoversCache[tierKey].length) {
-          return planCoversCache[tierKey];
-        }
-        const pool = collectPosterPool(window.__kibMoviboxHomeCacheRef);
-        if (pool.length >= 3) {
-          const picked = [];
-          for (let i = 0; i < 3; i++) {
-            picked.push(pool[(cardIdx * 3 + i) % pool.length]);
-          }
-          planCoversCache[tierKey] = picked;
-          return picked;
-        }
-        return [];
-      };
-
       const renderTierCardsGrid = () => {
         const durObj = DURATIONS.find((d) => d.key === selectedDurationKey) || DURATIONS[4];
         const adultForDur = findPlanForTierAndDur("adult_vip", durObj);
         const adultAddonAmount = Number(adultForDur?.priceNum || DEFAULT_ADULT[durObj.key] || 1000);
+        const adultRow = page.querySelector("#plans-include-adult-row");
+        const durCol = page.querySelector("#plans-duration-col");
+        if (durCol) durCol.style.display = selectedTierKey === "free" ? "none" : "block";
+        if (adultRow) adultRow.style.display = (selectedTierKey === "pro" || selectedTierKey === "vip") ? "flex" : "none";
         const adultLblEl = page.querySelector("#plans-include-adult-label");
         if (adultLblEl) {
-          adultLblEl.textContent = `Ajouter l'accès Adulte +18 (+${adultAddonAmount.toLocaleString("fr-FR")} FCFA · ${durObj.label}) sur Pro ou VIP`;
+          adultLblEl.textContent = `+ Option Adulte +18 (+${adultAddonAmount.toLocaleString("fr-FR")} FCFA)`;
         }
 
         const proPlan = findPlanForTierAndDur("pro", durObj);
@@ -12788,157 +13391,105 @@
         try { uActive = JSON.parse(localStorage.getItem("kibangoutv_user") || "null"); } catch {}
         const curTierKey = typeof window.__kibGetSubscriptionTier === "function" ? window.__kibGetSubscriptionTier(uActive)?.key : "free";
 
-        const TIER_CARDS = [
-          {
-            key: "free",
-            title: "Gratuit",
-            badge: curTierKey === "free" ? "Actuel" : "",
-            highlight: false,
-            priceText: "0 FCFA",
-            subText: `Illimité · 1 écran · 1 profil`,
-            featuresList: [
-              "Streaming Live TV & VOD standard",
-              "Qualité SD / HD (2G/3G Éco)",
-              "1 seul écran · 1 profil",
-              "Avec coupures publicitaires"
-            ],
-            planObj: null
+        const cardsMap = {
+          free: {
+            key: "free", title: "Gratuit", badge: curTierKey === "free" ? "Actuel" : "",
+            priceText: "0 FCFA", subText: "1 écran · 1 profil · Avec pubs",
+            chips: ["Live TV & VOD", "Qualité SD/HD"], planObj: null
           },
-          {
-            key: "pro",
-            title: "Pro",
-            badge: proPlan?.badge || (curTierKey === "pro" ? "Actif" : ""),
-            highlight: false,
+          pro: {
+            key: "pro", title: "Pro", badge: proPlan?.badge || "",
             priceText: `${((proPlan?.priceNum || 0) + (adultChk.checked ? adultAddonAmount : 0)).toLocaleString("fr-FR")} FCFA`,
             subText: `${durObj.label} · ${proPlan?.maxScreens || 2} écrans · ${proPlan?.maxProfiles || 3} profils`,
-            featuresList: (proPlan?.features || ["no_ads", "hd_4k", "offline_download", "multi_profile", "watch_party"]).map((fid) => FEATURE_LABELS[fid] || fid),
+            chips: (proPlan?.features || ["no_ads", "hd_4k", "offline_download", "multi_profile", "watch_party"]).slice(0, 5).map((fid) => FEATURE_LABELS[fid] || fid),
             planObj: proPlan
           },
-          {
-            key: "vip",
-            title: "VIP",
-            badge: vipPlan?.badge || "Recommandé",
-            highlight: true,
+          vip: {
+            key: "vip", title: "VIP", badge: vipPlan?.badge || "Recommandé",
             priceText: `${((vipPlan?.priceNum || 0) + (adultChk.checked ? adultAddonAmount : 0)).toLocaleString("fr-FR")} FCFA`,
             subText: `${durObj.label} · ${vipPlan?.maxScreens || 4} écrans · ${vipPlan?.maxProfiles || 5} profils`,
-            featuresList: (vipPlan?.features || ["no_ads", "hd_4k", "offline_download", "multi_profile", "watch_party", "family_share"]).map((fid) => FEATURE_LABELS[fid] || fid),
+            chips: (vipPlan?.features || ["no_ads", "hd_4k", "offline_download", "multi_profile", "watch_party", "family_share"]).slice(0, 6).map((fid) => FEATURE_LABELS[fid] || fid),
             planObj: vipPlan
           },
-          {
-            key: "adult_vip",
-            title: "Adulte +18",
-            badge: adultPlan?.badge || "+18",
-            highlight: false,
+          adult_vip: {
+            key: "adult_vip", title: "Adulte +18", badge: "+18",
             priceText: `${Number(adultPlan?.priceNum || adultAddonAmount).toLocaleString("fr-FR")} FCFA`,
             subText: `${durObj.label} · ${adultPlan?.maxScreens || 2} écrans · PIN privé`,
-            featuresList: (adultPlan?.features || ["no_ads", "hd_4k", "adult_pro"]).map((fid) => FEATURE_LABELS[fid] || fid),
+            chips: ["Catalogue +18", "HD & 4K", "Sans pub"],
             planObj: adultPlan
           }
-        ];
+        };
 
+        const card = cardsMap[selectedTierKey] || cardsMap.vip;
         const gridEl = page.querySelector("#plans-cards-grid");
         if (!gridEl) return;
-        gridEl.innerHTML = TIER_CARDS.map((card, cardIdx) => {
-          const bgCovers = getTierMosaicCovers(card.key, cardIdx);
-          const mosaicHtml = bgCovers.length
-            ? `<div class="kib-plan-bg-mosaic" aria-hidden="true">${bgCovers.map((src) => `<img src="${escapeHtml(src)}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'" />`).join("")}</div>`
-            : `<div class="kib-plan-bg-mosaic" aria-hidden="true" style="display:none;"></div>`;
-          return `
-          <div class="s-group kib-plan-card" data-plan-tier="${escapeHtml(card.key)}" style="margin:0;display:flex;flex-direction:column;justify-content:space-between;${card.highlight ? "border:1.5px solid #E50914;box-shadow:0 8px 28px rgba(229,9,20,0.18);" : ""}">
-            ${mosaicHtml}
-            <div class="s-group-head" style="justify-content:space-between;">
-              <span class="s-group-title" style="color:#FFFFFF;">${escapeHtml(card.title)}</span>
-              ${card.badge ? `<span style="font-size:0.66rem;padding:2px 8px;border-radius:99px;background:${card.highlight ? "#E50914" : "rgba(255,255,255,0.14)"};color:#FFFFFF;font-weight:800;">${escapeHtml(card.badge)}</span>` : ""}
-            </div>
-            <div class="kibangou-s-row" style="flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+        gridEl.innerHTML = `
+          <div class="s-group kib-plan-card" style="margin:0;padding:18px;border:1.5px solid ${card.key === "vip" ? "#E50914" : "rgba(255,255,255,0.12)"};display:flex;flex-direction:column;gap:14px;">
+            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;">
               <div>
-                <div style="font-size:1.35rem;font-weight:800;color:#FFFFFF;">${card.priceText}</div>
-                <div class="s-sub" style="color:#94A3B8;font-size:0.8rem;margin-top:2px;">${escapeHtml(card.subText)}</div>
-                <ul style="list-style:none;padding:0;margin:10px 0 0;display:flex;flex-direction:column;gap:5px;">
-                  ${card.featuresList.map((txt) => `<li style="font-size:0.78rem;color:#CBD5E1;display:flex;align-items:center;gap:6px;"><span style="color:${card.key === "free" ? "#94A3B8" : "#4ADE80"};font-weight:800;">✓</span><span>${escapeHtml(txt)}</span></li>`).join("")}
-                </ul>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <strong style="font-size:1.18rem;color:#fff;">${escapeHtml(card.title)}</strong>
+                  ${card.badge ? `<span style="font-size:0.68rem;padding:2px 8px;border-radius:99px;background:#E50914;color:#fff;font-weight:800;">${escapeHtml(card.badge)}</span>` : ""}
+                </div>
+                <div style="font-size:0.82rem;color:#94A3B8;margin-top:2px;">${escapeHtml(card.subText)}</div>
               </div>
-              ${card.planObj
-                ? `<button type="button" data-choose-plan="${escapeHtml(card.planObj.id)}" data-addon-amt="${card.planObj.isAdult ? 0 : adultAddonAmount}" style="width:100%;padding:10px 14px;border-radius:10px;border:${card.highlight ? "none" : "1px solid rgba(255,255,255,0.18)"};background:${card.highlight ? "#E50914" : "rgba(255,255,255,0.08)"};color:#FFFFFF;font-weight:800;cursor:pointer;${card.highlight ? "box-shadow:0 4px 14px rgba(229,9,20,0.35);" : ""}">Choisir ${escapeHtml(card.title)}</button>`
-                : `<div style="width:100%;padding:10px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.1);background:rgba(255,255,255,0.03);color:#94A3B8;font-weight:700;font-size:0.84rem;text-align:center;">${curTierKey === "free" ? "Formule active" : "Formule de base"}</div>`}
+              <div style="font-size:1.6rem;font-weight:900;color:#fff;">${card.priceText}</div>
             </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              ${card.chips.map((c) => `<span style="font-size:0.76rem;padding:5px 10px;border-radius:999px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);color:#E2E8F0;font-weight:600;">✓ ${escapeHtml(c)}</span>`).join("")}
+            </div>
+            ${card.planObj
+              ? `<button type="button" id="plans-open-checkout-btn" data-choose-plan="${escapeHtml(card.planObj.id)}" data-addon-amt="${card.planObj.isAdult ? 0 : adultAddonAmount}" style="width:100%;padding:12px 16px;border-radius:11px;border:none;background:#E50914;color:#fff;font-weight:800;font-size:0.95rem;cursor:pointer;box-shadow:0 4px 14px rgba(229,9,20,0.35);">S'abonner (${card.priceText})</button>`
+              : `<div style="padding:10px;border-radius:10px;background:rgba(255,255,255,0.04);color:#94A3B8;font-size:0.84rem;text-align:center;">${curTierKey === "free" ? "Formule active" : "Formule de base"}</div>`}
           </div>
         `;
-        }).join("");
 
-        gridEl.querySelectorAll("[data-choose-plan]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const proceedToPlan = () => {
-              let uNow = null;
-              try { uNow = JSON.parse(localStorage.getItem("kibangoutv_user") || "null"); } catch {}
-              selectedPlan = plans.find((p) => p.id === btn.getAttribute("data-choose-plan"));
-              if (!selectedPlan) return;
-              const incAdult = !selectedPlan.isAdult && adultChk.checked;
-              const addonAmt = Number(btn.getAttribute("data-addon-amt") || 0);
-              const total = selectedPlan.priceNum + (incAdult ? addonAmt : 0);
-              page.querySelector("#plans-pay-summary").textContent = `${selectedPlan.title}${incAdult ? ` + Adulte +18 (${durObj.label})` : ""} — Total : ${total.toLocaleString("fr-FR")} FCFA`;
-              const nameEl = page.querySelector("#plans-name-input");
-              if (nameEl && !nameEl.value) {
-                nameEl.value = savedPayAcc?.fullName || uNow?.name || "";
-              }
-              const phoneEl = page.querySelector("#plans-phone-input");
-              if (phoneEl && !phoneEl.value && savedPayAcc?.phone) {
-                phoneEl.value = savedPayAcc.phone;
-              }
-              page.querySelector("#plans-step-list").style.display = "none";
-              page.querySelector("#plans-step-pay").style.display = "flex";
-            };
-            let uObj = null;
-            try { uObj = JSON.parse(localStorage.getItem("kibangoutv_user") || "null"); } catch {}
-            if (!uObj?.email) {
-              if (typeof window.__kibangouOpenAuthModal === "function") {
-                window.__kibangouOpenAuthModal("Un compte est requis pour activer votre abonnement", proceedToPlan);
-              } else {
-                showToast("Connectez-vous pour activer un abonnement.");
-              }
-              return;
+        gridEl.querySelector("#plans-open-checkout-btn")?.addEventListener("click", (ev) => {
+          const btn = ev.currentTarget;
+          const proceedToPlan = () => {
+            let uNow = null;
+            try { uNow = JSON.parse(localStorage.getItem("kibangoutv_user") || "null"); } catch {}
+            selectedPlan = plans.find((p) => p.id === btn.getAttribute("data-choose-plan"));
+            if (!selectedPlan) return;
+            const incAdult = !selectedPlan.isAdult && adultChk.checked;
+            const addonAmt = Number(btn.getAttribute("data-addon-amt") || 0);
+            const total = selectedPlan.priceNum + (incAdult ? addonAmt : 0);
+            page.querySelector("#plans-pay-summary").textContent = `${selectedPlan.title}${incAdult ? " + Adulte +18" : ""} · ${total.toLocaleString("fr-FR")} FCFA`;
+            const nameEl = page.querySelector("#plans-name-input");
+            if (nameEl && !nameEl.value) nameEl.value = savedPayAcc?.fullName || uNow?.name || "";
+            const phoneEl = page.querySelector("#plans-phone-input");
+            if (phoneEl && !phoneEl.value && savedPayAcc?.phone) phoneEl.value = savedPayAcc.phone;
+            renderSelectedCountryAndMethods();
+            checkoutModal?.classList.add("open");
+          };
+          let uObj = null;
+          try { uObj = JSON.parse(localStorage.getItem("kibangoutv_user") || "null"); } catch {}
+          if (!uObj?.email) {
+            if (typeof window.__kibangouOpenAuthModal === "function") {
+              window.__kibangouOpenAuthModal("Connectez-vous pour activer votre abonnement", proceedToPlan);
+            } else {
+              showToast("Connectez-vous pour activer un abonnement.");
             }
-            proceedToPlan();
-          });
+            return;
+          }
+          proceedToPlan();
         });
       };
 
-      const durSelect = page.querySelector("#plans-duration-select");
-      if (durSelect) {
-        durSelect.addEventListener("change", () => {
-          selectedDurationKey = durSelect.value || "1m";
-          renderTierCardsGrid();
-        });
-      }
-
-      if (preselectObj?.includeAdult) {
-        adultChk.checked = true;
-      }
+      tierSelectEl?.addEventListener("change", () => {
+        selectedTierKey = tierSelectEl.value || "vip";
+        renderTierCardsGrid();
+      });
+      durSelect?.addEventListener("change", () => {
+        selectedDurationKey = durSelect.value || "1m";
+        renderTierCardsGrid();
+      });
+      if (preselectObj?.includeAdult) adultChk.checked = true;
       adultChk.addEventListener("change", renderTierCardsGrid);
       renderTierCardsGrid();
 
-      if (!collectPosterPool(window.__kibMoviboxHomeCacheRef).length) {
-        fetch("/api/movibox?action=home")
-          .then((r) => (r.ok ? r.json() : null))
-          .then((j) => {
-            if (!j || !document.getElementById("kibangou-plans-page")) return;
-            window.__kibMoviboxHomeCacheRef = j;
-            page.querySelectorAll(".kib-plan-card").forEach((cardEl, idx) => {
-              const tKey = cardEl.getAttribute("data-plan-tier") || "";
-              const mosaic = cardEl.querySelector(".kib-plan-bg-mosaic");
-              const covers = getTierMosaicCovers(tKey, idx);
-              if (mosaic && covers.length) {
-                mosaic.innerHTML = covers.map((src) => `<img src="${escapeHtml(src)}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'" />`).join("");
-                mosaic.style.display = "grid";
-              }
-            });
-          })
-          .catch(() => {});
-      }
-
       if (preselectObj?.planId && preselectObj?.jumpToPay) {
-        const targetBtn = page.querySelector(`[data-choose-plan="${CSS.escape ? CSS.escape(preselectObj.planId) : preselectObj.planId}"]`);
-        if (targetBtn) targetBtn.click();
+        page.querySelector("#plans-open-checkout-btn")?.click();
       }
 
       kibLoadLivePaymentMethods(paymentMethods).then((mapped) => {
@@ -12952,10 +13503,8 @@
         }
       });
 
-      page.querySelector("#plans-back-btn").addEventListener("click", () => {
-        page.querySelector("#plans-step-pay").style.display = "none";
-        page.querySelector("#plans-step-list").style.display = "flex";
-      });
+      page.querySelector("#plans-checkout-close")?.addEventListener("click", () => checkoutModal?.classList.remove("open"));
+      checkoutModal?.addEventListener("click", (ev) => { if (ev.target === checkoutModal) checkoutModal.classList.remove("open"); });
 
       page.querySelector("#plans-confirm-softpay").addEventListener("click", async () => {
         if (!selectedPlan) return;
@@ -14278,8 +14827,15 @@
         if (kidsOnNow || !hasActiveAdultVip()) return;
         const hNow = location.hash || "";
         if (!/(adult-vod|adult-series)/i.test(hNow)) return;
-        const activeView = document.querySelector(".cached-view.view-active .catalog-view");
+        const viewRoot = document.querySelector(".cached-view.view-active");
+        const activeView = viewRoot?.querySelector(".catalog-view") || viewRoot;
         if (!activeView) return;
+        // Hide Vuma empty "no addon" notice if adultAddon was unlocked mid-session without F5
+        viewRoot.querySelectorAll(".empty-state, .no-addons, .addons-empty, [class*='empty']").forEach((el) => {
+          if (/aucun addon|no addon|install.*addon/i.test(el.textContent || "")) {
+            el.style.display = "none";
+          }
+        });
         const existingPanel = activeView.querySelector("#kib-adult-midnight-panel");
         if (existingPanel && existingPanel.dataset.tabMode === (isSeriesTab ? "series" : "video")) return;
 
@@ -14299,7 +14855,7 @@
             });
           });
         }
-        const targetView = document.querySelector(".cached-view.view-active .catalog-view");
+        const targetView = document.querySelector(".cached-view.view-active .catalog-view") || document.querySelector(".cached-view.view-active");
         if (!targetView || !/(adult-vod|adult-series)/i.test(location.hash || "")) return;
         targetView.querySelector("#kib-adult-midnight-panel")?.remove();
 
@@ -14463,11 +15019,67 @@
         });
       }
       document.body.classList.add("kib-has-adult-tabs");
+      async function injectAdultLiveFallback() {
+        const hNow = location.hash || "";
+        if (!hNow.includes("adult-channels") || !hasActiveAdultVip()) return;
+        const viewRoot = document.querySelector(".cached-view.view-active");
+        if (!viewRoot) return;
+        viewRoot.querySelectorAll(".empty-state, .no-addons, .addons-empty, [class*='empty']").forEach((el) => {
+          if (/aucun addon|no addon|install.*addon/i.test(el.textContent || "")) el.style.display = "none";
+        });
+        const hasNativeCards = viewRoot.querySelectorAll(".channel-card, .channels-grid > *, .channel-row, .channel-item").length > 0;
+        if (hasNativeCards) {
+          viewRoot.querySelector("#kib-adult-live-fallback")?.remove();
+          return;
+        }
+        if (viewRoot.querySelector("#kib-adult-live-fallback")) return;
+        const box = document.createElement("section");
+        box.id = "kib-adult-live-fallback";
+        box.style.cssText = "padding:14px 18px 28px;display:flex;flex-direction:column;gap:12px;";
+        box.innerHTML = `<div style="font-size:0.95rem;font-weight:800;color:#fff;">Chaînes TV +18 en direct</div><div id="kib-adult-live-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;"><div style="color:#94A3B8;font-size:0.84rem;">Chargement des chaînes +18…</div></div>`;
+        viewRoot.prepend(box);
+        try {
+          const res = await fetch("/adult-addon/catalog/live/adult-live.json?pro=1");
+          const data = res.ok ? await res.json() : {};
+          const chs = Array.isArray(data?.items) ? data.items : [];
+          const grid = box.querySelector("#kib-adult-live-grid");
+          if (!grid) return;
+          grid.innerHTML = chs.length ? chs.map((c) => `
+            <button type="button" class="kib-adult-live-card" data-url="${escAdult(c.url || "")}" data-name="${escAdult(c.name || "TV +18")}" style="display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;background:#151C24;border:1px solid rgba(255,255,255,0.1);color:#fff;cursor:pointer;text-align:left;">
+              <img src="${escAdult(c.images?.logo || "/logo.webp")}" alt="" style="width:48px;height:48px;border-radius:10px;object-fit:cover;background:#0B0F14;flex-shrink:0;" onerror="this.src='/logo.webp'">
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:0.88rem;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escAdult(c.name || "TV +18")}</div>
+                <div style="font-size:0.74rem;color:#94A3B8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escAdult(c.currentProgram || "Direct +18")}</div>
+              </div>
+              <span style="color:#E50914;font-weight:800;font-size:0.82rem;">▶</span>
+            </button>
+          `).join("") : `<div style="color:#94A3B8;font-size:0.84rem;">Aucune chaîne +18 disponible.</div>`;
+          grid.querySelectorAll(".kib-adult-live-card").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              const rawU = btn.getAttribute("data-url") || "";
+              const chTitle = btn.getAttribute("data-name") || "TV +18";
+              if (typeof window.__kibOpenLiveStreamPlayer === "function") {
+                window.__kibOpenLiveStreamPlayer({ title: chTitle, channelName: chTitle, channelGroup: "Chaînes TV +18", streamUrl: rawU, poster: "/logo.webp" });
+              } else {
+                const rr = await fetch(`/api/resolve?url=${encodeURIComponent(rawU)}`).then((x) => x.json()).catch(() => null);
+                if (rr?.url && typeof window.__kibOpenUnifiedVodPlayer === "function") {
+                  window.__kibOpenUnifiedVodPlayer({ itemId: `live:${chTitle}`, title: chTitle, directUrl: rr.url });
+                }
+              }
+            });
+          });
+        } catch {}
+      }
+
       if (!isAdultLive) {
         requestAnimationFrame(() => { injectAdultMidnightPanel(isAdultSeries); });
         setTimeout(() => { injectAdultMidnightPanel(isAdultSeries); }, 280);
         setTimeout(() => { injectAdultMidnightPanel(isAdultSeries); }, 800);
         setTimeout(() => { injectAdultMidnightPanel(isAdultSeries); }, 1600);
+      } else {
+        requestAnimationFrame(() => { injectAdultLiveFallback(); });
+        setTimeout(() => { injectAdultLiveFallback(); }, 450);
+        setTimeout(() => { injectAdultLiveFallback(); }, 1200);
       }
     }
 
@@ -15185,7 +15797,7 @@
       }
     }
 
-    /* ---- Modales partagées ---- */
+    /* ---- Modales partagées (Bottom-Sheet Mobile & Desktop) ---- */
     .kib-modal-backdrop {
       position: fixed; inset: 0; z-index: 100010;
       background: rgba(0,0,0,0.78);
@@ -15197,21 +15809,13 @@
     .kib-modal-backdrop.open {
       opacity: 1; pointer-events: all;
     }
-    @media (min-width: 769px) {
-      .kib-modal-backdrop { align-items: center; padding: 20px; }
-    }
-    @media (max-width: 768px) {
-      #kib-gift-sub-modal.kib-modal-backdrop {
-        align-items: flex-end !important;
-        padding: 0 !important;
-      }
-      #kib-gift-sub-modal .kib-modal {
-        width: 100% !important;
-        max-width: 100% !important;
-        border-radius: 22px 22px 0 0 !important;
-        max-height: 90dvh;
-        padding-bottom: max(20px, env(safe-area-inset-bottom));
-      }
+    .kib-modal-backdrop .kib-modal {
+      width: 100%;
+      max-width: 520px;
+      border-radius: 22px 22px 0 0;
+      max-height: 90dvh;
+      overflow-y: auto;
+      padding-bottom: max(18px, env(safe-area-inset-bottom));
     }
     .kib-modal {
       background: #151C24;
@@ -15743,31 +16347,36 @@
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
-      <div style="padding:14px 20px 6px;display:flex;flex-direction:column;gap:12px;">
-        <div style="font-size:0.82rem;color:#94A3B8;line-height:1.45;">Offrez un pass KibangouTV à un proche : activation immédiate sur son compte après validation Mobile Money.</div>
-        <div>
-          <div style="font-size:0.74rem;font-weight:700;color:#94A3B8;margin-bottom:5px;">E-mail du bénéficiaire</div>
-          <input id="kib-giftm-email" type="email" placeholder="ami@exemple.com" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#0B0F14;color:#fff;font-size:0.88rem;outline:none;" />
+      <div style="padding:14px 20px 6px;display:flex;flex-direction:column;gap:11px;">
+        <input id="kib-giftm-email" type="email" placeholder="E-mail du bénéficiaire (ex: ami@exemple.com)" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#0B0F14;color:#fff;font-size:0.88rem;outline:none;" />
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div>
+            <label for="kib-giftm-tier-select" style="display:block;font-size:0.72rem;font-weight:700;color:#94A3B8;margin-bottom:4px;">Formule</label>
+            <select id="kib-giftm-tier-select" style="width:100%;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#0B0F14;color:#fff;font-size:0.84rem;outline:none;">
+              <option value="no_ads_vip">VIP (4 écrans)</option>
+              <option value="pro_vip">Pro (2 écrans)</option>
+              <option value="adult_vip">Adulte +18</option>
+            </select>
+          </div>
+          <div>
+            <label for="kib-giftm-plan-select" style="display:block;font-size:0.72rem;font-weight:700;color:#94A3B8;margin-bottom:4px;">Durée</label>
+            <select id="kib-giftm-plan-select" style="width:100%;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#0B0F14;color:#fff;font-size:0.84rem;outline:none;"></select>
+          </div>
         </div>
-        <div>
-          <div style="font-size:0.74rem;font-weight:700;color:#94A3B8;margin-bottom:6px;">Type d'abonnement</div>
-          <div id="kib-giftm-plans-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:7px;max-height:170px;overflow-y:auto;"></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div>
+            <label for="kib-giftm-country-select" style="display:block;font-size:0.72rem;font-weight:700;color:#94A3B8;margin-bottom:4px;">Pays</label>
+            <select id="kib-giftm-country-select" style="width:100%;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#0B0F14;color:#fff;font-size:0.84rem;outline:none;"></select>
+          </div>
+          <div>
+            <label for="kib-giftm-operator-select" style="display:block;font-size:0.72rem;font-weight:700;color:#94A3B8;margin-bottom:4px;">Opérateur</label>
+            <select id="kib-giftm-operator-select" style="width:100%;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#0B0F14;color:#fff;font-size:0.84rem;outline:none;"></select>
+          </div>
         </div>
-        <div>
-          <div style="font-size:0.74rem;font-weight:700;color:#94A3B8;margin-bottom:6px;">Pays &amp; Opérateur Mobile Money</div>
-          <button type="button" id="kib-giftm-country-trigger" style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#0B0F14;color:#fff;font-size:0.86rem;font-weight:700;cursor:pointer;margin-bottom:8px;">
-            <span id="kib-giftm-country-label">🇨🇬 Congo-Brazzaville</span>
-            <span style="color:#94A3B8;font-size:0.76rem;">Changer ▾</span>
-          </button>
-          <div id="kib-giftm-methods-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:7px;"></div>
-        </div>
-        <div>
-          <div style="font-size:0.74rem;font-weight:700;color:#94A3B8;margin-bottom:5px;">Votre numéro Mobile Money</div>
-          <input id="kib-giftm-phone" type="tel" inputmode="numeric" pattern="[0-9]*" placeholder="06 123 45 67" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#0B0F14;color:#fff;font-size:0.9rem;outline:none;" />
-        </div>
+        <input id="kib-giftm-phone" type="tel" inputmode="numeric" pattern="[0-9]*" placeholder="Votre numéro Mobile Money (ex: 06 123 45 67)" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#0B0F14;color:#fff;font-size:0.9rem;outline:none;" />
         <div id="kib-giftm-summary" style="font-size:0.8rem;font-weight:700;color:#F8FAFC;"></div>
         <div id="kib-giftm-status" style="font-size:0.8rem;color:#94A3B8;min-height:18px;"></div>
-        <button type="button" id="kib-giftm-pay-btn" style="width:100%;padding:12px 16px;border-radius:11px;border:none;background:#E50914;color:#fff;font-weight:800;font-size:0.9rem;cursor:pointer;box-shadow:0 4px 14px rgba(229,9,20,0.35);">Payer &amp; Offrir l'abonnement</button>
+        <button type="button" id="kib-giftm-pay-btn" style="width:100%;padding:12px 16px;border-radius:11px;border:none;background:#E50914;color:#fff;font-weight:800;font-size:0.9rem;cursor:pointer;box-shadow:0 4px 14px rgba(229,9,20,0.35);">Payer &amp; Offrir</button>
       </div>
     </div>
   </div>
@@ -16301,7 +16910,7 @@
       check();
     }
 
-    async function launchDirectRewardedAd({ onComplete = null, cooldownBtn = null } = {}) {
+    async function launchDirectRewardedAd({ onComplete = null, cooldownBtn = null, missionId = '' } = {}) {
       if (!isLoggedIn()) {
         showToastKib('Connectez-vous pour gagner des coins.', false);
         window.__kibangouOpenAuthModal?.('Connectez-vous pour gagner des coins');
@@ -16326,7 +16935,7 @@
 
       const sess = await apiFetch(`${API.rewards}?action=ad_session_start`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ adType: 'rewarded', placement: 'wallet' }),
+        body: JSON.stringify({ adType: 'rewarded', placement: missionId ? 'mission' : 'wallet', missionId: missionId || undefined }),
       });
 
       if (!sess.sessionId) {
@@ -16464,9 +17073,9 @@
       }
 
       const SOCIAL_URLS = {
-        join_whatsapp: { platform: 'whatsapp', url: 'https://whatsapp.com/channel/0029Vb5KibangouTV' },
-        follow_facebook: { platform: 'facebook', url: 'https://www.facebook.com/KibangouTV' },
-        follow_tiktok: { platform: 'tiktok', url: 'https://www.tiktok.com/@kibangoutv' }
+        join_whatsapp: { platform: 'whatsapp', url: 'https://chat.whatsapp.com/GXWSylOAnhZ60relImEQqq?s=cl&p=i&iam=2' },
+        follow_facebook: { platform: 'facebook', url: 'https://www.facebook.com/share/1HUYTAGj7M/?mibextid=wwXIfr' },
+        follow_tiktok: { platform: 'tiktok', url: 'https://www.tiktok.com/@kibangou.tv?_r=1&_t=ZS-9C2Uw5KLheq' }
       };
 
       const ICONS = {
@@ -16482,29 +17091,22 @@
         referral_invite: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
       };
 
-      const banner = `
-        <div style="margin:10px 20px 6px;padding:10px 12px;border-radius:10px;background:rgba(229,9,20,0.08);border:1px solid rgba(229,9,20,0.28);font-size:0.76rem;color:#CBD5E1;display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <span>Réseaux sociaux (TikTok, Facebook, WhatsApp requis ensemble)</span>
-          <strong style="color:#FFFFFF;white-space:nowrap;">${socialDoneCount} / 3</strong>
-        </div>
-      `;
-
-      list.innerHTML = banner + missions.map(m => {
+      list.innerHTML = missions.map(m => {
         const icon = ICONS[m.id] || '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg>';
         const claimed = Boolean(m.claimedToday || m.claimedTotal || m.alreadyClaimed);
         const mDesc = m.desc ?? m.description ?? '';
         const mCoins = m.coins ?? m.reward ?? 0;
 
-        // Ad count missions: watch_ad_1 / 3 / 5
+        // Ad count missions: watch_ad_1 / 3 / 5 — chaque mission est 100% indépendante
         if (m.id === 'watch_ad_1' || m.id === 'watch_ad_3' || m.id === 'watch_ad_5') {
           const needed = Number(m.targetAds || (m.id === 'watch_ad_5' ? 5 : (m.id === 'watch_ad_3' ? 3 : 1)));
-          const progress = Math.min(needed, dailyAdsWatched);
+          const progress = Math.min(needed, Number(m.progress || 0));
           const readyToClaim = progress >= needed;
           const actionHtml = claimed
             ? `<button type="button" class="kib-claim-btn claimed" disabled>Fait</button>`
             : readyToClaim
               ? `<button type="button" class="kib-claim-btn" data-mid="${m.id}" style="background:#E50914;border-color:#E50914;">Réclamer</button>`
-              : `<button type="button" class="kib-claim-btn kib-mission-watch-ad-btn" data-target="${needed}">Regarder (${progress}/${needed})</button>`;
+              : `<button type="button" class="kib-claim-btn kib-mission-watch-ad-btn" data-mid="${m.id}" data-target="${needed}">Regarder (${progress}/${needed})</button>`;
           return `<div class="kib-mission-row">
             <div class="kib-mission-icon" style="background:rgba(229,9,20,0.12);border-color:rgba(229,9,20,0.3);">${icon}</div>
             <div class="kib-mission-info">
@@ -16516,20 +17118,20 @@
           </div>`;
         }
 
-        // Social missions: require visiting TikTok + Facebook + WhatsApp before claiming any
+        // Social missions: chacune indépendante
         if (SOCIAL_URLS[m.id]) {
           const sInfo = SOCIAL_URLS[m.id];
           const visitedThis = Boolean(sv[sInfo.platform]);
           const actionHtml = claimed
             ? `<button type="button" class="kib-claim-btn claimed" disabled>Fait</button>`
-            : allSocialDone
+            : visitedThis
               ? `<button type="button" class="kib-claim-btn" data-mid="${m.id}" style="background:#E50914;border-color:#E50914;">Réclamer</button>`
-              : `<button type="button" class="kib-claim-btn kib-mission-social-btn" data-platform="${sInfo.platform}" data-url="${sInfo.url}">${visitedThis ? 'Visité ✓' : 'Suivre'}</button>`;
+              : `<button type="button" class="kib-claim-btn kib-mission-social-btn" data-platform="${sInfo.platform}" data-url="${sInfo.url}">Suivre</button>`;
           return `<div class="kib-mission-row">
             <div class="kib-mission-icon" style="background:${visitedThis ? 'rgba(229,9,20,0.22)' : 'rgba(255,255,255,0.06)'};border-color:${visitedThis ? 'rgba(229,9,20,0.45)' : 'rgba(255,255,255,0.14)'};">${icon}</div>
             <div class="kib-mission-info">
               <div class="kib-mission-name">${m.name}</div>
-              <div class="kib-mission-desc">${visitedThis ? 'Étape validée · complétez les 3 réseaux' : mDesc}</div>
+              <div class="kib-mission-desc">${visitedThis ? 'Visité ✓ · Cliquez sur Réclamer' : mDesc}</div>
             </div>
             <span class="kib-mission-coins">+${mCoins} coins</span>
             ${actionHtml}
@@ -16571,6 +17173,7 @@
       list.querySelectorAll('.kib-mission-watch-ad-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           launchDirectRewardedAd({
+            missionId: btn.dataset.mid || '',
             cooldownBtn: btn,
             onComplete: () => loadMissions()
           });
@@ -16988,7 +17591,7 @@
             if (contRail) contRail.after(topSlotWrap);
             else mixHost.before(topSlotWrap);
           }
-          renderLocalBannerInto(topSlotWrap, 'kib-home-top-ad-slot', 'home_top', false, false, false);
+          renderLocalBannerInto(topSlotWrap, 'kib-home-top-ad-slot', 'home_top', false, false, true);
           renderLocalBannerInto(mixHost, 'kib-home-bottom-ad-slot', 'home_bottom', false, false, false);
           const midTarget = mixHost.children[Math.min(2, mixHost.children.length - 1)];
           if (midTarget) renderLocalBannerInto(midTarget, 'kib-home-middle-ad-slot', 'home_middle', false, false, false);
@@ -17848,8 +18451,10 @@
       let giftRatesLoaded = false;
 
       function renderGiftPlansGrid() {
-        const grid = document.getElementById('kib-giftm-plans-grid');
-        if (!grid) return;
+        const tierSel = document.getElementById('kib-giftm-tier-select');
+        const planSel = document.getElementById('kib-giftm-plan-select');
+        if (!planSel) return;
+        if (tierSel) tierSel.value = selectedGiftTier;
         const inferGiftType = (pl) => pl.type === 'adult_vip' || String(pl.id || '').startsWith('adult_')
           ? 'adult_vip'
           : (pl.type === 'pro_vip' || pl.tier === 'pro' || String(pl.id || '').startsWith('pro_') ? 'pro_vip' : 'no_ads_vip');
@@ -17857,49 +18462,36 @@
         const list = filteredPlans.length ? filteredPlans : giftPlans;
         const activePlan = list.find((p) => p.id === selectedGiftPlanId) || list[0];
         if (activePlan) selectedGiftPlanId = activePlan.id;
-        const tierTabsHtml = `
-          <div style="grid-column:1 / -1;display:flex;gap:6px;margin-bottom:4px;">
-            ${[['no_ads_vip', 'VIP (4 écrans)'], ['pro_vip', 'Pro (2 écrans)'], ['adult_vip', 'Adulte +18']].map(([tk, lbl]) => {
-              const on = tk === selectedGiftTier;
-              return `<button type="button" data-gift-tier="${tk}" style="flex:1;padding:7px 8px;border-radius:8px;border:1px solid ${on ? '#E50914' : 'rgba(255,255,255,0.14)'};background:${on ? '#E50914' : 'rgba(255,255,255,0.05)'};color:#fff;font-size:0.75rem;font-weight:700;cursor:pointer;">${lbl}</button>`;
-            }).join('')}
-          </div>
-        `;
-        grid.innerHTML = tierTabsHtml + list.map((pl) => {
-          const active = pl.id === selectedGiftPlanId;
+        planSel.innerHTML = list.map((pl) => {
           const price = Math.round(Number(pl.amount || 0)).toLocaleString('fr-FR');
-          return `
-            <button type="button" data-gift-plan="${String(pl.id).replace(/"/g, '&quot;')}" style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:9px 10px;border-radius:10px;border:1.5px solid ${active ? '#E50914' : 'rgba(255,255,255,0.12)'};background:${active ? 'rgba(229,9,20,0.16)' : '#0B0F14'};color:#fff;cursor:pointer;text-align:left;">
-              <span style="font-size:0.78rem;font-weight:700;line-height:1.2;">${String(pl.name || pl.id).replace(/</g, '&lt;')}</span>
-              <span style="font-size:0.72rem;font-weight:800;color:${active ? '#FFFFFF' : '#94A3B8'};">${price} FCFA</span>
-            </button>
-          `;
+          return `<option value="${String(pl.id).replace(/"/g, '&quot;')}">${String(pl.name || pl.id).replace(/</g, '&lt;')} · ${price} FCFA</option>`;
         }).join('');
-        grid.querySelectorAll('[data-gift-tier]').forEach((btn) => {
-          btn.onclick = () => {
-            selectedGiftTier = btn.getAttribute('data-gift-tier') || 'no_ads_vip';
-            renderGiftPlansGrid();
-          };
-        });
-        grid.querySelectorAll('[data-gift-plan]').forEach((btn) => {
-          btn.onclick = () => {
-            selectedGiftPlanId = btn.getAttribute('data-gift-plan') || selectedGiftPlanId;
-            renderGiftPlansGrid();
-            updateGiftSummary();
-          };
-        });
+        planSel.value = selectedGiftPlanId;
         updateGiftSummary();
       }
+
+      document.getElementById('kib-giftm-tier-select')?.addEventListener('change', (ev) => {
+        selectedGiftTier = ev.target.value || 'no_ads_vip';
+        renderGiftPlansGrid();
+      });
+      document.getElementById('kib-giftm-plan-select')?.addEventListener('change', (ev) => {
+        selectedGiftPlanId = ev.target.value || selectedGiftPlanId;
+        updateGiftSummary();
+      });
 
       function updateGiftSummary() {
         const sumEl = document.getElementById('kib-giftm-summary');
         const p = giftPlans.find((x) => x.id === selectedGiftPlanId);
         if (sumEl && p) {
-          sumEl.textContent = `Pass choisi : ${p.name} — ${Math.round(Number(p.amount || 0)).toLocaleString('fr-FR')} FCFA`;
+          sumEl.textContent = `Total : ${Math.round(Number(p.amount || 0)).toLocaleString('fr-FR')} FCFA`;
         }
       }
 
       function renderGiftMethodsAndCountry() {
+        const merged = typeof window.__kibMergePaymentMethods === 'function'
+          ? window.__kibMergePaymentMethods(giftMethods, giftMethods)
+          : giftMethods;
+        giftMethods = merged;
         const countriesMap = new Map();
         for (const m of giftMethods) {
           if (!countriesMap.has(m.country)) {
@@ -17911,75 +18503,32 @@
         const cur = countries.find((c) => c.code === selectedGiftCountry) || countries[0];
         if (!cur) return;
         selectedGiftCountry = cur.code;
-        const lbl = document.getElementById('kib-giftm-country-label');
-        if (lbl) lbl.textContent = `${cur.flag} ${cur.name}`;
 
+        const cSel = document.getElementById('kib-giftm-country-select');
+        if (cSel) {
+          cSel.innerHTML = countries.map((c) => `<option value="${c.code}">${c.flag} ${c.name}</option>`).join('');
+          cSel.value = selectedGiftCountry;
+        }
         const list = giftMethods.filter((m) => m.country === selectedGiftCountry);
         if (!selectedGiftMethod || selectedGiftMethod.country !== selectedGiftCountry) {
           selectedGiftMethod = list[0] || giftMethods[0];
         }
-        const grid = document.getElementById('kib-giftm-methods-grid');
-        if (!grid) return;
-        grid.innerHTML = list.map((m) => {
-          const active = selectedGiftMethod && selectedGiftMethod.network === m.network;
-          return `
-            <button type="button" data-gift-network="${String(m.network).replace(/"/g, '&quot;')}" style="display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;border:1.5px solid ${active ? '#E50914' : 'rgba(255,255,255,0.12)'};background:${active ? 'rgba(229,9,20,0.16)' : '#0B0F14'};color:#fff;cursor:pointer;text-align:left;">
-              ${giftOpLogo(m.network, m.networkName)}
-              <span style="font-size:0.78rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${String(m.networkName || m.network).replace(/</g, '&lt;')}</span>
-            </button>
-          `;
-        }).join('');
-        grid.querySelectorAll('[data-gift-network]').forEach((btn) => {
-          btn.onclick = () => {
-            const n = btn.getAttribute('data-gift-network');
-            selectedGiftMethod = list.find((x) => x.network === n) || selectedGiftMethod;
-            renderGiftMethodsAndCountry();
-          };
-        });
-      }
-
-      function openGiftCountryPicker() {
-        document.getElementById('kib-gift-country-picker')?.remove();
-        const countriesMap = new Map();
-        for (const m of giftMethods) {
-          if (!countriesMap.has(m.country)) {
-            const meta = GIFT_COUNTRY_META[m.country] || {};
-            countriesMap.set(m.country, { code: m.country, name: m.countryName || meta.name || m.country, flag: meta.flag || '🌍', dial: meta.dial || '' });
-          }
+        const oSel = document.getElementById('kib-giftm-operator-select');
+        if (oSel) {
+          oSel.innerHTML = list.map((m) => `<option value="${String(m.network).replace(/"/g, '&quot;')}">${String(m.networkName || m.network).replace(/</g, '&lt;')}</option>`).join('');
+          if (selectedGiftMethod) oSel.value = selectedGiftMethod.network;
         }
-        const countries = Array.from(countriesMap.values());
-        const ov = document.createElement('div');
-        ov.id = 'kib-gift-country-picker';
-        ov.style.cssText = 'position:fixed;inset:0;z-index:100040;background:rgba(10,13,18,0.86);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;';
-        ov.innerHTML = `
-          <div style="width:100%;max-width:400px;background:#151C24;border:1px solid rgba(255,255,255,0.14);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;max-height:76vh;">
-            <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid rgba(255,255,255,0.08);">
-              <strong style="color:#fff;font-size:0.96rem;">Choisir votre pays</strong>
-              <button type="button" id="kib-gc-close" style="background:none;border:none;color:#94A3B8;font-size:18px;cursor:pointer;">✕</button>
-            </div>
-            <div style="padding:10px 14px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;">
-              ${countries.map((c) => `
-                <button type="button" data-gc="${c.code}" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:10px;border:1px solid ${c.code === selectedGiftCountry ? '#E50914' : 'rgba(255,255,255,0.09)'};background:${c.code === selectedGiftCountry ? 'rgba(229,9,20,0.16)' : 'rgba(255,255,255,0.03)'};color:#fff;cursor:pointer;font-size:0.86rem;">
-                  <span>${c.flag} <strong style="margin-left:6px;">${c.name}</strong></span>
-                  <span style="color:#94A3B8;font-size:0.76rem;">${c.dial}</span>
-                </button>
-              `).join('')}
-            </div>
-          </div>`;
-        document.body.appendChild(ov);
-        ov.querySelector('#kib-gc-close').onclick = () => ov.remove();
-        ov.onclick = (e) => { if (e.target === ov) ov.remove(); };
-        ov.querySelectorAll('[data-gc]').forEach((b) => {
-          b.onclick = () => {
-            selectedGiftCountry = b.getAttribute('data-gc');
-            selectedGiftMethod = null;
-            renderGiftMethodsAndCountry();
-            ov.remove();
-          };
-        });
       }
 
-      document.getElementById('kib-giftm-country-trigger')?.addEventListener('click', openGiftCountryPicker);
+      document.getElementById('kib-giftm-country-select')?.addEventListener('change', (ev) => {
+        selectedGiftCountry = ev.target.value || 'CG';
+        selectedGiftMethod = null;
+        renderGiftMethodsAndCountry();
+      });
+      document.getElementById('kib-giftm-operator-select')?.addEventListener('change', (ev) => {
+        const n = ev.target.value;
+        selectedGiftMethod = giftMethods.find((x) => x.country === selectedGiftCountry && x.network === n) || selectedGiftMethod;
+      });
 
       const giftPhoneEl = document.getElementById('kib-giftm-phone');
       if (giftPhoneEl) {
@@ -18018,7 +18567,7 @@
               const mapped = rates
                 .filter((rt) => (rt.network_code || rt.network) && (rt.country_code || rt.country) && (!rt.payin || rt.payin.available !== false))
                 .map((rt) => ({
-                  country: String(rt.country_code || rt.country).toUpperCase(),
+                  country: kibNormalizeCountryCode(rt.country_code || rt.country, rt.country_name),
                   countryName: rt.country_name || rt.country_code || rt.country,
                   currency: rt.currency || 'XAF',
                   network: rt.network_code || rt.network,
@@ -18026,8 +18575,8 @@
                 }));
               if (mapped.length) {
                 giftRatesLoaded = true;
-                giftMethods = mapped;
-                selectedGiftMethod = mapped.find((x) => x.country === selectedGiftCountry) || mapped[0];
+                giftMethods = kibMergePaymentMethods(mapped, giftMethods);
+                selectedGiftMethod = giftMethods.find((x) => x.country === selectedGiftCountry) || giftMethods[0];
                 selectedGiftCountry = selectedGiftMethod.country;
                 renderGiftMethodsAndCountry();
               }
@@ -20108,6 +20657,7 @@
         } else {
           loadVumaEpisode(vpState.itemId, vpState.type, vpState.season, vpState.episode, resumeTime);
         }
+        setTimeout(() => window.__kibNotifyWpHostState?.('media', true), 120);
       }
 
       function saveCurrentResumeState() {
@@ -20295,6 +20845,7 @@
 
         vpState.mode = 'movibox';
         vpState.itemId = itemId;
+        vpState.addonId = String(opts.addonId || 'kibangou-direct');
         vpState.type = type;
         vpState.title = opts.title || 'Chargement...';
         vpState.poster = opts.poster || window.__kibangouActiveItemDetail?.images?.poster || '';
@@ -20333,6 +20884,9 @@
         setStatus(savedResume > 12 ? `Reprise à ${fmtTime(savedResume)}...` : 'Chargement de la vidéo...');
         syncHeaderMeta();
         window.__kibSyncWatchPartyFloatingFab?.();
+        if (!opts.fromWatchParty && window.__kibWatchPartyState?.room) {
+          window.__kibNotifyWpHostState?.('media', true);
+        }
 
         if (video) {
           video.pause();
@@ -20349,7 +20903,8 @@
 
         if (!isMovibox) {
           const cachedItem = window.__kibangouActiveItemDetail;
-          const lookupTitle = String(opts.title || cachedItem?.name || '').replace(/\[[^\]]*\]|\([^)]*\)/g, '').trim();
+          const cleanOptId = itemId.startsWith('title:') ? itemId.slice(6) : '';
+          const lookupTitle = String(opts.title || cleanOptId || cachedItem?.name || '').replace(/\[[^\]]*\]|\([^)]*\)/g, '').trim();
           if (lookupTitle) {
             try {
               const sRes = await fetch(`/api/movibox?action=search&q=${encodeURIComponent(lookupTitle)}`);
@@ -20360,6 +20915,7 @@
               const mvPick = hits.find((it) => Number(it.subjectType || 1) === wantType && it.subjectId && it.detailPath) || hits.find((it) => it.subjectId && it.detailPath);
               if (mvPick) {
                 itemId = `movibox:${mvPick.subjectId}:${mvPick.detailPath}`;
+                vpState.itemId = itemId;
                 isMovibox = true;
               }
             } catch {}
@@ -21130,8 +21686,13 @@
         };
       }
       if (dlBtn) {
+        try {
+          const canDl = typeof window.__kibCanDownloadOffline === 'function' ? window.__kibCanDownloadOffline() : false;
+          dlBtn.title = canDl ? 'Télécharger' : 'Téléchargement réservé aux abonnés Pro / VIP';
+        } catch {}
         dlBtn.onclick = async (e) => {
           e.stopPropagation();
+          if (typeof window.__kibRequireDownloadPlan === 'function' && !window.__kibRequireDownloadPlan()) return;
           const targetUrl = vpState.rawStreamUrl || vpState.activeStreamUrl;
           if (!targetUrl) {
             showToastKib('Flux vidéo non encore prêt pour le téléchargement.', false);
@@ -21222,23 +21783,25 @@
         };
       }
 
+      window.__kibGetUnifiedPlayerCtx = () => ({
+        kind: vpState.mode === 'live' ? 'live' : 'vod',
+        addonId: vpState.addonId || 'kibangou-direct',
+        itemId: vpState.itemId,
+        type: vpState.type,
+        title: vpState.title,
+        poster: vpState.poster,
+        season: vpState.season,
+        episode: vpState.episode,
+        paused: video ? video.paused : true,
+        currentTime: video ? (video.currentTime || 0) : 0,
+        rate: video ? (video.playbackRate || 1) : 1
+      });
       window.__kibUnifiedWatchPartyOpen = (targetDrawer) => {
         const drw = targetDrawer || wpDrawer;
         if (!drw) return;
         closePopover();
         if (typeof window.__kibRenderWatchPartyDrawer === 'function') {
-          window.__kibRenderWatchPartyDrawer(drw, () => ({
-            kind: vpState.mode === 'live' ? 'live' : 'vod',
-            itemId: vpState.itemId,
-            type: vpState.type,
-            title: vpState.title,
-            poster: vpState.poster,
-            season: vpState.season,
-            episode: vpState.episode,
-            paused: video ? video.paused : true,
-            currentTime: video ? (video.currentTime || 0) : 0,
-            rate: video ? (video.playbackRate || 1) : 1
-          }), video);
+          window.__kibRenderWatchPartyDrawer(drw, window.__kibGetUnifiedPlayerCtx, video);
         }
         showHud(false);
       };
@@ -23329,7 +23892,23 @@
 
     try {
       const sp = new URLSearchParams(location.search || '');
-      const wpRoom = (sp.get('wp') || '').trim();
+      const hashQuery = (location.hash.split('?')[1] || '');
+      const hsp = new URLSearchParams(hashQuery);
+      let wpRoom = (sp.get('wp') || hsp.get('wp') || '').trim().toUpperCase();
+      if (wpRoom) {
+        try {
+          localStorage.setItem('kib_pending_wp_room', JSON.stringify({ code: wpRoom, ts: Date.now() }));
+        } catch {}
+      } else {
+        try {
+          const savedWp = JSON.parse(localStorage.getItem('kib_pending_wp_room') || 'null');
+          if (savedWp && savedWp.code && Date.now() - Number(savedWp.ts || 0) < 15 * 60 * 1000) {
+            wpRoom = String(savedWp.code).trim().toUpperCase();
+          } else {
+            localStorage.removeItem('kib_pending_wp_room');
+          }
+        } catch {}
+      }
       const watchId = (sp.get('watch') || '').trim();
       const chName = (sp.get('ch') || '').trim();
       if (wpRoom || watchId || chName) {
@@ -23340,6 +23919,11 @@
         };
         const runPendingDeepLink = () => {
           if (wpRoom && typeof window.__kibJoinWatchPartyRoom === 'function') {
+            let hasSession = false;
+            try { hasSession = Boolean(window.kibAuthUser?.email || JSON.parse(localStorage.getItem('kibangoutv_user') || 'null')?.email); } catch {}
+            if (hasSession) {
+              try { localStorage.removeItem('kib_pending_wp_room'); } catch {}
+            }
             cleanQueryUrl();
             window.__kibJoinWatchPartyRoom(wpRoom);
             return true;
@@ -23366,8 +23950,10 @@
           if (chName) {
             const chSrc = (sp.get('src') || 'kibangou-direct/easyplay_live').trim();
             window.__kibangouPendingChannelName = chName;
+            window.__kibangouPendingChannelTs = Date.now();
             cleanQueryUrl();
             location.hash = `#/channels?src=${encodeURIComponent(chSrc)}`;
+            setTimeout(() => window.__kibTriggerChannelAutoplay?.(), 140);
             return true;
           }
           return false;
@@ -23375,13 +23961,18 @@
         let dlTries = 0;
         const waitReadyTimer = setInterval(() => {
           dlTries++;
-          const splashOpen = Boolean(document.getElementById('kib-splash-screen'));
+          const authDone = Boolean(window.__kibAuthSyncDone || dlTries >= 12);
+          const splashEl = document.getElementById('kibangou-splash-screen');
+          const splashOpen = Boolean(splashEl && getComputedStyle(splashEl).display !== 'none');
           const authGate = document.getElementById('auth-gate');
-          const authBlocking = authGate && getComputedStyle(authGate).display !== 'none' && !authGate.classList.contains('unlocked');
-          if (!splashOpen && !authBlocking) {
+          const authBlocking = Boolean(authGate && getComputedStyle(authGate).display !== 'none' && !authGate.classList.contains('unlocked'));
+          const ppEl = document.getElementById('kib-profile-picker');
+          const pickerVisible = Boolean(ppEl && getComputedStyle(ppEl).display !== 'none');
+          const joinReady = !wpRoom || typeof window.__kibJoinWatchPartyRoom === 'function';
+          if (authDone && !splashOpen && !authBlocking && !pickerVisible && joinReady) {
             clearInterval(waitReadyTimer);
             setTimeout(() => runPendingDeepLink(), 250);
-          } else if (dlTries > 120) {
+          } else if (dlTries > 240) {
             clearInterval(waitReadyTimer);
           }
         }, 300);

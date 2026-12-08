@@ -265,9 +265,14 @@ export default async function handler(req, res) {
             ])
           : Promise.resolve([])
       ]);
-      const easySportPool = sportRes.status === "fulfilled" && Array.isArray(sportRes.value)
+      const adminDisabled = (await storeGet("kibangou_disabled_channels", {})) || {};
+      const isChannelDisabled = (ch) => {
+        if (!ch) return true;
+        return Boolean(adminDisabled[ch.id] || adminDisabled[ch.key] || (ch.xtreamId && adminDisabled[`xtream:${ch.xtreamId}`]) || (ch.group && ch.name && adminDisabled[`${ch.group}\n${ch.name}`]));
+      };
+      const easySportPool = (sportRes.status === "fulfilled" && Array.isArray(sportRes.value)
         ? sportRes.value
-        : [];
+        : []).filter((ch) => !isChannelDisabled(ch));
       const mobikoraList = mobikoraRes.status === "fulfilled" && Array.isArray(mobikoraRes.value)
         ? mobikoraRes.value
         : [];
@@ -466,11 +471,11 @@ export default async function handler(req, res) {
       const matches = [...extraPopflix, ...cleanEspn]
         .map((m) => {
           const mkHit = mobikoraList.length ? findMobikoraMatchForEvent(m, mobikoraList) : null;
-          if (mkHit && (mkHit.isLive || m.state === "in")) {
+          if (mkHit) {
             const mkChannel = {
               id: `mobikora:${mkHit.id}`,
               key: `mobikora:${mkHit.id}`,
-              name: "Mobikora Live HD",
+              name: mkHit.isLive || m.state === "in" ? "Mobikora Live HD" : "Mobikora HD (Pré-direct)",
               group: "Couverture Direct",
               url: `mobikora:${mkHit.id}`,
               src: "mobikora",
@@ -823,7 +828,12 @@ export default async function handler(req, res) {
       if (isKidsReq) {
         items = [];
       } else {
-        items = await buildAdultLiveChannelsCatalog();
+        const [rawAdultChs, adminDisabled] = await Promise.all([
+          buildAdultLiveChannelsCatalog(),
+          storeGet("kibangou_disabled_channels", {}).catch(() => ({}))
+        ]);
+        const dis = adminDisabled || {};
+        items = (rawAdultChs || []).filter((c) => c && !dis[c.id]);
       }
     } else if (isAdultVodAddon) {
       const seenTitles = new Set();

@@ -39,6 +39,7 @@ function sanitizeWatchPartyMedia(rawMedia, fallback = null) {
   return {
     ...(fallback && typeof fallback === "object" ? fallback : {}),
     kind: rawMedia.kind === "live" ? "live" : (fallback?.kind || "vod"),
+    addonId: String(rawMedia.addonId ?? fallback?.addonId ?? "kibangou-direct").slice(0, 64),
     itemId: String(rawMedia.itemId ?? fallback?.itemId ?? "").slice(0, 180),
     type: String(rawMedia.type ?? fallback?.type ?? "video").slice(0, 24),
     title: String(rawMedia.title ?? fallback?.title ?? "Watch-Party").slice(0, 120),
@@ -52,6 +53,26 @@ function sanitizeWatchPartyMedia(rawMedia, fallback = null) {
   };
 }
 
+function computeAuthoritativeAnchor(roomRec, now = Date.now()) {
+  if (!roomRec || typeof roomRec !== "object") return null;
+  const src = roomRec.anchor || roomRec.playback || {};
+  const basePosition = Math.max(0, Number(src.basePosition ?? src.currentTime ?? 0));
+  const rate = Number(src.rate || 1) || 1;
+  const paused = Boolean(src.paused);
+  const anchorServerMs = Number(src.anchorServerMs ?? src.updatedAt ?? now);
+  const elapsedSec = paused ? 0 : Math.min(35, Math.max(0, (now - anchorServerMs) / 1000));
+  return {
+    seq: Number(src.seq || 1),
+    hostClientId: String(roomRec.hostClientId || ""),
+    hostName: String(roomRec.hostName || src.updatedBy || "Hôte"),
+    paused,
+    basePosition,
+    rate,
+    anchorServerMs,
+    projectedTime: Math.max(0, basePosition + elapsedSec * rate)
+  };
+}
+
 function computeFurthestPlayback(roomRec, now = Date.now()) {
   const parts = roomRec?.participants && typeof roomRec.participants === "object" ? roomRec.participants : {};
   const entries = [];
@@ -62,7 +83,7 @@ function computeFurthestPlayback(roomRec, now = Date.now()) {
     }
     const baseTime = Math.max(0, Number(p.currentTime || 0));
     const rate = Number(p.rate || 1) || 1;
-    const elapsedSec = p.paused ? 0 : Math.min(30, Math.max(0, (now - Number(p.updatedAt || now)) / 1000));
+    const elapsedSec = p.paused ? 0 : Math.min(35, Math.max(0, (now - Number(p.updatedAt || now)) / 1000));
     entries.push({
       participantKey: k,
       userName: String(p.userName || "Membre"),
@@ -70,22 +91,22 @@ function computeFurthestPlayback(roomRec, now = Date.now()) {
       projectedTime: baseTime + elapsedSec * rate,
       paused: Boolean(p.paused),
       rate,
-      updatedAt: Number(p.updatedAt || now)
+      updatedAt: Number(p.updatedAt || now),
+      isHost: Boolean(roomRec.hostClientId && k === String(roomRec.hostClientId).toLowerCase())
     });
   }
-  if (entries.length === 0 && roomRec?.playback) {
-    const pb = roomRec.playback;
-    const baseTime = Math.max(0, Number(pb.currentTime || 0));
-    const rate = Number(pb.rate || 1) || 1;
-    const elapsedSec = pb.paused ? 0 : Math.min(30, Math.max(0, (now - Number(pb.updatedAt || now)) / 1000));
+  const anchor = computeAuthoritativeAnchor(roomRec, now);
+  if (anchor) {
     return {
-      participantKey: "",
-      userName: String(pb.updatedBy || roomRec.hostName || "Hôte"),
-      currentTime: baseTime,
-      projectedTime: baseTime + elapsedSec * rate,
-      paused: Boolean(pb.paused),
-      rate,
-      updatedAt: Number(pb.updatedAt || now)
+      participantKey: anchor.hostClientId,
+      userName: anchor.hostName,
+      currentTime: anchor.basePosition,
+      projectedTime: anchor.projectedTime,
+      paused: anchor.paused,
+      rate: anchor.rate,
+      updatedAt: anchor.anchorServerMs,
+      seq: anchor.seq,
+      isHost: true
     };
   }
   entries.sort((a, b) => b.projectedTime - a.projectedTime || b.updatedAt - a.updatedAt);
@@ -351,7 +372,11 @@ export async function GET(request) {
     );
     const refMap = (await storeGet(KEY_REFERRALS, {})) || {};
     const refRec = refMap[email] || { signups: [], upgrades: [] };
-    const refSignupCount = Array.isArray(refRec.signups) ? refRec.signups.length : 0;
+    const usersAll = (await storeGet(KEY_USERS, {})) || {};
+    const refSignupCount = Math.max(
+      Array.isArray(refRec.signups) ? refRec.signups.length : 0,
+      Number(usersAll[email]?.referralCount || 0)
+    );
     const refUpgradeCount = Array.isArray(refRec.upgrades) ? refRec.upgrades.length : 0;
     const dailyMap = (await storeGet(KEY_DAILY, {})) || {};
     const currentStreak = Number(dailyMap[email]?.streak || 0);
@@ -370,13 +395,16 @@ export async function GET(request) {
         progress = 1; target = 1; eligible = true;
       } else if (m.id === "watch_ad_1" || m.id === "watch_ad_3" || m.id === "watch_ad_5") {
         targetAds = m.id === "watch_ad_5" ? 5 : (m.id === "watch_ad_3" ? 3 : 1);
-        progress = Math.min(targetAds, dailyAdsWatched);
+        const missionAdsToday = rec.adProgressDate === today ? Number(rec.adProgress || 0) : 0;
+        progress = Math.min(targetAds, missionAdsToday);
         target = targetAds;
-        eligible = dailyAdsWatched >= targetAds;
+        eligible = missionAdsToday >= targetAds;
       } else if (m.id === "join_whatsapp" || m.id === "follow_facebook" || m.id === "follow_tiktok") {
-        progress = socialProgress;
-        target = 3;
-        eligible = allSocialDone;
+        const plat = m.id === "join_whatsapp" ? "whatsapp" : (m.id === "follow_facebook" ? "facebook" : "tiktok");
+        const visitedPlat = Boolean(socialVisits[plat]);
+        progress = visitedPlat ? 1 : 0;
+        target = 1;
+        eligible = visitedPlat;
       } else if (m.id === "complete_profile") {
         progress = profileCompleted ? 1 : 0;
         target = 1;
@@ -405,7 +433,7 @@ export async function GET(request) {
         progress,
         target,
         eligible: !dailyDone && !totalDone && eligible,
-        adsWatchedToday: dailyAdsWatched,
+        adsWatchedToday: m.id.startsWith("watch_ad_") ? progress : dailyAdsWatched,
         lastClaimedAt: rec.lastClaimedAt || null
       };
     });
@@ -476,8 +504,10 @@ export async function GET(request) {
     const rooms = (await storeGet(KEY_WATCHPARTIES, {})) || {};
     const rec = rooms[room];
     if (!rec) return Response.json({ ok: false, error: "Salon Watch-Party introuvable ou expiré." }, { status: 404, headers: cors });
-    const furthest = computeFurthestPlayback(rec, Date.now());
-    return Response.json({ ok: true, room: rec, furthest }, { headers: { ...cors, "Cache-Control": "no-store" } });
+    const serverNow = Date.now();
+    const anchor = computeAuthoritativeAnchor(rec, serverNow);
+    const furthest = computeFurthestPlayback(rec, serverNow);
+    return Response.json({ ok: true, serverNow, room: rec, anchor, furthest }, { headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
   const session = getSession(request);
@@ -696,20 +726,20 @@ export async function POST(request) {
       }
 
       if (missionId === "watch_ad_1" || missionId === "watch_ad_3" || missionId === "watch_ad_5") {
-        const w = await getWallet(email);
-        const watched = w.dailyAdsDate === today ? (w.dailyAdsWatched || 0) : 0;
+        const watchedForMission = rec.adProgressDate === today ? Number(rec.adProgress || 0) : 0;
         const needed = missionId === "watch_ad_5" ? 5 : (missionId === "watch_ad_3" ? 3 : 1);
-        if (watched < needed) {
-          return Response.json({ error: `Regardez d'abord ${needed} publicité(s) (${watched}/${needed}).` }, { status: 400, headers: cors });
+        if (watchedForMission < needed) {
+          return Response.json({ error: `Regardez d'abord ${needed} publicité(s) dans cette mission (${watchedForMission}/${needed}).` }, { status: 400, headers: cors });
         }
       }
 
       if (missionId === "join_whatsapp" || missionId === "follow_facebook" || missionId === "follow_tiktok") {
+        const plat = missionId === "join_whatsapp" ? "whatsapp" : (missionId === "follow_facebook" ? "facebook" : "tiktok");
         const socialMap = (await storeGet(KEY_SOCIAL_VISITS, {})) || {};
         const sv = socialMap[email] || {};
-        if (!sv.whatsapp || !sv.facebook || !sv.tiktok) {
+        if (!sv[plat]) {
           return Response.json(
-            { error: "Complétez les 3 réseaux (TikTok, Facebook et WhatsApp) pour débloquer le gain." },
+            { error: "Visitez d'abord la page associée via le bouton Suivre pour débloquer cette mission." },
             { status: 400, headers: cors }
           );
         }
@@ -731,7 +761,9 @@ export async function POST(request) {
       if (missionId === "referral_invite" || missionId === "referral_active") {
         const refMap = (await storeGet(KEY_REFERRALS, {})) || {};
         const refRec = refMap[email] || { signups: [], upgrades: [] };
-        if (missionId === "referral_invite" && !(Array.isArray(refRec.signups) && refRec.signups.length >= 1)) {
+        const usersAll = (await storeGet(KEY_USERS, {})) || {};
+        const totalRefs = Math.max(Array.isArray(refRec.signups) ? refRec.signups.length : 0, Number(usersAll[email]?.referralCount || 0));
+        if (missionId === "referral_invite" && totalRefs < 1) {
           return Response.json(
             { error: "Invitez d'abord au moins 1 ami avec votre lien de parrainage." },
             { status: 400, headers: cors }
@@ -843,21 +875,22 @@ export async function POST(request) {
     const today      = todayUTC();
     const dailyCount = wallet.dailyAdsDate === today ? (wallet.dailyAdsWatched || 0) : 0;
 
-    if (dailyCount >= maxAdsPerDay) {
+    const body      = await request.json().catch(() => ({}));
+    const adType    = String(body.adType || "rewarded").slice(0, 32);
+    const missionIdRaw = String(body.missionId || "").trim();
+    const missionId = (missionIdRaw === "watch_ad_1" || missionIdRaw === "watch_ad_3" || missionIdRaw === "watch_ad_5") ? missionIdRaw : "";
+    if (!missionId && dailyCount >= maxAdsPerDay) {
       return Response.json(
         { error: `Limite atteinte : ${maxAdsPerDay} pubs par jour.`, limitReached: true, dailyAdsWatched: dailyCount, maxRewardedAdsPerDay: maxAdsPerDay },
         { status: 429, headers: cors }
       );
     }
-
-    const body      = await request.json().catch(() => ({}));
-    const adType    = String(body.adType || "rewarded").slice(0, 32);
     const sessionId = `ads_${crypto.randomBytes(12).toString("hex")}`;
     const nonce     = crypto.randomBytes(8).toString("hex");
 
     const sessions  = await storeGet(KEY_SESSIONS, {});
     sessions[sessionId] = {
-      email, adType, nonce,
+      email, adType, missionId, nonce,
       startedAt: Date.now(),
       expiresAt: Date.now() + (AD_SESSION_TTL + AD_SESSION_GRACE) * 1000,
       verified:  false
@@ -971,32 +1004,52 @@ export async function POST(request) {
     const today     = todayUTC();
     const prevCount = wallet.dailyAdsDate === today ? (wallet.dailyAdsWatched || 0) : 0;
 
-    if (prevCount >= maxAdsPerDay) {
+    if (!adSess.missionId && prevCount >= maxAdsPerDay) {
       return Response.json({ error: "Limite quotidienne atteinte.", limitReached: true }, { status: 429, headers: cors });
     }
 
     const reward = cfg.coinsPerRewardedAd;
-    wallet.coins           = (wallet.coins || 0) + reward;
-    wallet.earned          = (wallet.earned || 0) + reward;
-    wallet.dailyAdsDate    = today;
-    wallet.dailyAdsWatched = prevCount + 1;
+    wallet.coins  = (wallet.coins || 0) + reward;
+    wallet.earned = (wallet.earned || 0) + reward;
+
+    let missionProgress = null;
+    if (adSess.missionId) {
+      const userMissions = (await storeGet(KEY_USER_MISSIONS, {})) || {};
+      if (!userMissions[email]) userMissions[email] = {};
+      const mRec = userMissions[email][adSess.missionId] || {};
+      const prevM = mRec.adProgressDate === today ? Number(mRec.adProgress || 0) : 0;
+      missionProgress = prevM + 1;
+      userMissions[email][adSess.missionId] = {
+        ...mRec,
+        adProgressDate: today,
+        adProgress: missionProgress
+      };
+      await storeSet(KEY_USER_MISSIONS, userMissions);
+    } else {
+      wallet.dailyAdsDate    = today;
+      wallet.dailyAdsWatched = prevCount + 1;
+    }
     await saveWallet(email, wallet);
 
     await appendTxn({
       id: `rwd_${sessionId}`, email, type: "rewarded_ad", coins: +reward, amount: +reward,
-      note: `Pub récompensée (${adSess.adType || "rewarded"})`, description: "Pub récompensée", ts: Date.now(), date: Date.now()
+      note: adSess.missionId ? `Pub mission (${adSess.missionId})` : `Pub récompensée (${adSess.adType || "rewarded"})`,
+      description: adSess.missionId ? `Pub mission (${adSess.missionId})` : "Pub récompensée",
+      ts: Date.now(), date: Date.now()
     });
 
     return Response.json(
       {
         ok: true,
         success: true,
+        missionId:       adSess.missionId || null,
+        missionProgress,
         coinsEarned:     reward,
         coinsAwarded:    reward,
         newBalance:      wallet.coins,
-        dailyAdsWatched: wallet.dailyAdsWatched,
+        dailyAdsWatched: wallet.dailyAdsDate === today ? (wallet.dailyAdsWatched || 0) : 0,
         maxRewardedAdsPerDay: maxAdsPerDay,
-        dailyRemaining:  Math.max(0, maxAdsPerDay - wallet.dailyAdsWatched)
+        dailyRemaining:  Math.max(0, maxAdsPerDay - (wallet.dailyAdsDate === today ? (wallet.dailyAdsWatched || 0) : 0))
       },
       { headers: { ...cors, "Cache-Control": "no-store" } }
     );
@@ -1105,9 +1158,11 @@ export async function POST(request) {
       const actorKey = String(body.clientId || session?.email || hostName).toLowerCase().slice(0, 64);
       const media = sanitizeWatchPartyMedia(body.media, null);
       const startTime = Math.max(0, Number(body.currentTime || 0));
+      const startRate = Number(body.rate || 1) || 1;
       const roomRec = {
         code,
         hostName,
+        hostClientId: actorKey,
         hostEmail: session?.email ? String(session.email).toLowerCase() : "",
         media,
         participants: {
@@ -1115,14 +1170,22 @@ export async function POST(request) {
             userName: hostName,
             currentTime: startTime,
             paused: Boolean(body.paused),
-            rate: Number(body.rate || 1) || 1,
+            rate: startRate,
             updatedAt: now
           }
+        },
+        anchor: {
+          seq: 1,
+          paused: Boolean(body.paused),
+          basePosition: startTime,
+          rate: startRate,
+          anchorServerMs: now,
+          updatedBy: hostName
         },
         playback: {
           paused: Boolean(body.paused),
           currentTime: startTime,
-          rate: Number(body.rate || 1) || 1,
+          rate: startRate,
           updatedAt: now,
           updatedBy: hostName
         },
@@ -1140,7 +1203,13 @@ export async function POST(request) {
       };
       rooms[code] = roomRec;
       await storeSet(KEY_WATCHPARTIES, rooms);
-      return Response.json({ ok: true, room: roomRec, furthest: computeFurthestPlayback(roomRec, now) }, { headers: { ...cors, "Cache-Control": "no-store" } });
+      return Response.json({
+        ok: true,
+        serverNow: now,
+        room: roomRec,
+        anchor: computeAuthoritativeAnchor(roomRec, now),
+        furthest: computeFurthestPlayback(roomRec, now)
+      }, { headers: { ...cors, "Cache-Control": "no-store" } });
     }
 
     const code = String(body.room || "").toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24);
@@ -1152,33 +1221,67 @@ export async function POST(request) {
     if (action === "watchparty_sync") {
       const actor = String(body.userName || session?.name || "Membre").slice(0, 32);
       const actorKey = String(body.clientId || session?.email || actor).toLowerCase().slice(0, 64);
-      if (body.media && typeof body.media === "object") {
-        roomRec.media = sanitizeWatchPartyMedia(body.media, roomRec.media);
+      if (!roomRec.hostClientId) roomRec.hostClientId = actorKey;
+      const isHostActor = actorKey === String(roomRec.hostClientId || "").toLowerCase();
+      const forceAuthoritative = Boolean(isHostActor || body.takeControl === true);
+
+      if (body.takeControl === true) {
+        roomRec.hostClientId = actorKey;
+        roomRec.hostName = actor;
       }
+
+      if (forceAuthoritative && body.media && typeof body.media === "object" && (body.media.itemId || body.media.channelName || body.media.title)) {
+        roomRec.media = sanitizeWatchPartyMedia(body.media, roomRec.media);
+      } else if (!roomRec.media && body.media && typeof body.media === "object") {
+        roomRec.media = sanitizeWatchPartyMedia(body.media, null);
+      }
+
       if (!roomRec.participants || typeof roomRec.participants !== "object") {
         roomRec.participants = {};
       }
+      const posSec = Math.max(0, Number(body.currentTime || 0));
+      const rateVal = Number(body.rate || 1) || 1;
+      const pausedVal = Boolean(body.paused);
       roomRec.participants[actorKey] = {
         userName: actor,
-        currentTime: Math.max(0, Number(body.currentTime || 0)),
-        paused: Boolean(body.paused),
-        rate: Number(body.rate || 1) || 1,
+        currentTime: posSec,
+        paused: pausedVal,
+        rate: rateVal,
         updatedAt: now
       };
+
+      if (forceAuthoritative) {
+        const prevSeq = Number(roomRec.anchor?.seq || 0);
+        const eventKind = String(body.event || "");
+        const prevPaused = Boolean(roomRec.anchor?.paused);
+        const prevPos = Number(roomRec.anchor?.basePosition ?? 0);
+        const isExplicitCommand = eventKind === "play" || eventKind === "pause" || eventKind === "seek" || eventKind === "media" || eventKind === "rate" || body.takeControl === true || pausedVal !== prevPaused || Math.abs(posSec - prevPos) > 2.5;
+        roomRec.anchor = {
+          seq: isExplicitCommand ? prevSeq + 1 : Math.max(1, prevSeq),
+          paused: pausedVal,
+          basePosition: posSec,
+          rate: rateVal,
+          anchorServerMs: now,
+          updatedBy: actor,
+          event: eventKind || "heartbeat"
+        };
+      }
+
+      const anchor = computeAuthoritativeAnchor(roomRec, now);
       const furthest = computeFurthestPlayback(roomRec, now);
-      if (furthest) {
+      if (anchor) {
         roomRec.playback = {
-          paused: furthest.paused,
-          currentTime: furthest.projectedTime,
-          rate: furthest.rate,
+          paused: anchor.paused,
+          currentTime: anchor.projectedTime,
+          rate: anchor.rate,
           updatedAt: now,
-          updatedBy: furthest.userName
+          updatedBy: anchor.hostName
         };
       }
       roomRec.updatedAt = now;
       rooms[code] = roomRec;
       await storeSet(KEY_WATCHPARTIES, rooms);
-      return Response.json({ ok: true, room: roomRec, furthest }, { headers: { ...cors, "Cache-Control": "no-store" } });
+      return Response.json({ ok: true, serverNow: now, room: roomRec, anchor, furthest }, { headers: { ...cors, "Cache-Control": "no-store" } });
     }
 
     if (action === "watchparty_chat") {

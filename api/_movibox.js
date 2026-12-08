@@ -810,37 +810,66 @@ export async function buildAdultLiveChannelsCatalog() {
 export async function resolveMoviboxLiveChannel(rankingKey = "") {
   const cleanKey = String(rankingKey || "").trim();
   let pool = [];
-  if (!cleanKey || cleanKey === "adult_genre") {
-    const res = await fetchMoviboxSubjectFilterPage({ channelId: 0, genre: "Adult", page: 1, perPage: 28 });
-    pool = res.rawItems || [];
-  } else {
-    const res = await fetchMoviboxRankingListPage({ rankingId: cleanKey, page: 1, perPage: 28 });
-    pool = res.rawItems || [];
+  const isVideoSubject = (cand) => {
+    if (!cand?.subjectId || !cand?.detailPath) return false;
+    const st = Number(cand.subjectType);
+    if (st === 6 || st === 7) return false;
+    return st === 1 || st === 2 || !st;
+  };
+  if (cleanKey && cleanKey !== "adult_genre") {
+    const res = await fetchMoviboxRankingListPage({ rankingId: cleanKey, page: 1, perPage: 30 }).catch(() => ({ rawItems: [] }));
+    pool = (res.rawItems || []).filter(isVideoSubject);
+  }
+  if (pool.length < 4) {
+    const res = await fetchMoviboxSubjectFilterPage({ channelId: 0, genre: "Adult", page: 1, perPage: 30 }).catch(() => ({ rawItems: [] }));
+    const adultVids = (res.rawItems || []).filter(isVideoSubject);
+    const seen = new Set(pool.map((x) => String(x.subjectId)));
+    for (const item of adultVids) {
+      if (!seen.has(String(item.subjectId))) {
+        seen.add(String(item.subjectId));
+        pool.push(item);
+      }
+    }
   }
   if (pool.length === 0) return null;
 
+  const isPlayableVideoSource = (src) => {
+    const raw = String(src?.url || "").trim();
+    if (!raw || /^#/i.test(raw)) return false;
+    const cleanPath = raw.split("?")[0].toLowerCase();
+    if (/\.(mp3|m4a|aac|ogg|wav|flac)$/i.test(cleanPath)) return false;
+    const qStr = String(src?.quality || "").trim().toLowerCase();
+    if (qStr === "0p" || qStr === "audio") return false;
+    return true;
+  };
+
   const slot = Math.floor(Date.now() / (10 * 60_000)) % pool.length;
-  for (let attempt = 0; attempt < Math.min(4, pool.length); attempt++) {
+  for (let attempt = 0; attempt < Math.min(8, pool.length); attempt++) {
     const cand = pool[(slot + attempt) % pool.length];
-    if (!cand?.subjectId || !cand?.detailPath) continue;
     const isSeries = Number(cand.subjectType) === 2;
     const sources = await fetchMoviboxPlaySources(
       { subjectId: cand.subjectId, detailPath: cand.detailPath, title: cand.title },
       { season: isSeries ? 1 : 0, episode: isSeries ? 1 : 0 }
     ).catch(() => []);
-    if (!sources.length) continue;
+    const videoSources = (Array.isArray(sources) ? sources : []).filter(isPlayableVideoSource);
+    if (!videoSources.length) continue;
     const preferred =
-      sources.find((s) => /\.m3u8/i.test(String(s.url || ""))) ||
-      sources.find((s) => s.quality === "720p") ||
-      sources.find((s) => s.quality === "480p") ||
-      sources[0];
+      videoSources.find((s) => /\.m3u8/i.test(String(s.url || ""))) ||
+      videoSources.find((s) => String(s.quality) === "720p") ||
+      videoSources.find((s) => String(s.quality) === "480p") ||
+      videoSources[0];
     if (preferred?.url) {
+      const rawUrl = String(preferred.url);
+      const isHls = /\.m3u8/i.test(rawUrl);
+      const wrappedUrl = rawUrl.startsWith("/api/")
+        ? rawUrl
+        : `/api/stream?u=${encodeURIComponent(rawUrl)}&h=${Buffer.from(JSON.stringify({ Referer: "https://themoviebox.xyz/" })).toString("base64url")}`;
       return {
-        url: preferred.url,
-        title: cand.title || "",
+        url: wrappedUrl,
+        title: cand.title || "Chaîne +18",
         quality: preferred.quality || "HD",
         proxy: false,
-        streamFormat: /\.m3u8/i.test(String(preferred.url)) ? "hls" : "mp4"
+        streamFormat: isHls ? "hls" : "mp4"
       };
     }
   }

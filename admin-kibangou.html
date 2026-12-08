@@ -70,6 +70,7 @@
         <button type="button" class="tab-btn" data-tab="plans">Formules &amp; Promos</button>
         <button type="button" class="tab-btn" data-tab="users">Utilisateurs</button>
         <button type="button" class="tab-btn" data-tab="ads">Publicités (Ads)</button>
+        <button type="button" class="tab-btn" data-tab="channels">Analyseur Chaînes <span id="nav-dead-ch-badge" style="display:none;margin-left:4px;padding:1px 6px;border-radius:999px;background:#ef4444;color:#fff;font-size:0.72rem;font-weight:800;">0</span></button>
         <button type="button" class="btn" id="refresh-btn">Actualiser</button>
         <button type="button" class="btn btn-danger" id="lock-btn">Verrouiller</button>
       </div>
@@ -95,6 +96,19 @@
             <div id="moviebox-alert-msg" style="font-size:0.88rem;color:var(--text);margin-top:4px;"></div>
           </div>
           <a href="#moviebox-token-card" class="btn btn-primary" style="text-decoration:none;">Mettre à jour le token</a>
+        </div>
+      </div>
+
+      <div id="dead-channels-alert" class="table-card" style="display:none;border:2px solid #ef4444;background:rgba(239,68,68,0.12);padding:14px 18px;margin-bottom:18px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <div>
+            <strong style="color:#fca5a5;">Alerte Chaînes Mortes</strong>
+            <div id="dead-channels-alert-msg" style="font-size:0.88rem;color:var(--text);margin-top:4px;"></div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn" onclick="openChannelsAnalyzerTab()">Examiner</button>
+            <button type="button" class="btn btn-danger" onclick="deleteAllDeadChannels()">Tout supprimer</button>
+          </div>
         </div>
       </div>
 
@@ -395,6 +409,57 @@
           </div>
         </div>
       </section>
+
+      <!-- TAB ANALYSEUR CHAINES -->
+      <section id="tab-channels" style="display:none;">
+        <div class="table-card" style="margin-bottom:16px;">
+          <div class="table-head">
+            <strong>Analyseur Automatique de Chaînes Live (EasyPlay &amp; Adulte +18)</strong>
+            <span class="pill" id="ch-scan-status">Prêt</span>
+          </div>
+          <div style="padding:14px 18px;display:flex;flex-direction:column;gap:14px;">
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="btn btn-primary" onclick="runChannelHealthScan('easyplay')">Analyser EasyPlay</button>
+              <button type="button" class="btn" onclick="runChannelHealthScan('adult')">Analyser Chaînes +18</button>
+              <button type="button" class="btn" onclick="runChannelHealthScan('all')">Analyser Tout</button>
+              <button type="button" class="btn btn-danger" id="btn-stop-ch-scan" style="display:none;" onclick="stopChannelHealthScan()">Arrêter</button>
+              <button type="button" class="btn btn-danger" style="margin-left:auto;" onclick="deleteAllDeadChannels()">Tout supprimer (chaînes mortes)</button>
+            </div>
+            <div id="ch-scan-progress-wrap" style="display:none;">
+              <div style="height:8px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden;">
+                <div id="ch-scan-progress-bar" style="height:100%;width:0%;background:var(--accent);transition:width .25s;"></div>
+              </div>
+              <div id="ch-scan-progress-text" style="font-size:0.78rem;color:var(--muted);margin-top:6px;">Initialisation…</div>
+            </div>
+            <div class="grid" style="margin:0;">
+              <div class="card"><div class="metric-label">Analysées</div><div class="metric-value" id="ch-stat-total" style="color:var(--text);">0</div></div>
+              <div class="card"><div class="metric-label">En ligne ✓</div><div class="metric-value" id="ch-stat-online">0</div></div>
+              <div class="card"><div class="metric-label">Mortes ✕</div><div class="metric-value" id="ch-stat-dead" style="color:#ef4444;">0</div></div>
+              <div class="card"><div class="metric-label">Masquées / Supprimées</div><div class="metric-value" id="ch-stat-disabled" style="color:#f59e0b;">0</div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="table-card">
+          <div class="table-head" style="gap:10px;flex-wrap:wrap;">
+            <strong>Rapport des Chaînes</strong>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <select id="ch-filter-select" onchange="renderChannelHealthTable()" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:#0f141c;color:#fff;">
+                <option value="dead">Chaînes mortes uniquement</option>
+                <option value="all">Toutes les chaînes analysées</option>
+                <option value="disabled">Chaînes supprimées / masquées</option>
+              </select>
+              <span class="pill" id="ch-list-count">0</span>
+            </div>
+          </div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>Chaîne</th><th>Groupe / Source</th><th>Statut</th><th>Raison / Latence</th><th>Décision</th></tr></thead>
+              <tbody id="ch-health-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
     </div>
   </main>
 
@@ -413,7 +478,7 @@
       btn.addEventListener("click", () => {
         currentTab = btn.dataset.tab;
         document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
-        ["analytics", "monetization", "plans", "users", "ads"].forEach((t) => {
+        ["analytics", "monetization", "plans", "users", "ads", "channels"].forEach((t) => {
           document.getElementById("tab-" + t).style.display = t === currentTab ? "block" : "none";
         });
         refreshAll();
@@ -456,6 +521,8 @@
       if (currentTab === "plans") await loadPlansAndPromo();
       if (currentTab === "users") await loadUsers();
       if (currentTab === "ads") await loadAds();
+      if (currentTab === "channels") await loadChannelHealth();
+      else loadChannelHealth(true);
       await loadMovieboxTokenStatus();
     }
 
@@ -1019,6 +1086,162 @@
       await fetch("/api/telemetry?action=lock", { method: "POST", credentials: "same-origin" });
       refreshAll();
     });
+    let _chHealthReport = { channels: [] };
+    let _chDisabledMap = {};
+    let _chScanAbort = false;
+
+    function openChannelsAnalyzerTab() {
+      document.querySelector('.tab-btn[data-tab="channels"]')?.click();
+    }
+
+    function stopChannelHealthScan() {
+      _chScanAbort = true;
+    }
+
+    async function loadChannelHealth(alertOnly = false) {
+      const r = await fetch("/api/admin?action=channel_health", { credentials: "same-origin", cache: "no-store" }).catch(() => null);
+      if (!r || !r.ok) return;
+      const data = await r.json().catch(() => null);
+      if (!data) return;
+      _chHealthReport = data.report || { channels: [] };
+      _chDisabledMap = data.disabledMap || {};
+      const list = Array.isArray(_chHealthReport.channels) ? _chHealthReport.channels : [];
+      const activeDead = list.filter((c) => c.status === "dead" && !_chDisabledMap[c.id] && !c.kept);
+      const navBadge = document.getElementById("nav-dead-ch-badge");
+      if (navBadge) {
+        navBadge.textContent = String(activeDead.length);
+        navBadge.style.display = activeDead.length > 0 ? "inline-block" : "none";
+      }
+      const alertCard = document.getElementById("dead-channels-alert");
+      const alertMsg = document.getElementById("dead-channels-alert-msg");
+      if (alertCard && alertMsg) {
+        if (activeDead.length > 0) {
+          alertCard.style.display = "block";
+          alertMsg.textContent = `${activeDead.length} chaîne(s) hors ligne détectée(s) (${activeDead.slice(0, 4).map((x) => x.name).join(", ")}${activeDead.length > 4 ? "..." : ""}). Choisissez de les supprimer ou de les garder.`;
+        } else {
+          alertCard.style.display = "none";
+        }
+      }
+      if (!alertOnly) {
+        const onlineCount = list.filter((c) => c.status === "online" && !_chDisabledMap[c.id]).length;
+        const deadCount = list.filter((c) => c.status === "dead" && !_chDisabledMap[c.id]).length;
+        const disCount = Object.keys(_chDisabledMap).length;
+        document.getElementById("ch-stat-total").textContent = String(list.length);
+        document.getElementById("ch-stat-online").textContent = String(onlineCount);
+        document.getElementById("ch-stat-dead").textContent = String(deadCount);
+        document.getElementById("ch-stat-disabled").textContent = String(disCount);
+        renderChannelHealthTable();
+      }
+    }
+
+    function renderChannelHealthTable() {
+      const tbody = document.getElementById("ch-health-body");
+      const filterVal = document.getElementById("ch-filter-select")?.value || "dead";
+      if (!tbody) return;
+      const list = Array.isArray(_chHealthReport.channels) ? _chHealthReport.channels : [];
+      let rows = [];
+      if (filterVal === "disabled") {
+        rows = Object.values(_chDisabledMap).map((d) => ({
+          id: d.id, name: d.name || d.id, group: d.group || "Supprimée", source: "disabled", status: "disabled", reason: "Supprimée par admin", latencyMs: 0
+        }));
+      } else if (filterVal === "dead") {
+        rows = list.filter((c) => c.status === "dead" && !_chDisabledMap[c.id]);
+      } else {
+        rows = list;
+      }
+      document.getElementById("ch-list-count").textContent = `${rows.length} chaîne(s)`;
+      tbody.innerHTML = rows.slice(0, 250).map((c) => {
+        const isDisabled = Boolean(_chDisabledMap[c.id]);
+        const statusPill = isDisabled
+          ? `<span class="pill pill-red">Supprimée</span>`
+          : c.status === "online"
+            ? `<span class="pill">En ligne</span>`
+            : c.kept
+              ? `<span class="pill" style="background:rgba(245,158,11,0.16);color:#fbbf24;">Gardée (Hors ligne)</span>`
+              : `<span class="pill pill-red">Morte</span>`;
+        const actions = isDisabled
+          ? `<button type="button" class="btn" style="padding:4px 9px;font-size:0.74rem;" onclick="channelHealthAction('restore','${esc(c.id)}','${esc(c.name)}','${esc(c.group)}')">Restaurer</button>`
+          : `<div style="display:flex;gap:6px;">
+              <button type="button" class="btn" style="padding:4px 9px;font-size:0.74rem;" onclick="channelHealthAction('keep','${esc(c.id)}','${esc(c.name)}','${esc(c.group)}')">Garder</button>
+              <button type="button" class="btn btn-danger" style="padding:4px 9px;font-size:0.74rem;" onclick="channelHealthAction('delete','${esc(c.id)}','${esc(c.name)}','${esc(c.group)}')">Supprimer</button>
+            </div>`;
+        return `<tr>
+          <td><strong>${esc(c.name)}</strong><br><small style="color:var(--muted)">${esc(c.id)}</small></td>
+          <td>${esc(c.group || "")}<br><small style="color:var(--muted)">${esc(c.source || "")}</small></td>
+          <td>${statusPill}</td>
+          <td>${esc(c.reason || "")}${c.latencyMs ? ` <small style="color:var(--muted)">(${c.latencyMs}ms)</small>` : ""}</td>
+          <td>${actions}</td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="5" class="empty">Aucune chaîne dans cette catégorie. Cliquez sur « Analyser EasyPlay » ou « Analyser Chaînes +18 ».</td></tr>`;
+    }
+
+    async function channelHealthAction(mode, id, name = "", group = "") {
+      const r = await fetch("/api/admin?action=channel_health_action", {
+        method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
+        body: JSON.stringify({ mode, id, name, group })
+      });
+      if (r.ok) {
+        showToast(mode === "delete" ? "Chaîne supprimée du catalogue." : (mode === "keep" ? "Chaîne conservée." : "Chaîne restaurée."));
+        await loadChannelHealth();
+      } else {
+        showToast("Action impossible.", true);
+      }
+    }
+
+    async function deleteAllDeadChannels() {
+      const r = await fetch("/api/admin?action=channel_health_action", {
+        method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
+        body: JSON.stringify({ mode: "delete_all_dead" })
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) {
+        showToast(`${j.deletedCount || 0} chaîne(s) morte(s) supprimée(s).`);
+        await loadChannelHealth();
+      } else {
+        showToast("Erreur lors de la suppression globale.", true);
+      }
+    }
+
+    async function runChannelHealthScan(source = "easyplay") {
+      _chScanAbort = false;
+      const pWrap = document.getElementById("ch-scan-progress-wrap");
+      const pBar = document.getElementById("ch-scan-progress-bar");
+      const pText = document.getElementById("ch-scan-progress-text");
+      const sPill = document.getElementById("ch-scan-status");
+      const stopBtn = document.getElementById("btn-stop-ch-scan");
+      if (pWrap) pWrap.style.display = "block";
+      if (stopBtn) stopBtn.style.display = "inline-flex";
+      if (sPill) sPill.textContent = "Analyse en cours…";
+
+      let offset = 0;
+      const batchLimit = source === "adult" ? 20 : 16;
+      const maxBatches = 10; // Scan up to ~160 channels per run cleanly without overloading server
+      for (let step = 0; step < maxBatches; step++) {
+        if (_chScanAbort) break;
+        const res = await fetch("/api/admin?action=channel_health_scan", {
+          method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
+          body: JSON.stringify({ source, offset, limit: batchLimit, reset: offset === 0 })
+        }).catch(() => null);
+        if (!res || !res.ok) {
+          showToast("Erreur durant l'analyse des chaînes.", true);
+          break;
+        }
+        const data = await res.json().catch(() => ({}));
+        const total = Math.max(1, Number(data.totalAvailable || 1));
+        const processed = Number(data.nextOffset || (offset + batchLimit));
+        const capTarget = Math.min(total, batchLimit * maxBatches);
+        const pct = Math.min(100, Math.round((processed / capTarget) * 100));
+        if (pBar) pBar.style.width = pct + "%";
+        if (pText) pText.textContent = `${processed} / ${total} chaînes analysées — ${data.report?.deadCount || 0} morte(s) détectée(s)`;
+        await loadChannelHealth();
+        if (data.done) break;
+        offset = processed;
+      }
+      if (stopBtn) stopBtn.style.display = "none";
+      if (sPill) sPill.textContent = _chScanAbort ? "Interrompu" : "Terminé";
+      showToast("Analyse des chaînes terminée.");
+    }
+
     document.getElementById("refresh-btn").addEventListener("click", refreshAll);
     refreshAll();
   </script>

@@ -83,6 +83,9 @@ namespace KibangouTVDesktop
             MinimumSize = new Size(800, 540);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.FromArgb(14, 19, 24);
+            try {
+                Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            } catch { }
             KeyPreview = true;
 
             webView = new WebView2

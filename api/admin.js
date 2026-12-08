@@ -11,7 +11,11 @@ import {
   storeSet
 } from "./_store.js";
 import { buildCorsHeaders, verifyHmacToken } from "./_security.js";
-import { getMovieboxTokenStatus, saveMovieboxToken } from "./_movibox.js";
+import { buildAdultLiveChannelsCatalog, getMovieboxTokenStatus, resolveMoviboxLiveChannel, saveMovieboxToken } from "./_movibox.js";
+import { fetchEasyplayLiveCatalog, resolveEasyplayStream } from "./easyplay.js";
+
+const KEY_CHANNEL_HEALTH = "kibangou_channel_health";
+const KEY_DISABLED_CHANNELS = "kibangou_disabled_channels";
 
 const USERS_FILE = "kibangou_users";
 const ADS_FILE = "kibangou_ads";
@@ -118,6 +122,22 @@ export async function GET(request) {
     return Response.json({ tokenStatus }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
+  if (action === "channel_health") {
+    const [reportRaw, disabledRaw] = await Promise.all([
+      readJson(KEY_CHANNEL_HEALTH, { scannedAt: 0, total: 0, onlineCount: 0, deadCount: 0, channels: [] }),
+      readJson(KEY_DISABLED_CHANNELS, {})
+    ]);
+    const report = reportRaw && typeof reportRaw === "object" ? reportRaw : { scannedAt: 0, total: 0, onlineCount: 0, deadCount: 0, channels: [] };
+    const disabledMap = disabledRaw && typeof disabledRaw === "object" ? disabledRaw : {};
+    const list = Array.isArray(report.channels) ? report.channels : [];
+    const onlineCount = list.filter((c) => c.status === "online" && !disabledMap[c.id]).length;
+    const deadCount = list.filter((c) => c.status === "dead" && !disabledMap[c.id]).length;
+    return Response.json(
+      { ok: true, report: { ...report, onlineCount, deadCount, channels: list }, disabledMap },
+      { status: 200, headers: { ...cors, "Cache-Control": "no-store" } }
+    );
+  }
+
   if (action === "store_health") {
     const w = await storeSet("kibangou_health_test", { ok: true, ts: Date.now() }, 60);
     const r = await storeGet("kibangou_health_test", null);
@@ -183,6 +203,158 @@ export async function GET(request) {
   if (action === "ads") {
     const ads = await readJson(ADS_FILE, []);
     return Response.json({ ads: Array.isArray(ads) ? ads : [] }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
+  }
+
+  if (action === "channel_health_scan") {
+    const source = String(body.source || "easyplay").toLowerCase();
+    const offset = Math.max(0, Number(body.offset) || 0);
+    const limit = Math.max(1, Math.min(35, Number(body.limit) || 20));
+    const reset = Boolean(body.reset) || offset === 0;
+
+    const [disabledMap, existingReport] = await Promise.all([
+      readJson(KEY_DISABLED_CHANNELS, {}),
+      readJson(KEY_CHANNEL_HEALTH, { scannedAt: 0, total: 0, onlineCount: 0, deadCount: 0, channels: [] })
+    ]);
+    const dis = disabledMap && typeof disabledMap === "object" ? disabledMap : {};
+
+    let catalogPool = [];
+    if (source === "adult" || source === "all") {
+      const adultList = await buildAdultLiveChannelsCatalog().catch(() => []);
+      catalogPool.push(...(adultList || []).map((c) => ({ ...c, _srcKind: "adult" })));
+    }
+    if (source === "easyplay" || source === "all") {
+      const easyList = await fetchEasyplayLiveCatalog("live").catch(() => []);
+      catalogPool.push(...(easyList || []).map((c) => ({ ...c, _srcKind: "easyplay" })));
+    }
+    catalogPool = catalogPool.filter((c) => c && !dis[c.id]);
+
+    const slice = catalogPool.slice(offset, offset + limit);
+    const scannedResults = [];
+    for (let i = 0; i < slice.length; i += 4) {
+      const group = slice.slice(i, i + 4);
+      const batchRes = await Promise.all(group.map(async (ch) => {
+        const started = Date.now();
+        try {
+          if (ch._srcKind === "adult" && String(ch.url || "").startsWith("movibox-live:")) {
+            const rk = String(ch.url).slice("movibox-live:".length);
+            const r = await resolveMoviboxLiveChannel(rk);
+            return {
+              id: ch.id,
+              name: ch.name,
+              group: ch.group || "Chaînes TV +18",
+              source: "adult",
+              status: r?.url ? "online" : "dead",
+              reason: r?.url ? `OK (${r.streamFormat || "video"})` : "Aucune source vidéo valide",
+              latencyMs: Date.now() - started,
+              checkedAt: Date.now()
+            };
+          }
+          const r = await resolveEasyplayStream({
+            xtreamId: ch.xtreamId || String(ch.id || "").replace(/^xtream:/i, ""),
+            name: ch.name,
+            group: ch.group,
+            allowFallback: false
+          });
+          return {
+            id: ch.id,
+            name: ch.name,
+            group: ch.group || "Live TV",
+            source: "easyplay",
+            status: r?.ok ? "online" : "dead",
+            reason: r?.ok ? `OK (${r.streamFormat || "hls"})` : (r?.error || `HTTP ${r?.upstreamStatus || 503}`),
+            latencyMs: Date.now() - started,
+            checkedAt: Date.now()
+          };
+        } catch (err) {
+          return {
+            id: ch.id,
+            name: ch.name,
+            group: ch.group || "Live TV",
+            source: ch._srcKind || "easyplay",
+            status: "dead",
+            reason: String(err?.message || "Erreur réseau").slice(0, 80),
+            latencyMs: Date.now() - started,
+            checkedAt: Date.now()
+          };
+        }
+      }));
+      scannedResults.push(...batchRes);
+    }
+
+    const prevMap = new Map(
+      (!reset && Array.isArray(existingReport?.channels) ? existingReport.channels : []).map((c) => [c.id, c])
+    );
+    for (const r of scannedResults) {
+      prevMap.set(r.id, r);
+    }
+    const mergedList = Array.from(prevMap.values());
+    const onlineCount = mergedList.filter((c) => c.status === "online" && !dis[c.id]).length;
+    const deadCount = mergedList.filter((c) => c.status === "dead" && !dis[c.id]).length;
+    const nextReport = {
+      scannedAt: Date.now(),
+      totalAvailable: catalogPool.length,
+      total: mergedList.length,
+      onlineCount,
+      deadCount,
+      channels: mergedList
+    };
+    await writeJson(KEY_CHANNEL_HEALTH, nextReport);
+    return Response.json({
+      ok: true,
+      scannedCount: slice.length,
+      nextOffset: offset + slice.length,
+      totalAvailable: catalogPool.length,
+      done: offset + slice.length >= catalogPool.length || slice.length === 0,
+      report: nextReport
+    }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
+  }
+
+  if (action === "channel_health_action") {
+    const mode = String(body.mode || "").toLowerCase();
+    const chId = String(body.id || "").trim();
+    const [disabledRaw, reportRaw] = await Promise.all([
+      readJson(KEY_DISABLED_CHANNELS, {}),
+      readJson(KEY_CHANNEL_HEALTH, { scannedAt: 0, total: 0, onlineCount: 0, deadCount: 0, channels: [] })
+    ]);
+    const dis = disabledRaw && typeof disabledRaw === "object" ? { ...disabledRaw } : {};
+    const report = reportRaw && typeof reportRaw === "object" ? { ...reportRaw } : { channels: [] };
+    const list = Array.isArray(report.channels) ? report.channels : [];
+
+    if (mode === "delete_all_dead") {
+      let deletedCount = 0;
+      for (const ch of list) {
+        if (ch && ch.status === "dead" && !ch.kept && !dis[ch.id]) {
+          dis[ch.id] = { id: ch.id, name: ch.name || "", group: ch.group || "", deletedAt: Date.now() };
+          ch.decision = "deleted";
+          deletedCount++;
+        }
+      }
+      await Promise.all([writeJson(KEY_DISABLED_CHANNELS, dis), writeJson(KEY_CHANNEL_HEALTH, { ...report, channels: list })]);
+      return Response.json({ ok: true, deletedCount, disabledCount: Object.keys(dis).length }, { status: 200, headers: cors });
+    }
+
+    if (!chId) return Response.json({ error: "Identifiant chaîne requis." }, { status: 400, headers: cors });
+    if (mode === "delete") {
+      dis[chId] = { id: chId, name: String(body.name || ""), group: String(body.group || ""), deletedAt: Date.now() };
+      for (const ch of list) {
+        if (ch && ch.id === chId) { ch.decision = "deleted"; ch.kept = false; }
+      }
+    } else if (mode === "keep") {
+      delete dis[chId];
+      for (const ch of list) {
+        if (ch && ch.id === chId) { ch.decision = "kept"; ch.kept = true; }
+      }
+    } else if (mode === "restore") {
+      delete dis[chId];
+      for (const ch of list) {
+        if (ch && ch.id === chId) { delete ch.decision; delete ch.kept; }
+      }
+    } else {
+      return Response.json({ error: "Mode invalide (keep/delete/restore/delete_all_dead)." }, { status: 400, headers: cors });
+    }
+
+    await Promise.all([writeJson(KEY_DISABLED_CHANNELS, dis), writeJson(KEY_CHANNEL_HEALTH, { ...report, channels: list })]);
+    return Response.json({ ok: true, id: chId, mode }, { status: 200, headers: cors });
   }
 
   return Response.json({ error: "Unknown action" }, { status: 400, headers: cors });
@@ -516,6 +688,158 @@ export async function POST(request) {
     };
     await writeJson(KEY_ACTIVE_PROMO, promo);
     return Response.json({ ok: true, promo: await getActivePromoConfig() }, { status: 200, headers: cors });
+  }
+
+  if (action === "channel_health_scan") {
+    const source = String(body.source || "easyplay").toLowerCase();
+    const offset = Math.max(0, Number(body.offset) || 0);
+    const limit = Math.max(1, Math.min(35, Number(body.limit) || 20));
+    const reset = Boolean(body.reset) || offset === 0;
+
+    const [disabledMap, existingReport] = await Promise.all([
+      readJson(KEY_DISABLED_CHANNELS, {}),
+      readJson(KEY_CHANNEL_HEALTH, { scannedAt: 0, total: 0, onlineCount: 0, deadCount: 0, channels: [] })
+    ]);
+    const dis = disabledMap && typeof disabledMap === "object" ? disabledMap : {};
+
+    let catalogPool = [];
+    if (source === "adult" || source === "all") {
+      const adultList = await buildAdultLiveChannelsCatalog().catch(() => []);
+      catalogPool.push(...(adultList || []).map((c) => ({ ...c, _srcKind: "adult" })));
+    }
+    if (source === "easyplay" || source === "all") {
+      const easyList = await fetchEasyplayLiveCatalog("live").catch(() => []);
+      catalogPool.push(...(easyList || []).map((c) => ({ ...c, _srcKind: "easyplay" })));
+    }
+    catalogPool = catalogPool.filter((c) => c && !dis[c.id]);
+
+    const slice = catalogPool.slice(offset, offset + limit);
+    const scannedResults = [];
+    for (let i = 0; i < slice.length; i += 4) {
+      const group = slice.slice(i, i + 4);
+      const batchRes = await Promise.all(group.map(async (ch) => {
+        const started = Date.now();
+        try {
+          if (ch._srcKind === "adult" && String(ch.url || "").startsWith("movibox-live:")) {
+            const rk = String(ch.url).slice("movibox-live:".length);
+            const r = await resolveMoviboxLiveChannel(rk);
+            return {
+              id: ch.id,
+              name: ch.name,
+              group: ch.group || "Chaînes TV +18",
+              source: "adult",
+              status: r?.url ? "online" : "dead",
+              reason: r?.url ? `OK (${r.streamFormat || "video"})` : "Aucune source vidéo valide",
+              latencyMs: Date.now() - started,
+              checkedAt: Date.now()
+            };
+          }
+          const r = await resolveEasyplayStream({
+            xtreamId: ch.xtreamId || String(ch.id || "").replace(/^xtream:/i, ""),
+            name: ch.name,
+            group: ch.group,
+            allowFallback: false
+          });
+          return {
+            id: ch.id,
+            name: ch.name,
+            group: ch.group || "Live TV",
+            source: "easyplay",
+            status: r?.ok ? "online" : "dead",
+            reason: r?.ok ? `OK (${r.streamFormat || "hls"})` : (r?.error || `HTTP ${r?.upstreamStatus || 503}`),
+            latencyMs: Date.now() - started,
+            checkedAt: Date.now()
+          };
+        } catch (err) {
+          return {
+            id: ch.id,
+            name: ch.name,
+            group: ch.group || "Live TV",
+            source: ch._srcKind || "easyplay",
+            status: "dead",
+            reason: String(err?.message || "Erreur réseau").slice(0, 80),
+            latencyMs: Date.now() - started,
+            checkedAt: Date.now()
+          };
+        }
+      }));
+      scannedResults.push(...batchRes);
+    }
+
+    const prevMap = new Map(
+      (!reset && Array.isArray(existingReport?.channels) ? existingReport.channels : []).map((c) => [c.id, c])
+    );
+    for (const r of scannedResults) {
+      prevMap.set(r.id, r);
+    }
+    const mergedList = Array.from(prevMap.values());
+    const onlineCount = mergedList.filter((c) => c.status === "online" && !dis[c.id]).length;
+    const deadCount = mergedList.filter((c) => c.status === "dead" && !dis[c.id]).length;
+    const nextReport = {
+      scannedAt: Date.now(),
+      totalAvailable: catalogPool.length,
+      total: mergedList.length,
+      onlineCount,
+      deadCount,
+      channels: mergedList
+    };
+    await writeJson(KEY_CHANNEL_HEALTH, nextReport);
+    return Response.json({
+      ok: true,
+      scannedCount: slice.length,
+      nextOffset: offset + slice.length,
+      totalAvailable: catalogPool.length,
+      done: offset + slice.length >= catalogPool.length || slice.length === 0,
+      report: nextReport
+    }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
+  }
+
+  if (action === "channel_health_action") {
+    const mode = String(body.mode || "").toLowerCase();
+    const chId = String(body.id || "").trim();
+    const [disabledRaw, reportRaw] = await Promise.all([
+      readJson(KEY_DISABLED_CHANNELS, {}),
+      readJson(KEY_CHANNEL_HEALTH, { scannedAt: 0, total: 0, onlineCount: 0, deadCount: 0, channels: [] })
+    ]);
+    const dis = disabledRaw && typeof disabledRaw === "object" ? { ...disabledRaw } : {};
+    const report = reportRaw && typeof reportRaw === "object" ? { ...reportRaw } : { channels: [] };
+    const list = Array.isArray(report.channels) ? report.channels : [];
+
+    if (mode === "delete_all_dead") {
+      let deletedCount = 0;
+      for (const ch of list) {
+        if (ch && ch.status === "dead" && !ch.kept && !dis[ch.id]) {
+          dis[ch.id] = { id: ch.id, name: ch.name || "", group: ch.group || "", deletedAt: Date.now() };
+          ch.decision = "deleted";
+          deletedCount++;
+        }
+      }
+      await Promise.all([writeJson(KEY_DISABLED_CHANNELS, dis), writeJson(KEY_CHANNEL_HEALTH, { ...report, channels: list })]);
+      return Response.json({ ok: true, deletedCount, disabledCount: Object.keys(dis).length }, { status: 200, headers: cors });
+    }
+
+    if (!chId) return Response.json({ error: "Identifiant chaîne requis." }, { status: 400, headers: cors });
+    if (mode === "delete") {
+      dis[chId] = { id: chId, name: String(body.name || ""), group: String(body.group || ""), deletedAt: Date.now() };
+      for (const ch of list) {
+        if (ch && ch.id === chId) { ch.decision = "deleted"; ch.kept = false; }
+      }
+    } else if (mode === "keep") {
+      delete dis[chId];
+      for (const ch of list) {
+        if (ch && ch.id === chId) { ch.decision = "kept"; ch.kept = true; }
+      }
+    } else if (mode === "restore") {
+      delete dis[chId];
+      for (const ch of list) {
+        if (ch && ch.id === chId) { delete ch.decision; delete ch.kept; }
+      }
+    } else {
+      return Response.json({ error: "Mode invalide (keep/delete/restore/delete_all_dead)." }, { status: 400, headers: cors });
+    }
+
+    await Promise.all([writeJson(KEY_DISABLED_CHANNELS, dis), writeJson(KEY_CHANNEL_HEALTH, { ...report, channels: list })]);
+    return Response.json({ ok: true, id: chId, mode }, { status: 200, headers: cors });
   }
 
   return Response.json({ error: "Unknown action" }, { status: 400, headers: cors });

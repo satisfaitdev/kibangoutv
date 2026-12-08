@@ -97,21 +97,44 @@ export function findMobikoraMatchForEvent(matchObj, mobikoraList) {
   return null;
 }
 
+function unpackDeanEdwards(raw) {
+  const unpacked = [];
+  const packerRe = /eval\(function\(p,a,c,k,e,[dr]\)\{[\s\S]*?\}\('([^']+)',\s*(\d+),\s*(\d+),\s*'([^']+)'\.split\('\|'\)/g;
+  let m;
+  while ((m = packerRe.exec(raw)) !== null) {
+    try {
+      let p = m[1];
+      const a = Number(m[2]);
+      let c = Number(m[3]);
+      const k = m[4].split("|");
+      const enc = (num) => (num < a ? "" : enc(parseInt(num / a, 10))) + ((num = num % a) > 35 ? String.fromCharCode(num + 29) : num.toString(36));
+      while (c--) {
+        if (k[c]) {
+          p = p.replace(new RegExp(`\\b${enc(c)}\\b`, "g"), k[c]);
+        }
+      }
+      unpacked.push(p);
+    } catch {}
+  }
+  return unpacked.join("\n");
+}
+
 function extractM3u8FromAlbaHtml(html) {
   const out = [];
-  const raw = String(html || "");
+  const rawBase = String(html || "").replace(/\\\//g, "/");
+  const raw = rawBase + "\n" + unpackDeanEdwards(rawBase);
 
   const b64Matches = raw.match(/['"]([A-Za-z0-9+/=]{24,})['"]/g) || [];
   for (const quoted of b64Matches) {
     const b64 = quoted.slice(1, -1);
     try {
-      const decoded = Buffer.from(b64, "base64").toString("utf8");
-      const m3u8Match = decoded.match(/https?:\/\/[^\s"',<>]+?\.m3u8[^\s"',<>]*/i);
+      const decoded = Buffer.from(b64, "base64").toString("utf8").replace(/\\\//g, "/");
+      const m3u8Match = decoded.match(/https?:\/\/[^\s"',<>]+?\.(?:m3u8|mpd)[^\s"',<>]*/i);
       if (m3u8Match?.[0]) out.push(m3u8Match[0]);
     } catch {}
   }
 
-  const directMatches = raw.match(/https?:\/\/[^\s"',<>]+?\.m3u8[^\s"',<>]*/gi) || [];
+  const directMatches = raw.match(/https?:\/\/[^\s"',<>]+?\.(?:m3u8|mpd)[^\s"',<>]*/gi) || [];
   for (const u of directMatches) out.push(u);
 
   return [...new Set(out)];
@@ -149,13 +172,40 @@ export async function resolveMobikoraStream(matchId) {
     const cookies = [...collectCookies(r1)];
     const html1 = await r1.text();
 
+    // Check if the match page already exposes m3u8 or a player iframe directly
+    const directStreamHits = extractM3u8FromAlbaHtml(html1);
+    for (const rawM3u8 of directStreamHits) {
+      const valid = validatePublicStreamUrl(rawM3u8);
+      if (!valid) continue;
+      const hToken = Buffer.from(JSON.stringify({ Referer: `${MOBIKORA_ORIGIN}/`, Origin: MOBIKORA_ORIGIN })).toString("base64url");
+      const payload = {
+        url: `/api/stream/h_${hToken}?u=${encodeURIComponent(valid)}`,
+        headers: { Referer: `${MOBIKORA_ORIGIN}/`, Origin: MOBIKORA_ORIGIN },
+        proxy: false,
+        streamFormat: "hls"
+      };
+      streamCache.set(cleanId, { value: payload, expiresAt: Date.now() + STREAM_CACHE_TTL_MS });
+      return payload;
+    }
+
     const csrf = html1.match(/name="csrf-token"\s+content="([^"]+)"/i)?.[1] || "";
     const snapStr = (html1.match(/wire:snapshot="([^"]+)"/)?.[1] || "").replace(/&quot;/g, '"');
     const lwUri = html1.match(/data-update-uri="([^"]+)"/)?.[1] || "/livewire-0b89988c/update";
     const lwUrl = lwUri.startsWith("http") ? lwUri : `${MOBIKORA_ORIGIN}${lwUri}`;
 
     let coverageHtml = "";
-    if (csrf && snapStr && html1.includes("goToCoverage")) {
+    const directCovHref = html1.match(/href="(https?:\/\/mobikora\.app\/coverage\/[^"]+|\/coverage\/[^"]+)"/i)?.[1] || "";
+    if (directCovHref) {
+      const targetHref = directCovHref.startsWith("http") ? directCovHref : `${MOBIKORA_ORIGIN}${directCovHref}`;
+      const covDirectRes = await fetch(targetHref, {
+        headers: { "User-Agent": CHROME_UA, "Referer": finalMatchUrl, ...(cookies.length ? { "Cookie": cookies.join("; ") } : {}) },
+        redirect: "follow",
+        signal: AbortSignal.timeout(5500)
+      }).catch(() => null);
+      if (covDirectRes?.ok) coverageHtml = await covDirectRes.text();
+    }
+
+    if (!coverageHtml && csrf && snapStr && html1.includes("goToCoverage")) {
       const lwRes = await fetch(lwUrl, {
         method: "POST",
         headers: {
@@ -211,48 +261,75 @@ export async function resolveMobikoraStream(matchId) {
       if (directCov.ok) coverageHtml = await directCov.text();
     }
 
-    const iframeSrc = coverageHtml.match(/<iframe[^>]+src="([^"]*albaplayer[^"]*)"/i)?.[1] || "";
-    if (!iframeSrc) return null;
+    const iframeCandidates = [
+      ...new Set(
+        [
+          ...String(coverageHtml).matchAll(/<iframe[^>]+(?:data-src|src)=["']([^"']+)["']/gi),
+          ...String(html1).matchAll(/<iframe[^>]+(?:data-src|src)=["']([^"']*(?:alba|player|embed|kora|live)[^"']*)["']/gi)
+        ]
+          .map((m) => String(m[1] || "").trim())
+          .filter((u) => /^https?:\/\//i.test(u) && !/google|doubleclick|facebook|twitter|yandex|analytics/i.test(u))
+      )
+    ];
 
-    let albaOrigin = "";
-    try {
-      albaOrigin = new URL(iframeSrc).origin;
-    } catch {
-      return null;
+    // Also test m3u8 embedded directly inside coverageHtml before external iframes
+    for (const rawM3u8 of extractM3u8FromAlbaHtml(coverageHtml)) {
+      const valid = validatePublicStreamUrl(rawM3u8);
+      if (!valid) continue;
+      const hToken = Buffer.from(JSON.stringify({ Referer: `${MOBIKORA_ORIGIN}/`, Origin: MOBIKORA_ORIGIN })).toString("base64url");
+      const payload = {
+        url: `/api/stream/h_${hToken}?u=${encodeURIComponent(valid)}`,
+        headers: { Referer: `${MOBIKORA_ORIGIN}/`, Origin: MOBIKORA_ORIGIN },
+        proxy: false,
+        streamFormat: "hls"
+      };
+      streamCache.set(cleanId, { value: payload, expiresAt: Date.now() + STREAM_CACHE_TTL_MS });
+      return payload;
     }
 
-    const serverUrls = [iframeSrc];
-    const baseAlba = iframeSrc.split("?")[0];
-    for (const sIdx of [1, 2, 3]) {
-      const candidate = `${baseAlba}?serv=${sIdx}`;
-      if (!serverUrls.includes(candidate)) serverUrls.push(candidate);
-    }
-
-    for (const srvUrl of serverUrls.slice(0, 3)) {
+    for (const iframeSrc of iframeCandidates) {
+      let albaOrigin = "";
       try {
-        const albaRes = await fetch(srvUrl, {
-          headers: { "User-Agent": CHROME_UA, "Referer": `${MOBIKORA_ORIGIN}/` },
-          signal: AbortSignal.timeout(5000)
-        });
-        if (!albaRes.ok) continue;
-        const albaHtml = await albaRes.text();
-        const m3u8s = extractM3u8FromAlbaHtml(albaHtml);
-        for (const rawM3u8 of m3u8s) {
-          const valid = validatePublicStreamUrl(rawM3u8);
-          if (!valid) continue;
-          const hToken = Buffer.from(
-            JSON.stringify({ Referer: `${albaOrigin}/`, Origin: albaOrigin })
-          ).toString("base64url");
-          const payload = {
-            url: `/api/stream/h_${hToken}?u=${encodeURIComponent(valid)}`,
-            headers: { Referer: `${albaOrigin}/`, Origin: albaOrigin },
-            proxy: false,
-            streamFormat: "hls"
-          };
-          streamCache.set(cleanId, { value: payload, expiresAt: Date.now() + STREAM_CACHE_TTL_MS });
-          return payload;
+        albaOrigin = new URL(iframeSrc).origin;
+      } catch {
+        continue;
+      }
+
+      const serverUrls = [iframeSrc];
+      const baseAlba = iframeSrc.split("?")[0];
+      if (iframeSrc.includes("alba") || iframeSrc.includes("serv=")) {
+        for (const sIdx of [1, 2, 3, 4]) {
+          const candidate = `${baseAlba}?serv=${sIdx}`;
+          if (!serverUrls.includes(candidate)) serverUrls.push(candidate);
         }
-      } catch {}
+      }
+
+      for (const srvUrl of serverUrls.slice(0, 4)) {
+        try {
+          const albaRes = await fetch(srvUrl, {
+            headers: { "User-Agent": CHROME_UA, "Referer": `${MOBIKORA_ORIGIN}/` },
+            signal: AbortSignal.timeout(5000)
+          });
+          if (!albaRes.ok) continue;
+          const albaHtml = await albaRes.text();
+          const m3u8s = extractM3u8FromAlbaHtml(albaHtml);
+          for (const rawM3u8 of m3u8s) {
+            const valid = validatePublicStreamUrl(rawM3u8);
+            if (!valid) continue;
+            const hToken = Buffer.from(
+              JSON.stringify({ Referer: `${albaOrigin}/`, Origin: albaOrigin })
+            ).toString("base64url");
+            const payload = {
+              url: `/api/stream/h_${hToken}?u=${encodeURIComponent(valid)}`,
+              headers: { Referer: `${albaOrigin}/`, Origin: albaOrigin },
+              proxy: false,
+              streamFormat: "hls"
+            };
+            streamCache.set(cleanId, { value: payload, expiresAt: Date.now() + STREAM_CACHE_TTL_MS });
+            return payload;
+          }
+        } catch {}
+      }
     }
   } catch {}
 

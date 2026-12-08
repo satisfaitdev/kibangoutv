@@ -140,6 +140,15 @@ async function fetchVisibility() {
       };
     }
   } catch {}
+  try {
+    const { storeGet } = await import("./_store.js");
+    const adminDisabled = await storeGet("kibangou_disabled_channels", {});
+    if (adminDisabled && typeof adminDisabled === "object") {
+      for (const k of Object.keys(adminDisabled)) {
+        if (adminDisabled[k]) visibilityCache.disabledKeys.add(k);
+      }
+    }
+  } catch {}
   return visibilityCache;
 }
 
@@ -218,14 +227,14 @@ async function fetchFollowingHeaders(startUrl, ua, timeoutMs = 4500, mode = "hls
   return { status: 508, finalUrl: current, valid: false };
 }
 
-async function probeHlsManifest(rawStreamUrl, timeoutMs = 2600) {
-  for (const ua of [EASYPLAY_LIVETV_UA, VLC_FALLBACK_UA]) {
+async function probeHlsManifest(rawStreamUrl, timeoutMs = 2800) {
+  for (const ua of [EASYPLAY_LIVETV_UA, VLC_FALLBACK_UA, EXO_STREAM_UA]) {
     try {
       const r = await fetchFollowingHeaders(rawStreamUrl, ua, timeoutMs, "hls");
       if (r.status >= 200 && r.status < 300 && r.valid) {
         return { status: r.status, ua, finalUrl: r.finalUrl, format: "hls" };
       }
-      if (r.status !== 401) {
+      if (r.status !== 401 && r.status !== 403) {
         return { status: r.status, ua, finalUrl: r.finalUrl, format: "hls" };
       }
     } catch {
@@ -236,7 +245,7 @@ async function probeHlsManifest(rawStreamUrl, timeoutMs = 2600) {
 }
 
 async function probeManagedTs(rawTsUrl, timeoutMs = 2800) {
-  for (const ua of [EASYPLAY_LIVETV_UA, VLC_FALLBACK_UA]) {
+  for (const ua of [EASYPLAY_LIVETV_UA, VLC_FALLBACK_UA, EXO_STREAM_UA]) {
     try {
       const r = await fetchFollowingHeaders(rawTsUrl, ua, timeoutMs, "ts");
       if (r.status >= 200 && r.status < 300 && r.valid) {
@@ -357,7 +366,7 @@ export async function fetchEasyplayLiveCatalog(kind = "live") {
           for (const ch of Array.isArray(streams) ? streams : []) {
             const name = String(ch?.name || "").trim();
             if (!name || isSeparatorChannel(name)) continue;
-            if (vis.disabledKeys.has(`${groupName}\n${name}`)) continue;
+            if (vis.disabledKeys.has(`${groupName}\n${name}`) || vis.disabledKeys.has(`xtream:${ch?.stream_id}`)) continue;
             if (cacheKey === "sports" && /\bhevc\b/i.test(name)) continue;
             const item = buildEasyplayChannelVumaItem(ch, groupName);
             if (item) list.push(item);
@@ -565,7 +574,7 @@ export async function resolveEasyplayStream({
       const candidates = dedupPool
         .filter((c) => !/\bhevc\b/i.test(c.name) && scoreItem(c) >= 3)
         .sort((a, b) => scoreItem(b) - scoreItem(a))
-        .slice(0, 2);
+        .slice(0, 5);
 
       if (candidates.length > 0) {
         let winner = null;
