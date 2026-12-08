@@ -95,7 +95,7 @@ async function handleStreamRequest(request, method) {
     );
   }
   try {
-    const parsed = new URL(request.url, "https://kibangoutv.vercel.app");
+    const parsed = new URL(request.url, "https://kibangoutv.online");
     const rawTarget = parsed.searchParams.get("u") || parsed.searchParams.get("url") || "";
     const targetUrl = validatePublicStreamUrl(rawTarget);
 
@@ -416,7 +416,7 @@ function buildStreamBaseUrl(request, parsed) {
     request.headers.get("x-forwarded-host") ||
     request.headers.get("host") ||
     parsed.host ||
-    "kibangoutv.vercel.app";
+    "kibangoutv.online";
 
   let hCode = parsed.searchParams.get("h") || "";
   if (!hCode) {

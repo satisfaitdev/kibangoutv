@@ -672,7 +672,7 @@ async function handleRequest(request, method) {
   }
 
   try {
-    const url = new URL(request.url, "https://kibangoutv.vercel.app");
+    const url = new URL(request.url, "https://kibangoutv.online");
     const body = method === "POST" ? await readJsonBody(request) : {};
     const action = String(url.searchParams.get("action") || body.action || "").trim().toLowerCase();
 

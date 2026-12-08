@@ -117,7 +117,7 @@ namespace KibangouTVDesktop
                     ev.Handled = true;
                     webView.CoreWebView2.Navigate(ev.Uri);
                 };
-                webView.Source = new Uri("https://kibangoutv.vercel.app");
+                webView.Source = new Uri("https://kibangoutv.online");
             }
             catch (Exception ex)
             {

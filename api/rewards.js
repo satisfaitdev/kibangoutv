@@ -220,7 +220,7 @@ function corsHeaders(req) {
 }
 
 function getOrigin(request) {
-  const url = new URL(request.url, "https://kibangoutv.vercel.app");
+  const url = new URL(request.url, "https://kibangoutv.online");
   const fwdProto = request.headers.get("x-forwarded-proto");
   const fwdHost = request.headers.get("x-forwarded-host") || request.headers.get("host");
   if (fwdHost) {
@@ -302,7 +302,7 @@ export async function OPTIONS(request) {
 
 // ─── ROUTEUR GET ──────────────────────────────────────────────────────────────
 export async function GET(request) {
-  const url    = new URL(request.url, "https://kibangoutvv2.vercel.app");
+  const url    = new URL(request.url, "https://kibangoutv.online");
   const path   = url.pathname;
   const sub    = url.searchParams.get("sub") || "";
   const action = url.searchParams.get("action") || "";
@@ -583,7 +583,7 @@ export async function GET(request) {
 
 // ─── ROUTEUR POST ─────────────────────────────────────────────────────────────
 export async function POST(request) {
-  const url    = new URL(request.url, "https://kibangoutvv2.vercel.app");
+  const url    = new URL(request.url, "https://kibangoutv.online");
   const path   = url.pathname;
   const sub    = url.searchParams.get("sub") || "";
   const action = url.searchParams.get("action") || "";

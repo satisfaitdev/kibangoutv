@@ -82,7 +82,7 @@ export async function OPTIONS(request) {
 export async function POST(request) {
   const cors = buildCorsHeaders(request, "GET, POST, OPTIONS");
   try {
-    const url = new URL(request.url, "https://kibangoutv.vercel.app");
+    const url = new URL(request.url, "https://kibangoutv.online");
     const action = url.searchParams.get("action") || "";
     const body = await request.json().catch(() => null);
 

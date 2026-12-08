@@ -150,7 +150,7 @@ export async function HEAD(request) {
 
 export async function GET(request) {
   const cors = buildCorsHeaders(request, "GET, POST, OPTIONS");
-  const url = new URL(request.url, "https://kibangoutvv2.vercel.app");
+  const url = new URL(request.url, "https://kibangoutv.online");
   const action = url.searchParams.get("action") || "config";
 
   if (action === "config") {
@@ -241,7 +241,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   const cors = buildCorsHeaders(request, "GET, POST, OPTIONS");
-  const url = new URL(request.url, "https://kibangoutvv2.vercel.app");
+  const url = new URL(request.url, "https://kibangoutv.online");
   const action = url.searchParams.get("action") || "";
 
   if (action === "webhook") {
@@ -306,7 +306,7 @@ export async function POST(request) {
   const name = String(body.name || email.split("@")[0] || "Client KibangouTV").trim();
   const txMetadata = { email, buyerEmail: email, targetEmail, isGift, plan: plan.id, days: plan.days, adultDays: adultAddon.days, includeAdult };
 
-  const origin = (process.env.APP_URL || "https://kibangoutvv2.vercel.app").replace(/\/+$/, "");
+  const origin = (process.env.APP_URL || "https://kibangoutv.online").replace(/\/+$/, "");
 
   if (action === "checkout") {
     const r = await saspayFetch("/checkout-sessions/", {

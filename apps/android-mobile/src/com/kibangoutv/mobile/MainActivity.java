@@ -105,7 +105,7 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                if (url != null && (url.contains("kibangoutv.vercel.app") || url.contains("accounts.google.com"))) {
+                if (url != null && (url.contains("kibangoutv.online") || url.contains("kibangoutvv2.vercel.app") || url.contains("kibangoutv.vercel.app") || url.contains("accounts.google.com"))) {
                     return false;
                 }
                 if (url != null && url.startsWith("http")) {
@@ -150,7 +150,7 @@ public class MainActivity extends Activity {
             ViewGroup.LayoutParams.MATCH_PARENT
         ));
         setContentView(rootLayout);
-        webView.loadUrl("https://kibangoutv.vercel.app");
+        webView.loadUrl("https://kibangoutv.online");
     }
 
     @Override

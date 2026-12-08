@@ -81,7 +81,7 @@ export function isAllowedOriginValue(originStr, hostHeader = "") {
   try {
     const u = new URL(originStr);
     const h = u.hostname.toLowerCase();
-    if (h === "kibangoutv.vercel.app") return true;
+    if (h === "kibangoutv.online" || h === "www.kibangoutv.online" || h === "kibangoutv.vercel.app") return true;
     if (h.endsWith(".vercel.app") && h.startsWith("kibangoutv")) return true;
     if (h === "localhost" || h === "127.0.0.1") return true;
     if (hostHeader && u.host.toLowerCase() === hostHeader.toLowerCase()) return true;
@@ -94,7 +94,7 @@ export function isAllowedOriginValue(originStr, hostHeader = "") {
 export function buildCorsHeaders(req, methods = "GET, POST, OPTIONS") {
   const origin = getHeader(req, "origin");
   const host = getHeader(req, "host");
-  const allowed = isAllowedOriginValue(origin, host) ? origin : "https://kibangoutv.vercel.app";
+  const allowed = isAllowedOriginValue(origin, host) ? origin : "https://kibangoutv.online";
   return {
     "Access-Control-Allow-Origin": allowed,
     "Vary": "Origin",

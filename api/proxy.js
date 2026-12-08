@@ -189,7 +189,7 @@ export default async function handler(req, res) {
       const text = await upstreamRes.text();
       if (text.includes("#EXTM3U")) {
         const proto = (req.headers["x-forwarded-proto"] || "https").split(",")[0].trim();
-        const host = req.headers["x-forwarded-host"] || req.headers.host || "kibangoutv.vercel.app";
+        const host = req.headers["x-forwarded-host"] || req.headers.host || "kibangoutv.online";
         const fullStreamBase = `${proto}://${host}/api/stream`;
         const rewritten = text.split("\n").map((line) => {
           const sline = line.trim();

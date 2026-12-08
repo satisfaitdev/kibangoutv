@@ -173,7 +173,7 @@ function applyReferralReward(users, newEmail, refCode) {
 }
 
 function getOrigin(request) {
-  const url = new URL(request.url, "https://kibangoutv.vercel.app");
+  const url = new URL(request.url, "https://kibangoutv.online");
   const fwdProto = request.headers.get("x-forwarded-proto");
   const fwdHost = request.headers.get("x-forwarded-host") || request.headers.get("host");
   if (fwdHost) {
@@ -268,7 +268,7 @@ export async function OPTIONS(request) {
 
 export async function GET(request) {
   const cors = buildCorsHeaders(request, "GET, POST, OPTIONS");
-  const url = new URL(request.url, "https://kibangoutv.vercel.app");
+  const url = new URL(request.url, "https://kibangoutv.online");
   const action = url.searchParams.get("action") || (url.pathname.includes("google/callback") ? "google_callback" : "me");
   const origin = getOrigin(request);
   const isHttps = origin.startsWith("https://");
@@ -604,7 +604,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   const cors = buildCorsHeaders(request, "GET, POST, OPTIONS");
-  const url = new URL(request.url, "https://kibangoutv.vercel.app");
+  const url = new URL(request.url, "https://kibangoutv.online");
   const action = url.searchParams.get("action") || "login";
   const origin = getOrigin(request);
   const isHttps = origin.startsWith("https://");

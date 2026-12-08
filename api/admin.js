@@ -65,7 +65,7 @@ export async function OPTIONS(request) {
 
 export async function GET(request) {
   const cors = buildCorsHeaders(request, "GET, POST, DELETE, OPTIONS");
-  const url = new URL(request.url, "https://kibangoutv.vercel.app");
+  const url = new URL(request.url, "https://kibangoutv.online");
   const action = url.searchParams.get("action") || "public_ads";
 
   if (action === "public_ads") {
@@ -362,7 +362,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   const cors = buildCorsHeaders(request, "GET, POST, DELETE, OPTIONS");
-  const url = new URL(request.url, "https://kibangoutv.vercel.app");
+  const url = new URL(request.url, "https://kibangoutv.online");
   const action = url.searchParams.get("action") || "";
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") {

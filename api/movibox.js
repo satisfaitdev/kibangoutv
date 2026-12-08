@@ -156,7 +156,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const parsedUrl = new URL(req.url || "/", "https://kibangoutv.vercel.app");
+    const parsedUrl = new URL(req.url || "/", "https://kibangoutv.online");
     const action = (req.query?.action || parsedUrl.searchParams.get("action") || "home").trim();
     const isKidsMode = (req.query?.kids || parsedUrl.searchParams.get("kids") || "") === "1";
 

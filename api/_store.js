@@ -439,12 +439,12 @@ export async function recordReferralUpgrade({ buyerEmail, planId, planType, days
   return { recorded: true, sponsor, tier };
 }
 
-export async function getReferralStatsForUser(email, origin = "https://kibangoutv.vercel.app") {
+export async function getReferralStatsForUser(email, origin = "https://kibangoutv.online") {
   const cleanEmail = String(email || "").trim().toLowerCase();
   const users = (await storeGet(KEY_USERS, {})) || {};
   const uRec = users[cleanEmail] || {};
   const referralCode = uRec.referralCode || makeReferralCodeForEmail(cleanEmail);
-  const cleanOrigin = String(origin || "https://kibangoutv.vercel.app").replace(/\/+$/, "");
+  const cleanOrigin = String(origin || "https://kibangoutv.online").replace(/\/+$/, "");
   const referralLink = `${cleanOrigin}/?ref=${encodeURIComponent(referralCode)}`;
 
   const refMap = (await storeGet(KEY_REFERRALS, {})) || {};
@@ -667,7 +667,7 @@ export function getUserSubscriptionTier(uRec, sharedAccess = null) {
   };
 }
 
-export async function getShareStatusForUser(email, origin = "https://kibangoutv.vercel.app", usersMap = null) {
+export async function getShareStatusForUser(email, origin = "https://kibangoutv.online", usersMap = null) {
   const cleanEmail = String(email || "").trim().toLowerCase();
   const users = usersMap || (await storeGet(KEY_USERS, {})) || {};
   const uRec = users[cleanEmail] || {};
@@ -676,7 +676,7 @@ export async function getShareStatusForUser(email, origin = "https://kibangoutv.
 
   const shares = (await storeGet(KEY_SUB_SHARES, {})) || {};
   const rawSlots = Array.isArray(shares[cleanEmail]?.slots) ? shares[cleanEmail].slots : [];
-  const cleanOrigin = String(origin || "https://kibangoutv.vercel.app").replace(/\/+$/, "");
+  const cleanOrigin = String(origin || "https://kibangoutv.online").replace(/\/+$/, "");
 
   const nonRevoked = rawSlots.filter((s) => s && s.status !== "revoked");
   const slots = nonRevoked.map((s) => ({
@@ -711,7 +711,7 @@ export async function getShareStatusForUser(email, origin = "https://kibangoutv.
   };
 }
 
-export async function createShareSlotForUser(email, origin = "https://kibangoutv.vercel.app") {
+export async function createShareSlotForUser(email, origin = "https://kibangoutv.online") {
   const cleanEmail = String(email || "").trim().toLowerCase();
   const users = (await storeGet(KEY_USERS, {})) || {};
   const uRec = users[cleanEmail] || {};
@@ -755,7 +755,7 @@ export async function createShareSlotForUser(email, origin = "https://kibangoutv
   shares[cleanEmail] = ownerRec;
   await storeSet(KEY_SUB_SHARES, shares);
 
-  const cleanOrigin = String(origin || "https://kibangoutv.vercel.app").replace(/\/+$/, "");
+  const cleanOrigin = String(origin || "https://kibangoutv.online").replace(/\/+$/, "");
   const usedSlots = liveSlots.length + 1;
   return {
     ok: true,
