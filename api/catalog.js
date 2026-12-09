@@ -7,6 +7,22 @@ import { archiveMoviboxMetadata, buildAdultLiveChannelsCatalog, fetchMoviboxAdul
 import { KEY_BET_TICKETS, KEY_WALLETS, creditWalletCoinsIdempotent, storeGet, storeSet } from "./_store.js";
 import { verifyHmacToken } from "./_security.js";
 
+const CATALOG_RESPONSE_CACHE = new Map();
+const CATALOG_RESPONSE_INFLIGHT = new Map();
+const CATALOG_RESPONSE_TTL_MS = 3 * 60_000;
+const MAX_CATALOG_CACHE = 40;
+
+async function enrichLiveItemsBounded(items) {
+  try {
+    return await Promise.race([
+      enrichLiveItemsWithRealEpg(items),
+      new Promise((resolve) => setTimeout(() => resolve(items), 1600))
+    ]);
+  } catch {
+    return items;
+  }
+}
+
 async function fetchEasyplaySportChannels() {
   try {
     const items = await fetchEasyplayLiveCatalog("sports");
@@ -674,6 +690,27 @@ export default async function handler(req, res) {
     const query = q.search || q.q || q.query || sp.get("search") || sp.get("q") || sp.get("query");
     const cursor = String(q.cursor || sp.get("cursor") || "").trim();
     const isKidsReq = q.kids === "1" || sp.get("kids") === "1";
+    const rawCatFilter = q["filter.category"] || q["filter[category]"] || q.category || sp.get("filter[category]") || sp.get("filter.category") || sp.get("category") || "";
+    const rawCountryFilter = q["filter.country"] || q["filter[country]"] || q.country || sp.get("filter[country]") || sp.get("filter.country") || sp.get("country") || "";
+    const rawSortBy = (q.sort || sp.get("sort") || "").toLowerCase();
+    const isDefaultCacheable = !query && !cursor && !rawCatFilter && !rawCountryFilter && !rawSortBy && addon !== "adult-addon";
+    const catCacheKey = isDefaultCacheable ? `${addon}|${type}|${id}|k${isKidsReq ? 1 : 0}` : "";
+    if (catCacheKey) {
+      const hit = CATALOG_RESPONSE_CACHE.get(catCacheKey);
+      if (hit && Date.now() < hit.exp) {
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.setHeader("Cache-Control", "public, max-age=120");
+        return res.status(200).json(hit.data);
+      }
+      if (CATALOG_RESPONSE_INFLIGHT.has(catCacheKey)) {
+        const shared = await CATALOG_RESPONSE_INFLIGHT.get(catCacheKey);
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.setHeader("Cache-Control", "public, max-age=120");
+        return res.status(200).json(shared);
+      }
+    }
+
+    const computeCatalogPayload = async () => {
     const isVodAddon = (addon === "kibangou-addon" || addon === "french-addon") && (type === "video" || type === "series");
     const isAdultVodAddon = addon === "adult-addon" && (type === "video" || type === "series");
     const normVodTitle = (s) =>
@@ -702,7 +739,7 @@ export default async function handler(req, res) {
     let nextCursor = "";
     const isFrenchAddon = addon === "french-addon";
     if (isAdultVodAddon && isKidsReq) {
-      return res.status(200).json({ items: [] });
+      return { items: [] };
     }
     if (isAdultVodAddon) {
       try {
@@ -891,7 +928,7 @@ export default async function handler(req, res) {
     } else if (localItems.length > 0 || (addon === "adult-addon" && fs.existsSync(filePath))) {
       items = localItems;
     } else {
-      return res.status(404).json({ error: `Catalog not found: ${filePath}` });
+      return { __httpStatus: 404, error: `Catalog not found: ${filePath}` };
     }
 
     const catFilter =
@@ -960,12 +997,35 @@ export default async function handler(req, res) {
     }
 
     if (type === "live" && items.length > 0) {
-      items = await enrichLiveItemsWithRealEpg(items);
+      items = await enrichLiveItemsBounded(items);
+    }
+
+    return { items, ...(nextCursor ? { nextCursor } : {}) };
+    };
+
+    const runPromise = computeCatalogPayload();
+    if (catCacheKey) {
+      CATALOG_RESPONSE_INFLIGHT.set(catCacheKey, runPromise);
+    }
+    let outPayload;
+    try {
+      outPayload = await runPromise;
+    } finally {
+      if (catCacheKey) CATALOG_RESPONSE_INFLIGHT.delete(catCacheKey);
+    }
+    if (outPayload?.__httpStatus) {
+      return res.status(outPayload.__httpStatus).json({ error: outPayload.error });
+    }
+    if (catCacheKey && Array.isArray(outPayload?.items) && outPayload.items.length > 0) {
+      if (CATALOG_RESPONSE_CACHE.size >= MAX_CATALOG_CACHE) {
+        CATALOG_RESPONSE_CACHE.delete(CATALOG_RESPONSE_CACHE.keys().next().value);
+      }
+      CATALOG_RESPONSE_CACHE.set(catCacheKey, { data: outPayload, exp: Date.now() + CATALOG_RESPONSE_TTL_MS });
     }
 
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     res.setHeader("Cache-Control", "public, max-age=120");
-    return res.status(200).json({ items, ...(nextCursor ? { nextCursor } : {}) });
+    return res.status(200).json(outPayload);
   } catch (err) {
     console.error("Catalog API Error:", err);
     return res.status(500).json({ error: String(err.message || err) });

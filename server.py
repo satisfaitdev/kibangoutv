@@ -54,6 +54,78 @@ PROXY_CATALOG_LOCK = threading.Lock()
 PROXY_CATALOG_FRESH_TTL = 600.0
 PROXY_CATALOG_STALE_TTL = 21600.0
 
+NODE_BRIDGE_PORT = int(os.environ.get("NODE_BRIDGE_PORT", "8781"))
+NODE_BRIDGE_SECRET = uuid.uuid4().hex
+NODE_BRIDGE_LOCK = threading.Lock()
+NODE_BRIDGE_PROC = None
+
+
+def _ensure_node_bridge():
+    global NODE_BRIDGE_PROC
+    with NODE_BRIDGE_LOCK:
+        if NODE_BRIDGE_PROC is not None and NODE_BRIDGE_PROC.poll() is None:
+            return True
+        env = os.environ.copy()
+        env["NODE_BRIDGE_PORT"] = str(NODE_BRIDGE_PORT)
+        env["NODE_BRIDGE_SECRET"] = NODE_BRIDGE_SECRET
+        env.setdefault("PORT", str(PORT))
+        NODE_BRIDGE_PROC = subprocess.Popen(
+            ["node", "api/_node_bridge.mjs"],
+            cwd=DIRECTORY,
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+        )
+    deadline = time.time() + 4.0
+    health_url = f"http://127.0.0.1:{NODE_BRIDGE_PORT}/__health"
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(health_url, timeout=0.4) as r:
+                if r.status == 200:
+                    return True
+        except Exception:
+            time.sleep(0.05)
+    return False
+
+
+def invoke_node_bridge(mode, module_path, method="GET", url="/", headers=None, query=None, body_bytes=b"", timeout=25):
+    payload_obj = {
+        "mode": mode,
+        "modulePath": module_path,
+        "method": method,
+        "url": url,
+        "headers": headers or {},
+        "query": query or {},
+        "bodyB64": base64.b64encode(body_bytes).decode("ascii") if body_bytes else "",
+    }
+    raw_req = json.dumps(payload_obj).encode("utf-8")
+    bridge_url = f"http://127.0.0.1:{NODE_BRIDGE_PORT}/__invoke"
+    for attempt in range(2):
+        _ensure_node_bridge()
+        req = urllib.request.Request(
+            bridge_url,
+            data=raw_req,
+            headers={
+                "Content-Type": "application/json; charset=utf-8",
+                "X-Bridge-Secret": NODE_BRIDGE_SECRET,
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8", errors="replace"))
+        except Exception:
+            if attempt == 0:
+                with NODE_BRIDGE_LOCK:
+                    if NODE_BRIDGE_PROC is not None:
+                        try:
+                            NODE_BRIDGE_PROC.terminate()
+                        except Exception:
+                            pass
+                        NODE_BRIDGE_PROC = None
+                continue
+            raise
+
 
 def _stop_live_ts_session(sess):
     if not sess:
@@ -1492,41 +1564,16 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
     def handle_web_api(self, module_path, method, raw_url, body_bytes=b""):
         try:
             headers_dict = {k.lower(): v for k, v in self.headers.items()}
-            node_script = (
-                "const mod = await import(process.argv[1]);"
-                "const fn = mod[process.argv[2]] || mod.default;"
-                "if (typeof fn !== 'function') { process.stdout.write(JSON.stringify({status:404,headers:{},body:'Not found'})); process.exit(0); }"
-                "const fullUrl = new URL(process.argv[3], 'http://localhost:' + process.argv[4]);"
-                "const hdrs = JSON.parse(process.argv[5] || '{}');"
-                "const reqInit = { method: process.argv[2], headers: hdrs };"
-                "if (process.argv[2] !== 'GET' && process.argv[2] !== 'HEAD' && process.argv[6]) {"
-                "  reqInit.body = Buffer.from(process.argv[6], 'base64');"
-                "}"
-                "const webReq = new Request(fullUrl.toString(), reqInit);"
-                "const resp = await fn(webReq);"
-                "const outHdrs = {};"
-                "resp.headers.forEach((v, k) => { outHdrs[k] = v; });"
-                "const setCookies = typeof resp.headers.getSetCookie === 'function' ? resp.headers.getSetCookie() : [];"
-                "const txt = await resp.text();"
-                "process.stdout.write(JSON.stringify({ status: resp.status, headers: outHdrs, setCookies, body: txt }));"
-            )
             import_target = "./" + module_path.lstrip("/")
-            b64_body = base64.b64encode(body_bytes).decode("ascii") if body_bytes else ""
-            proc = subprocess.run(
-                [
-                    "node", "--input-type=module", "-e", node_script,
-                    import_target, method, raw_url, str(PORT), json.dumps(headers_dict), b64_body
-                ],
-                cwd=DIRECTORY,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
+            payload = invoke_node_bridge(
+                "web",
+                import_target,
+                method=method,
+                url=raw_url,
+                headers=headers_dict,
+                body_bytes=body_bytes,
                 timeout=20,
             )
-            if proc.returncode != 0 or not proc.stdout.strip():
-                raise RuntimeError(proc.stderr or "Empty Node response")
-            payload = json.loads(proc.stdout)
             status_code = int(payload.get("status", 200))
             out_bytes = str(payload.get("body", "")).encode("utf-8")
             self.send_response(status_code)
@@ -1615,27 +1662,8 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             try:
                 qs_part = self.path.split("?", 1)[1] if "?" in self.path else ""
                 fb_url = "/api/catalog?football=1" + (f"&{qs_part}" if qs_part else "")
-                hdrs_json = json.dumps({k.lower(): v for k, v in self.headers.items()})
-                node_script = (
-                    "import handler from './api/catalog.js';"
-                    "let statusCode=200, body='';"
-                    "const u = new URL(process.argv[1], 'http://localhost');"
-                    "const qObj = Object.fromEntries(u.searchParams.entries());"
-                    "const hdrs = JSON.parse(process.argv[2] || '{}');"
-                    "const res={setHeader(){},status(c){statusCode=c;return this;},json(d){body=JSON.stringify(d);return this;},end(){return this;}};"
-                    "await handler({method:'GET',url:process.argv[1],query:qObj,headers:hdrs},res);"
-                    "process.stdout.write(JSON.stringify({status:statusCode,body}));"
-                )
-                proc = subprocess.run(
-                    ["node", "--input-type=module", "-e", node_script, fb_url, hdrs_json],
-                    cwd=DIRECTORY,
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    timeout=25,
-                )
-                payload = json.loads(proc.stdout) if proc.returncode == 0 and proc.stdout else {"status": 200, "body": "{\"ok\":false,\"matches\":[]}"}
+                hdrs_dict = {k.lower(): v for k, v in self.headers.items()}
+                payload = invoke_node_bridge("express", "./api/catalog.js", method="GET", url=fb_url, headers=hdrs_dict, timeout=25)
                 out_bytes = str(payload.get("body", "")).encode("utf-8")
                 self.send_response(int(payload.get("status", 200)))
                 self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -1655,30 +1683,14 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         if clean_path == "/api/movibox":
             try:
-                node_script = (
-                    "import handler from './api/movibox.js';"
-                    "let statusCode=200, body='', headers={};"
-                    "const res={setHeader(k,v){headers[k]=v;},status(c){statusCode=c;return this;},"
-                    "json(d){headers['Content-Type']='application/json; charset=utf-8';body=JSON.stringify(d);return this;},"
-                    "send(d){body=typeof d==='string'?d:JSON.stringify(d);return this;},end(){return this;}};"
-                    "await handler({method:'GET',url:process.argv[1]},res);"
-                    "process.stdout.write(JSON.stringify({status:statusCode,headers,body}));"
-                )
-                proc = subprocess.run(
-                    ["node", "--input-type=module", "-e", node_script, self.path],
-                    cwd=DIRECTORY,
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    timeout=25,
-                )
-                payload = json.loads(proc.stdout) if proc.returncode == 0 and proc.stdout else {"status": 500, "headers": {}, "body": "{\"error\":\"MoviBox error\"}"}
+                payload = invoke_node_bridge("express", "./api/movibox.js", method="GET", url=self.path, timeout=25)
                 out_bytes = str(payload.get("body", "")).encode("utf-8")
                 resp_headers = payload.get("headers") or {}
                 self.send_response(int(payload.get("status", 200)))
                 self.send_header("Content-Type", resp_headers.get("Content-Type", "application/json; charset=utf-8"))
                 self.send_header("Access-Control-Allow-Origin", "*")
+                if resp_headers.get("Cache-Control"):
+                    self.send_header("Cache-Control", resp_headers.get("Cache-Control"))
                 self.send_header("Content-Length", str(len(out_bytes)))
                 self.end_headers()
                 self.wfile.write(out_bytes)
@@ -1734,27 +1746,20 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 if (addon_name in ("kibangou-addon", "french-addon", "adult-addon") and (sub_catalog.startswith("video/") or sub_catalog.startswith("series/") or (addon_name in ("kibangou-addon", "adult-addon") and is_live_cat))):
                     try:
                         cat_parts = sub_catalog.split("/", 1)
-                        node_script = (
-                            "import handler from './api/catalog.js';"
-                            "let statusCode=200, body={items:[]};"
-                            "const res={setHeader(){},status(c){statusCode=c;return this;},json(d){body=d;return this;},end(){return this;}};"
-                            "await handler({method:'GET',url:process.argv[1],query:{addon:process.argv[2],type:process.argv[3],id:process.argv[4]}},res);"
-                            "process.stdout.write(JSON.stringify({status:statusCode,body}));"
-                        )
-                        proc = subprocess.run(
-                            ["node", "--input-type=module", "-e", node_script, self.path, addon_name, cat_parts[0], cat_parts[1]],
-                            cwd=DIRECTORY,
-                            capture_output=True,
-                            text=True,
-                            encoding="utf-8",
-                            errors="replace",
+                        payload = invoke_node_bridge(
+                            "express",
+                            "./api/catalog.js",
+                            method="GET",
+                            url=self.path,
+                            query={"addon": addon_name, "type": cat_parts[0], "id": cat_parts[1]},
                             timeout=30,
                         )
-                        payload = json.loads(proc.stdout) if proc.returncode == 0 and proc.stdout else None
-                        if payload and payload.get("body"):
-                            out_bytes = json.dumps(payload.get("body", {"items": []}), ensure_ascii=False).encode("utf-8")
+                        raw_body = payload.get("body", "")
+                        if raw_body:
+                            out_bytes = raw_body.encode("utf-8")
                             self.send_response(int(payload.get("status", 200)))
                             self.send_header("Content-Type", "application/json; charset=utf-8")
+                            self.send_header("Cache-Control", "public, max-age=120")
                             self.send_header("Content-Length", str(len(out_bytes)))
                             self.end_headers()
                             self.wfile.write(out_bytes)
@@ -1864,27 +1869,20 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             bypass = (qs.get("nocache") or [""])[0] == "1"
             try:
                 if "easyapi.sh/live/play/" in play_url or "easyapi.sh/easyplay/" in play_url or play_url.startswith("mobikora:") or play_url.startswith("movibox-live:"):
-                    node_script = (
-                        "import handler from './api/resolve.js';"
-                        "let statusCode=200, body=null, rawText='';"
-                        "const res={setHeader(){},status(c){statusCode=c;return this;},json(d){body=d;return this;},send(t){rawText=t;return this;},end(){return this;}};"
-                        "await handler({method:'GET',url:process.argv[1],query:{url:process.argv[2]}},res);"
-                        "process.stdout.write(JSON.stringify({status:statusCode,body,rawText}));"
-                    )
-                    proc = subprocess.run(
-                        ["node", "--input-type=module", "-e", node_script, self.path, play_url],
-                        cwd=DIRECTORY,
-                        capture_output=True,
-                        text=True,
-                        encoding="utf-8",
-                        errors="replace",
+                    payload = invoke_node_bridge(
+                        "express",
+                        "./api/resolve.js",
+                        method="GET",
+                        url=self.path,
+                        query={"url": play_url},
                         timeout=35,
                     )
-                    payload = json.loads(proc.stdout) if proc.returncode == 0 and proc.stdout else None
-                    if not payload:
-                        raise RuntimeError(proc.stderr or "EasyPlay resolve failed")
                     status = int(payload.get("status") or 502)
-                    data = payload.get("body")
+                    raw_body = str(payload.get("body") or "")
+                    try:
+                        data = json.loads(raw_body) if raw_body else None
+                    except Exception:
+                        data = None
                     is_easyplay_req = "easyapi.sh/live/play/" in play_url or "easyapi.sh/easyplay/" in play_url
                     is_ts_resolved = (
                         isinstance(data, dict)
@@ -1910,7 +1908,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                         elif ".ts" in str(data.get("url")).split("?", 1)[0].lower():
                             status = 502
                             data = {"error": "Flux TS live indisponible"}
-                    resp_bytes = json.dumps(data).encode("utf-8") if data is not None else str(payload.get("rawText") or "").encode("utf-8")
+                    resp_bytes = json.dumps(data).encode("utf-8") if data is not None else raw_body.encode("utf-8")
                     self.send_response(status)
                     self.send_header("Content-Type", "application/json; charset=utf-8")
                     self.send_header("Cache-Control", "no-store")
@@ -2014,24 +2012,8 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 req_id = parts[1]
             if req_id.startswith("movibox:"):
                 try:
-                    node_script = (
-                        "import handler from './api/item.js';"
-                        "let statusCode=200, body={};"
-                        "const res={setHeader(){},status(c){statusCode=c;return this;},json(d){body=d;return this;},send(d){body=d;return this;},end(){return this;}};"
-                        "await handler({method:'GET',url:process.argv[1]},res);"
-                        "process.stdout.write(JSON.stringify({status:statusCode,body}));"
-                    )
-                    proc = subprocess.run(
-                        ["node", "--input-type=module", "-e", node_script, self.path],
-                        cwd=DIRECTORY,
-                        capture_output=True,
-                        text=True,
-                        encoding="utf-8",
-                        errors="replace",
-                        timeout=30,
-                    )
-                    payload = json.loads(proc.stdout) if proc.returncode == 0 and proc.stdout else {"status": 404, "body": {"error": "Item not found"}}
-                    out_bytes = json.dumps(payload.get("body", {}), ensure_ascii=False).encode("utf-8")
+                    payload = invoke_node_bridge("express", "./api/item.js", method="GET", url=self.path, timeout=30)
+                    out_bytes = (str(payload.get("body") or "{}")).encode("utf-8")
                     self.send_response(int(payload.get("status", 200)))
                     self.send_header("Content-Type", "application/json; charset=utf-8")
                     self.send_header("Content-Length", str(len(out_bytes)))
@@ -2074,25 +2056,9 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         if matching_addon_source or unquoted_path.startswith("/source/"):
             try:
-                node_script = (
-                    "import handler from './api/source.js';"
-                    "let statusCode=200, body={sources:[]};"
-                    "const res={setHeader(){},status(c){statusCode=c;return this;},json(d){body=d;return this;},end(){return this;}};"
-                    "await handler({method:'GET',url:process.argv[1]},res);"
-                    "process.stdout.write(JSON.stringify({status:statusCode,body}));"
-                )
-                proc = subprocess.run(
-                    ["node", "--input-type=module", "-e", node_script, self.path],
-                    cwd=DIRECTORY,
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    timeout=20,
-                )
-                payload = json.loads(proc.stdout) if proc.returncode == 0 and proc.stdout else {"status": 200, "body": {"sources": []}}
+                payload = invoke_node_bridge("express", "./api/source.js", method="GET", url=self.path, timeout=20)
                 status_code = int(payload.get("status", 200))
-                out_bytes = json.dumps(payload.get("body", {"sources": []}), ensure_ascii=False).encode("utf-8")
+                out_bytes = (str(payload.get("body") or '{"sources":[]}')).encode("utf-8")
             except Exception as err:
                 status_code = 200
                 out_bytes = json.dumps({"sources": [], "error": str(err)}, ensure_ascii=False).encode("utf-8")
@@ -2214,6 +2180,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    threading.Thread(target=_ensure_node_bridge, daemon=True).start()
     socketserver.ThreadingTCPServer.allow_reuse_address = True
     with socketserver.ThreadingTCPServer(("", PORT), ProxyHTTPRequestHandler) as httpd:
         print(f"KibangouTV Multi-Threaded Streaming Server running on http://localhost:{PORT}")

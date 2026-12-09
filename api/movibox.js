@@ -125,6 +125,11 @@ function getLocalCategoryList(key) {
   }
 }
 
+const HOME_FRESH_TTL_MS = 5 * 60_000;
+const HOME_STALE_TTL_MS = 30 * 60_000;
+const homePayloadCache = new Map();
+const homePayloadInflight = new Map();
+
 function buildKidsRailsFromIndex() {
   const defs = [
     { key: "kids_anim", title: "Dessins Animés & Animation" },
@@ -146,6 +151,295 @@ function buildKidsRailsFromIndex() {
   return { banners, rails: outRails };
 }
 
+async function computeMoviboxHomePayload(isKidsMode) {
+  if (isKidsMode) {
+    return buildKidsRailsFromIndex();
+  }
+  const token = await getActiveMovieboxToken();
+  const headers = {
+    "Accept": "application/json",
+    "Origin": MOVIEBOX_ORIGIN,
+    "Referer": MOVIEBOX_REFERER,
+    "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+    "User-Agent": CHROME_UA,
+    "x-client-info": "{\"timezone\":\"Africa/Brazzaville\"}",
+    "x-no-high-risk-restrict": "1",
+    "x-request-lang": "fr",
+    "x-vip-restrict": "1",
+    ...(token ? { "Authorization": `Bearer ${token}` } : {})
+  };
+  const jsonHeaders = { ...headers, "Content-Type": "application/json" };
+
+  const searchQueries = token ? ["Spider-Man", "Avatar"] : [];
+  const [homeRes, trendRes, moviesRes, seriesRes, recent2026Res, recent2025Res, ...searchRecentRes] = await Promise.allSettled([
+    fetch(`${MOVIEBOX_BFF}/home?host=themoviebox.xyz`, { headers, signal: AbortSignal.timeout(4500) }),
+    fetch(`${MOVIEBOX_BFF}/subject/trending?page=0&perPage=36`, { headers, signal: AbortSignal.timeout(4500) }),
+    fetch(`${MOVIEBOX_BFF}/subject/filter`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ page: 1, perPage: 28, channelId: 1, sort: "Hottest" }),
+      signal: AbortSignal.timeout(4500)
+    }),
+    fetch(`${MOVIEBOX_BFF}/subject/filter`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ page: 1, perPage: 28, channelId: 2, sort: "Hottest" }),
+      signal: AbortSignal.timeout(4500)
+    }),
+    fetch(`${MOVIEBOX_BFF}/subject/filter`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ page: 1, perPage: 28, channelId: 1, year: "2026", sort: "Hottest" }),
+      signal: AbortSignal.timeout(4500)
+    }),
+    fetch(`${MOVIEBOX_BFF}/subject/filter`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ page: 1, perPage: 28, channelId: 1, year: "2025", sort: "Hottest" }),
+      signal: AbortSignal.timeout(4500)
+    }),
+    ...searchQueries.map((kw) =>
+      fetch(`${MOVIEBOX_BFF}/subject/search`, {
+        method: "POST",
+        headers: jsonHeaders,
+        body: JSON.stringify({ keyword: kw, page: 1, perPage: 12, subjectType: 1 }),
+        signal: AbortSignal.timeout(3500)
+      })
+    )
+  ]);
+
+  const banners = [];
+  const rails = [];
+  const seenRailTitles = new Set();
+  const pushHomeRail = (title, items, toFront = false, catalogKey = "all") => {
+    const clean = String(title || "Sélection").trim();
+    const key = clean.toLowerCase();
+    if (!clean || !Array.isArray(items) || items.length === 0 || seenRailTitles.has(key)) return;
+    seenRailTitles.add(key);
+    const railObj = { title: clean, catalogKey, items: sortMoviboxVodItems(items) };
+    if (toFront) rails.unshift(railObj);
+    else rails.push(railObj);
+  };
+
+  if (homeRes.status === "fulfilled" && homeRes.value.ok) {
+    try {
+      const homeJson = await homeRes.value.json();
+      for (const op of homeJson?.data?.operatingList || []) {
+        if (op.type === "BANNER" && Array.isArray(op.banner?.items)) {
+          for (const b of op.banner.items) {
+            const card = mapSubjectCard(b?.subject);
+            if (card) {
+              banners.push({
+                ...card,
+                bannerImage: b.image?.url || card.backdrop || card.cover
+              });
+            }
+          }
+        } else if ((op.type === "SUBJECTS_MOVIE" || op.type === "PLAY_LIST") && Array.isArray(op.subjects) && op.subjects.length > 0) {
+          const items = op.subjects.map(mapSubjectCard).filter(Boolean);
+          let railTitle = String(op.title || "Sélection").replace(/[\u{1F300}-\u{1FAFF}\t]/gu, " ").replace(/\s+/g, " ").trim() || "Sélection";
+          const genreTopId = String(op.genreTopId || op.id || "").trim();
+          let cKey = genreTopId && genreTopId !== "0" ? `ranking:${genreTopId}` : "movies_popular";
+          if (!genreTopId || genreTopId === "0") {
+            if (/hot\s*short\s*tv/i.test(railTitle)) { railTitle = "Séries Courtes Populaires"; cKey = "short_drama"; }
+            else if (/trending\s*short\s*drama/i.test(railTitle)) { railTitle = "Tendances Séries Courtes"; cKey = "short_drama"; }
+            else if (/series|s[ée]rie|drama|tv/i.test(railTitle)) cKey = "series_popular";
+          }
+          pushHomeRail(railTitle, items, false, cKey);
+        }
+      }
+    } catch {}
+  }
+
+  if (moviesRes.status === "fulfilled" && moviesRes.value.ok) {
+    try {
+      const mJson = await moviesRes.value.json();
+      const rawList = Array.isArray(mJson?.data?.items)
+        ? mJson.data.items
+        : Array.isArray(mJson?.data?.subjectList)
+          ? mJson.data.subjectList
+          : [];
+      const items = rawList.map(mapSubjectCard).filter(Boolean);
+      pushHomeRail("Box-Office & Films Populaires", items, false, "movies_popular");
+    } catch {}
+  }
+
+  if (seriesRes.status === "fulfilled" && seriesRes.value.ok) {
+    try {
+      const sJson = await seriesRes.value.json();
+      const rawList = Array.isArray(sJson?.data?.items)
+        ? sJson.data.items
+        : Array.isArray(sJson?.data?.subjectList)
+          ? sJson.data.subjectList
+          : [];
+      const items = rawList.map(mapSubjectCard).filter(Boolean);
+      pushHomeRail("Séries Populaires & Tendances", items, false, "series_popular");
+    } catch {}
+  }
+
+  if (trendRes.status === "fulfilled" && trendRes.value.ok) {
+    try {
+      const trendJson = await trendRes.value.json();
+      const rawList = Array.isArray(trendJson?.data?.subjectList) ? trendJson.data.subjectList : [];
+      const items = rawList.map(mapSubjectCard).filter(Boolean);
+      pushHomeRail("Tendances KibangouTV", items, true, "trending");
+    } catch {}
+  }
+
+  const recentMap = new Map();
+  for (const rRes of [recent2026Res, recent2025Res, ...searchRecentRes]) {
+    if (rRes.status !== "fulfilled" || !rRes.value.ok) continue;
+    try {
+      const rJson = await rRes.value.json();
+      const list = Array.isArray(rJson?.data?.items) ? rJson.data.items : [];
+      for (const s of list) {
+        if (!s || !s.subjectId || !s.detailPath || s.hasResource === false) continue;
+        if (Number(s.subjectType) !== 1) continue;
+        if (String(s.releaseDate || "") < "2025-01-01") continue;
+        if (!recentMap.has(s.subjectId)) {
+          const card = mapSubjectCard(s);
+          if (card) recentMap.set(s.subjectId, card);
+        }
+      }
+    } catch {}
+  }
+
+  const topRecentMovies = Array.from(recentMap.values())
+    .sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0))
+    .slice(0, 28);
+
+  pushHomeRail("Films Récents les Mieux Notés", topRecentMovies, true, "recent_movies");
+  const localIdx = loadLocalMovieboxIndex();
+  if (localIdx.length > 0) {
+    if (!rails.some((r) => r.catalogKey === "movies_popular")) {
+      const localMovies = getLocalMovieboxPool({ subjectType: 1 }).slice(0, 28).map(mapSubjectCard).filter(Boolean);
+      pushHomeRail("Box-Office & Films Populaires", localMovies, false, "movies_popular");
+    }
+    if (!rails.some((r) => r.catalogKey === "series_popular")) {
+      const localSeries = getLocalMovieboxPool({ subjectType: 2 }).slice(0, 28).map(mapSubjectCard).filter(Boolean);
+      pushHomeRail("Séries Populaires & Tendances", localSeries, false, "series_popular");
+    }
+    const vfItems = getLocalCategoryList("vf").slice(0, 28).map(mapSubjectCard).filter(Boolean);
+    const africaItems = getLocalCategoryList("africa").slice(0, 28).map(mapSubjectCard).filter(Boolean);
+    if (!rails.some((r) => /fran[cç]ais|\bvf\b/i.test(r.title))) {
+      pushHomeRail("Cinéma & Séries en Français (VF)", vfItems, true, "vf");
+    }
+    if (!rails.some((r) => /africa|afrique/i.test(r.title))) {
+      pushHomeRail("Made in Africa", africaItems, false, "africa");
+    }
+    if (!rails.some((r) => /s[ée]ries?\s*courtes?|short\s*(?:tv|drama)/i.test(r.title))) {
+      const shortItems = getLocalCategoryList("short_drama").slice(0, 28).map(mapSubjectCard).filter(Boolean);
+      pushHomeRail("Séries Courtes Populaires", shortItems, false, "short_drama");
+    }
+  }
+  const kidsQuick = buildKidsRailsFromIndex();
+  if (kidsQuick.rails.length > 0) {
+    pushHomeRail(kidsQuick.rails[0].title, kidsQuick.rails[0].items, false, kidsQuick.rails[0].catalogKey);
+  }
+
+  if (banners.length === 0) {
+    const fallbackBannerSource = topRecentMovies.length > 0
+      ? topRecentMovies
+      : rails.flatMap((r) => r.items || []);
+    const seenBanners = new Set();
+    for (const card of fallbackBannerSource) {
+      if (!card || !card.subjectId || seenBanners.has(card.subjectId)) continue;
+      if (Number(card.subjectType) === 7) continue;
+      seenBanners.add(card.subjectId);
+      banners.push({
+        ...card,
+        bannerImage: card.backdrop || card.cover
+      });
+      if (banners.length >= 6) break;
+    }
+  }
+
+  if (banners.length > 0) {
+    await Promise.race([
+      Promise.allSettled(
+        banners.slice(0, 3).map(async (b) => {
+          try {
+            const det = await fetchMoviboxDetail(b.detailPath);
+            const tUrl = det?.subject?.trailer?.videoAddress?.url || "";
+            if (tUrl) b.trailerUrl = tUrl;
+          } catch {}
+        })
+      ),
+      new Promise((resolve) => setTimeout(resolve, 2200))
+    ]);
+  }
+
+  const catalogMetaMap = new Map();
+  for (const r of rails) {
+    if (!r?.catalogKey || r.catalogKey === "all") continue;
+    if (!catalogMetaMap.has(r.catalogKey)) {
+      catalogMetaMap.set(r.catalogKey, {
+        key: r.catalogKey,
+        title: r.title,
+        count: Array.isArray(r.items) ? r.items.length : 0,
+        isRanking: String(r.catalogKey).startsWith("ranking:")
+      });
+    }
+  }
+  const extraBuiltins = [
+    { key: "vf", title: "Cinéma & Séries VF (Archive complète)" },
+    { key: "all_movies", title: "Tous les Films MoviBox" },
+    { key: "all_series", title: "Toutes les Séries MoviBox" },
+    { key: "animation", title: "Animation & Dessins Animés" },
+    { key: "music", title: "Musique & Clips" },
+    { key: "gaming", title: "Gaming & Esports" },
+    { key: "audiobooks", title: "Livres Audio & Podcasts" },
+    { key: "trending", title: "Tendances Globales" },
+    { key: "recent_movies", title: "Sorties 2025-2026" },
+    { key: "africa", title: "Cinéma Africain & Nollywood" },
+    { key: "short_drama", title: "Drama J · Format Vertical 9:16", route: "#/dramaj" }
+  ];
+  for (const b of extraBuiltins) {
+    if (!catalogMetaMap.has(b.key)) catalogMetaMap.set(b.key, b);
+  }
+
+  return {
+    banners: sortMoviboxVodItems(banners),
+    rails,
+    catalogs: Array.from(catalogMetaMap.values())
+  };
+}
+
+async function getMoviboxHomeCached(isKidsMode) {
+  const key = isKidsMode ? "kids:1" : "kids:0";
+  const now = Date.now();
+  const cached = homePayloadCache.get(key);
+  if (cached && now < cached.freshUntil && (cached.data?.rails?.length || 0) > 0) {
+    return cached.data;
+  }
+
+  const runFetch = () => {
+    if (homePayloadInflight.has(key)) return homePayloadInflight.get(key);
+    const p = computeMoviboxHomePayload(isKidsMode)
+      .then((data) => {
+        if (data && Array.isArray(data.rails) && data.rails.length > 0) {
+          homePayloadCache.set(key, {
+            data,
+            freshUntil: Date.now() + HOME_FRESH_TTL_MS,
+            staleUntil: Date.now() + HOME_STALE_TTL_MS
+          });
+        }
+        return data;
+      })
+      .finally(() => {
+        homePayloadInflight.delete(key);
+      });
+    homePayloadInflight.set(key, p);
+    return p;
+  };
+
+  if (cached && now < cached.staleUntil && (cached.data?.rails?.length || 0) > 0) {
+    void runFetch().catch(() => {});
+    return cached.data;
+  }
+  return runFetch();
+}
+
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS, HEAD");
@@ -161,224 +455,9 @@ export default async function handler(req, res) {
     const isKidsMode = (req.query?.kids || parsedUrl.searchParams.get("kids") || "") === "1";
 
     if (action === "home") {
-      if (isKidsMode) {
-        const kidsPayload = buildKidsRailsFromIndex();
-        res.setHeader("Cache-Control", "public, max-age=180");
-        return res.status(200).json(kidsPayload);
-      }
-      const token = await getActiveMovieboxToken();
-      const headers = {
-        "Accept": "application/json",
-        "Origin": MOVIEBOX_ORIGIN,
-        "Referer": MOVIEBOX_REFERER,
-        "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
-        "User-Agent": CHROME_UA,
-        "x-client-info": "{\"timezone\":\"Africa/Brazzaville\"}",
-        "x-no-high-risk-restrict": "1",
-        "x-request-lang": "fr",
-        "x-vip-restrict": "1",
-        ...(token ? { "Authorization": `Bearer ${token}` } : {})
-      };
-      const jsonHeaders = { ...headers, "Content-Type": "application/json" };
-
-      const searchQueries = token ? ["Spider-Man", "Avatar", "Superman", "Batman", "Mission"] : [];
-      const [homeRes, trendRes, moviesRes, seriesRes, recent2026Res, recent2025Res, ...searchRecentRes] = await Promise.allSettled([
-        fetch(`${MOVIEBOX_BFF}/home?host=themoviebox.xyz`, { headers, signal: AbortSignal.timeout(7000) }),
-        fetch(`${MOVIEBOX_BFF}/subject/trending?page=0&perPage=36`, { headers, signal: AbortSignal.timeout(7000) }),
-        fetch(`${MOVIEBOX_BFF}/subject/filter`, {
-          method: "POST",
-          headers: jsonHeaders,
-          body: JSON.stringify({ page: 1, perPage: 28, channelId: 1, sort: "Hottest" }),
-          signal: AbortSignal.timeout(7000)
-        }),
-        fetch(`${MOVIEBOX_BFF}/subject/filter`, {
-          method: "POST",
-          headers: jsonHeaders,
-          body: JSON.stringify({ page: 1, perPage: 28, channelId: 2, sort: "Hottest" }),
-          signal: AbortSignal.timeout(7000)
-        }),
-        fetch(`${MOVIEBOX_BFF}/subject/filter`, {
-          method: "POST",
-          headers: jsonHeaders,
-          body: JSON.stringify({ page: 1, perPage: 28, channelId: 1, year: "2026", sort: "Hottest" }),
-          signal: AbortSignal.timeout(7000)
-        }),
-        fetch(`${MOVIEBOX_BFF}/subject/filter`, {
-          method: "POST",
-          headers: jsonHeaders,
-          body: JSON.stringify({ page: 1, perPage: 28, channelId: 1, year: "2025", sort: "Hottest" }),
-          signal: AbortSignal.timeout(7000)
-        }),
-        ...searchQueries.map((kw) =>
-          fetch(`${MOVIEBOX_BFF}/subject/search`, {
-            method: "POST",
-            headers: jsonHeaders,
-            body: JSON.stringify({ keyword: kw, page: 1, perPage: 12, subjectType: 1 }),
-            signal: AbortSignal.timeout(6000)
-          })
-        )
-      ]);
-
-      const banners = [];
-      const rails = [];
-      const seenRailTitles = new Set();
-      const pushHomeRail = (title, items, toFront = false, catalogKey = "all") => {
-        const clean = String(title || "Sélection").trim();
-        const key = clean.toLowerCase();
-        if (!clean || !Array.isArray(items) || items.length === 0 || seenRailTitles.has(key)) return;
-        seenRailTitles.add(key);
-        const railObj = { title: clean, catalogKey, items: sortMoviboxVodItems(items) };
-        if (toFront) rails.unshift(railObj);
-        else rails.push(railObj);
-      };
-
-      if (homeRes.status === "fulfilled" && homeRes.value.ok) {
-        const homeJson = await homeRes.value.json();
-        for (const op of homeJson?.data?.operatingList || []) {
-          if (op.type === "BANNER" && Array.isArray(op.banner?.items)) {
-            for (const b of op.banner.items) {
-              const card = mapSubjectCard(b?.subject);
-              if (card) {
-                banners.push({
-                  ...card,
-                  bannerImage: b.image?.url || card.backdrop || card.cover
-                });
-              }
-            }
-          } else if ((op.type === "SUBJECTS_MOVIE" || op.type === "PLAY_LIST") && Array.isArray(op.subjects) && op.subjects.length > 0) {
-            const items = op.subjects.map(mapSubjectCard).filter(Boolean);
-            let railTitle = String(op.title || "Sélection").replace(/[\u{1F300}-\u{1FAFF}\t]/gu, " ").replace(/\s+/g, " ").trim() || "Sélection";
-            const genreTopId = String(op.genreTopId || op.id || "").trim();
-            let cKey = genreTopId && genreTopId !== "0" ? `ranking:${genreTopId}` : "movies_popular";
-            if (!genreTopId || genreTopId === "0") {
-              if (/hot\s*short\s*tv/i.test(railTitle)) { railTitle = "Séries Courtes Populaires"; cKey = "short_drama"; }
-              else if (/trending\s*short\s*drama/i.test(railTitle)) { railTitle = "Tendances Séries Courtes"; cKey = "short_drama"; }
-              else if (/series|s[ée]rie|drama|tv/i.test(railTitle)) cKey = "series_popular";
-            }
-            pushHomeRail(railTitle, items, false, cKey);
-          }
-        }
-      }
-
-      if (moviesRes.status === "fulfilled" && moviesRes.value.ok) {
-        const mJson = await moviesRes.value.json();
-        const rawList = Array.isArray(mJson?.data?.items)
-          ? mJson.data.items
-          : Array.isArray(mJson?.data?.subjectList)
-            ? mJson.data.subjectList
-            : [];
-        const items = rawList.map(mapSubjectCard).filter(Boolean);
-        pushHomeRail("Box-Office & Films Populaires", items, false, "movies_popular");
-      }
-
-      if (seriesRes.status === "fulfilled" && seriesRes.value.ok) {
-        const sJson = await seriesRes.value.json();
-        const rawList = Array.isArray(sJson?.data?.items)
-          ? sJson.data.items
-          : Array.isArray(sJson?.data?.subjectList)
-            ? sJson.data.subjectList
-            : [];
-        const items = rawList.map(mapSubjectCard).filter(Boolean);
-        pushHomeRail("Séries Populaires & Tendances", items, false, "series_popular");
-      }
-
-      if (trendRes.status === "fulfilled" && trendRes.value.ok) {
-        const trendJson = await trendRes.value.json();
-        const rawList = Array.isArray(trendJson?.data?.subjectList) ? trendJson.data.subjectList : [];
-        const items = rawList.map(mapSubjectCard).filter(Boolean);
-        pushHomeRail("Tendances KibangouTV", items, true, "trending");
-      }
-
-      const recentMap = new Map();
-      for (const rRes of [recent2026Res, recent2025Res, ...searchRecentRes]) {
-        if (rRes.status !== "fulfilled" || !rRes.value.ok) continue;
-        try {
-          const rJson = await rRes.value.json();
-          const list = Array.isArray(rJson?.data?.items) ? rJson.data.items : [];
-          for (const s of list) {
-            if (!s || !s.subjectId || !s.detailPath || s.hasResource === false) continue;
-            if (Number(s.subjectType) !== 1) continue;
-            if (String(s.releaseDate || "") < "2025-01-01") continue;
-            if (!recentMap.has(s.subjectId)) {
-              const card = mapSubjectCard(s);
-              if (card) recentMap.set(s.subjectId, card);
-            }
-          }
-        } catch {}
-      }
-
-      const topRecentMovies = Array.from(recentMap.values())
-        .sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0))
-        .slice(0, 28);
-
-      pushHomeRail("Films Récents les Mieux Notés", topRecentMovies, true, "recent_movies");
-      const localIdx = loadLocalMovieboxIndex();
-      if (localIdx.length > 0) {
-        const vfItems = getLocalCategoryList("vf").slice(0, 28).map(mapSubjectCard).filter(Boolean);
-        const africaItems = getLocalCategoryList("africa").slice(0, 28).map(mapSubjectCard).filter(Boolean);
-        if (!rails.some((r) => /fran[cç]ais|\bvf\b/i.test(r.title))) {
-          pushHomeRail("Cinéma & Séries en Français (VF)", vfItems, true, "vf");
-        }
-        if (!rails.some((r) => /africa|afrique/i.test(r.title))) {
-          pushHomeRail("Made in Africa", africaItems, false, "africa");
-        }
-        if (!rails.some((r) => /s[ée]ries?\s*courtes?|short\s*(?:tv|drama)/i.test(r.title))) {
-          const shortItems = getLocalCategoryList("short_drama").slice(0, 28).map(mapSubjectCard).filter(Boolean);
-          pushHomeRail("Séries Courtes Populaires", shortItems, false, "short_drama");
-        }
-      }
-      const kidsQuick = buildKidsRailsFromIndex();
-      if (kidsQuick.rails.length > 0) {
-        pushHomeRail(kidsQuick.rails[0].title, kidsQuick.rails[0].items, false, kidsQuick.rails[0].catalogKey);
-      }
-
-      if (banners.length > 0) {
-        await Promise.allSettled(
-          banners.slice(0, 4).map(async (b) => {
-            try {
-              const det = await fetchMoviboxDetail(b.detailPath);
-              const tUrl = det?.subject?.trailer?.videoAddress?.url || "";
-              if (tUrl) b.trailerUrl = tUrl;
-            } catch {}
-          })
-        );
-      }
-
-      const catalogMetaMap = new Map();
-      for (const r of rails) {
-        if (!r?.catalogKey || r.catalogKey === "all") continue;
-        if (!catalogMetaMap.has(r.catalogKey)) {
-          catalogMetaMap.set(r.catalogKey, {
-            key: r.catalogKey,
-            title: r.title,
-            count: Array.isArray(r.items) ? r.items.length : 0,
-            isRanking: String(r.catalogKey).startsWith("ranking:")
-          });
-        }
-      }
-      const extraBuiltins = [
-        { key: "vf", title: "Cinéma & Séries VF (Archive complète)" },
-        { key: "all_movies", title: "Tous les Films MoviBox" },
-        { key: "all_series", title: "Toutes les Séries MoviBox" },
-        { key: "animation", title: "Animation & Dessins Animés" },
-        { key: "music", title: "Musique & Clips" },
-        { key: "gaming", title: "Gaming & Esports" },
-        { key: "audiobooks", title: "Livres Audio & Podcasts" },
-        { key: "trending", title: "Tendances Globales" },
-        { key: "recent_movies", title: "Sorties 2025-2026" },
-        { key: "africa", title: "Cinéma Africain & Nollywood" },
-        { key: "short_drama", title: "Drama J · Format Vertical 9:16", route: "#/dramaj" }
-      ];
-      for (const b of extraBuiltins) {
-        if (!catalogMetaMap.has(b.key)) catalogMetaMap.set(b.key, b);
-      }
-
+      const payload = await getMoviboxHomeCached(isKidsMode);
       res.setHeader("Cache-Control", "public, max-age=120");
-      return res.status(200).json({
-        banners: sortMoviboxVodItems(banners),
-        rails,
-        catalogs: Array.from(catalogMetaMap.values())
-      });
+      return res.status(200).json(payload);
     }
 
     if (action === "adult") {

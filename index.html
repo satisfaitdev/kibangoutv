@@ -22551,6 +22551,56 @@
       };
     }
 
+    function ensureHomeHeroBanner(activeView) {
+      if (!activeView) return;
+      const h = location.hash || '#/';
+      if (h !== '' && h !== '#/' && h !== '#/home') return;
+      const nativeHero = activeView.querySelector('.hero:not(#kib-home-hero-fallback)');
+      if (nativeHero && (nativeHero.querySelector('.hero-title')?.textContent?.trim() || nativeHero.querySelector('img')?.src)) {
+        activeView.querySelector('#kib-home-hero-fallback')?.remove();
+        return;
+      }
+      if (activeView.querySelector('#kib-home-hero-fallback')) return;
+      const banners = (__kibMoviboxHomeCache?.banners || []).filter((b) => b && b.subjectId);
+      const fallbackItem = banners[0] || (__kibMoviboxHomeCache?.rails || []).flatMap((r) => r?.items || []).find((it) => it && it.subjectId && Number(it.subjectType) !== 7);
+      if (!fallbackItem) return;
+
+      const isSeries = Number(fallbackItem.subjectType) === 2;
+      const t = isSeries ? 'series' : 'video';
+      const href = `#/item/kibangou-direct/${t}/movibox:${encodeURIComponent(fallbackItem.subjectId)}:${encodeURIComponent(fallbackItem.detailPath)}`;
+      const bgImg = String(fallbackItem.bannerImage || fallbackItem.backdrop || fallbackItem.cover || '/assets/splash/logo-main.webp').replace(/"/g, '&quot;');
+      const titleTxt = escapeHtml(fallbackItem.title || 'KibangouTV');
+      const descTxt = escapeHtml((fallbackItem.description || '').slice(0, 220));
+      const ratingTxt = fallbackItem.rating ? `★ ${Number(fallbackItem.rating).toFixed(1)}` : '';
+      const yearTxt = String(fallbackItem.releaseDate || '').slice(0, 4);
+
+      const heroEl = document.createElement('section');
+      heroEl.id = 'kib-home-hero-fallback';
+      heroEl.className = 'hero';
+      heroEl.style.cssText = 'position:relative;min-height:420px;display:flex;align-items:flex-end;overflow:hidden;border-radius:0 0 18px 18px;margin-bottom:10px;';
+      heroEl.innerHTML = `
+        <div class="hero-bg" style="position:absolute;inset:0;z-index:0;">
+          <img src="${bgImg}" alt="${titleTxt}" style="width:100%;height:100%;object-fit:cover;filter:brightness(0.62);" onerror="this.src='/assets/splash/logo-main.webp'" />
+          <div style="position:absolute;inset:0;background:linear-gradient(180deg, rgba(14,19,24,0.18) 0%, rgba(14,19,24,0.68) 65%, #0E1318 100%);"></div>
+        </div>
+        <div class="hero-content" style="position:relative;z-index:3;padding:28px 28px 26px;max-width:680px;display:flex;flex-direction:column;gap:10px;">
+          <h1 class="hero-title" style="margin:0;font-size:clamp(1.5rem,3.4vw,2.5rem);font-weight:900;color:#fff;line-height:1.12;">${titleTxt}</h1>
+          <div style="display:flex;align-items:center;gap:10px;font-size:0.84rem;font-weight:700;color:#CBD5E1;">
+            ${yearTxt ? `<span>${escapeHtml(yearTxt)}</span>` : ''}
+            ${fallbackItem.genre ? `<span>· ${escapeHtml(String(fallbackItem.genre).split(',')[0])}</span>` : ''}
+            ${ratingTxt ? `<span style="color:#FACC15;">${escapeHtml(ratingTxt)}</span>` : ''}
+          </div>
+          ${descTxt ? `<p style="margin:0;font-size:0.88rem;line-height:1.45;color:#CBD5E1;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;">${descTxt}</p>` : ''}
+          <div class="hero-actions" style="display:flex;align-items:center;gap:10px;margin-top:4px;">
+            <a href="${href}" class="btn-hero-play kib-hero-watch-btn" style="display:inline-flex;align-items:center;gap:8px;padding:11px 20px;border-radius:10px;background:#E50914;color:#fff;font-weight:800;font-size:0.9rem;text-decoration:none;">▶ Regarder maintenant</a>
+          </div>
+        </div>
+      `;
+      activeView.prepend(heroEl);
+      enhanceHeroBanner();
+      attachHeroTrailerVideo();
+    }
+
     async function injectMoviboxHomeRails() {
       enhanceVodCardLanguageTags();
       const h = location.hash || '#/';
@@ -22560,28 +22610,37 @@
 
       injectContinueWatchingRail(activeView);
 
-      if (!activeView.querySelector('#kib-live-home-rails') && !activeView.querySelector('#kib-home-interleaved-host [data-kib-rail-kind="live"]')) {
-        const liveRails = await loadLiveHomeRailsData();
-        if (Array.isArray(liveRails) && liveRails.length > 0 && !activeView.querySelector('#kib-live-home-rails')) {
-          const liveWrap = buildHomeLiveRailsElement(liveRails);
-          const vodRailsEl = activeView.querySelector('#kib-movibox-home-rails');
-          if (vodRailsEl) vodRailsEl.after(liveWrap);
-          else placeAfterHomeHero(activeView, liveWrap);
-        }
-      }
+      const needLive = !activeView.querySelector('#kib-live-home-rails') && !activeView.querySelector('#kib-home-interleaved-host [data-kib-rail-kind="live"]');
+      const needMv = !activeView.querySelector('#kib-movibox-home-rails') && !activeView.querySelector('#kib-home-interleaved-host [data-kib-rail-kind="movibox"]');
 
-      if (activeView.querySelector('#kib-movibox-home-rails') || activeView.querySelector('#kib-home-interleaved-host [data-kib-rail-kind="movibox"]')) return;
-
-      if (!__kibMoviboxHomeCache) {
-        if (__kibMoviboxHomeLoading) return;
+      const livePromise = needLive ? loadLiveHomeRailsData().catch(() => null) : Promise.resolve(null);
+      const mvPromise = (async () => {
+        if (__kibMoviboxHomeCache) return __kibMoviboxHomeCache;
+        if (__kibMoviboxHomeLoading) return null;
         __kibMoviboxHomeLoading = true;
         try {
           const r = await fetch('/api/movibox?action=home');
           if (r.ok) __kibMoviboxHomeCache = await r.json();
         } catch {}
         __kibMoviboxHomeLoading = false;
-      }
+        return __kibMoviboxHomeCache;
+      })();
+
+      const [liveRails] = await Promise.all([livePromise, mvPromise]);
       window.__kibMoviboxHomeCacheRef = __kibMoviboxHomeCache;
+      ensureHomeHeroBanner(activeView);
+
+      if (needLive && Array.isArray(liveRails) && liveRails.length > 0 && !activeView.querySelector('#kib-live-home-rails') && !activeView.querySelector('#kib-home-interleaved-host [data-kib-rail-kind="live"]')) {
+        const liveWrap = buildHomeLiveRailsElement(liveRails);
+        const vodRailsEl = activeView.querySelector('#kib-movibox-home-rails');
+        if (vodRailsEl) vodRailsEl.after(liveWrap);
+        else placeAfterHomeHero(activeView, liveWrap);
+      }
+
+      if (!needMv) {
+        window.__kibHomeReadyDone = true;
+        return;
+      }
 
       const rails = __kibMoviboxHomeCache?.rails;
       if (!Array.isArray(rails) || rails.length === 0) {
@@ -23451,6 +23510,7 @@
       const liveWrap = activeView.querySelector('#kib-live-home-rails');
 
       if (isHome) {
+        ensureHomeHeroBanner(activeView);
         // 1. Trier chaque rail Live (dans liveWrap ou déjà panaché dans mixHost) pour afficher d'abord les chaînes avec logo réel
         activeView.querySelectorAll('#kib-live-home-rails .kib-mv-row, #kib-home-interleaved-host [data-kib-rail-kind="live"] .kib-mv-row').forEach((row) => {
           const cards = Array.from(row.querySelectorAll('.kib-live-card'));

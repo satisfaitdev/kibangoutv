@@ -149,7 +149,20 @@ function isVavooJsonProxy(urlObj) {
   );
 }
 
-async function forwardUpstream(request, targetOrigin, pathAndQuery) {
+function isPublicCacheableGet(request, pathname, searchParams) {
+  if (request.method !== "GET") return false;
+  if (pathname.startsWith("/adult-addon/")) return false;
+  if (pathname.startsWith("/kibangou-addon/catalog/") || pathname.startsWith("/french-addon/catalog/")) {
+    return !searchParams.has("search") && !searchParams.has("q") && !searchParams.has("query");
+  }
+  if (pathname === "/api/movibox") {
+    const act = searchParams.get("action") || "home";
+    return act === "home" || act === "catalog_page";
+  }
+  return false;
+}
+
+async function forwardUpstream(request, targetOrigin, pathAndQuery, edgeCacheTtl = 0) {
   const targetUrl = targetOrigin.replace(/\\/+$/, "") + pathAndQuery;
   const headers = new Headers(request.headers);
   const incomingUrl = new URL(request.url);
@@ -162,6 +175,11 @@ async function forwardUpstream(request, targetOrigin, pathAndQuery) {
     headers,
     redirect: "manual"
   };
+  if (edgeCacheTtl > 0) {
+    headers.delete("cookie");
+    headers.delete("authorization");
+    init.cf = { cacheEverything: true, cacheTtl: edgeCacheTtl };
+  }
   if (request.method !== "GET" && request.method !== "HEAD") {
     init.body = await request.arrayBuffer();
   }
@@ -212,7 +230,8 @@ export default {
       p === "/get";
 
     if (isBackendRoute) {
-      return forwardUpstream(request, backendOrigin, urlObj.pathname + urlObj.search);
+      const edgeTtl = isPublicCacheableGet(request, p, urlObj.searchParams) ? 120 : 0;
+      return forwardUpstream(request, backendOrigin, urlObj.pathname + urlObj.search, edgeTtl);
     }
 
     return env.ASSETS.fetch(request);
