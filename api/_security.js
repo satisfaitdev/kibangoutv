@@ -81,8 +81,10 @@ export function isAllowedOriginValue(originStr, hostHeader = "") {
   try {
     const u = new URL(originStr);
     const h = u.hostname.toLowerCase();
-    if (h === "kibangoutv.online" || h === "www.kibangoutv.online" || h === "kibangoutv.vercel.app") return true;
+    if (h === "kibangoutv.online" || h === "www.kibangoutv.online" || h.endsWith(".kibangoutv.online") || h === "kibangoutv.vercel.app") return true;
     if (h.endsWith(".vercel.app") && h.startsWith("kibangoutv")) return true;
+    if (h.endsWith(".pages.dev") && h.includes("kibangou")) return true;
+    if (h.endsWith(".onrender.com") && h.includes("kibangou")) return true;
     if (h === "localhost" || h === "127.0.0.1") return true;
     if (hostHeader && u.host.toLowerCase() === hostHeader.toLowerCase()) return true;
     return false;

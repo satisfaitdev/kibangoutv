@@ -21,6 +21,7 @@ function isAllowedOrigin(origin) {
       h.endsWith(".kibangoutv.online") ||
       (h.endsWith(".vercel.app") && h.startsWith("kibangoutv")) ||
       (h.endsWith(".pages.dev") && h.includes("kibangou")) ||
+      (h.endsWith(".onrender.com") && h.includes("kibangou")) ||
       (h.endsWith(".koyeb.app") && h.includes("kibangou")) ||
       (h.endsWith(".workers.dev") && h.includes("kibangou")) ||
       h === "localhost" ||

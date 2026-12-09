@@ -134,7 +134,7 @@ const routesJson = {
 };
 fs.writeFileSync(path.join(OUT_DIR, "_routes.json"), JSON.stringify(routesJson, null, 2), "utf8");
 
-const pagesWorkerJs = `const DEFAULT_BACKEND_ORIGIN = "https://kibangoutvv2.vercel.app";
+const pagesWorkerJs = `const DEFAULT_BACKEND_ORIGIN = "https://kibangoutv.onrender.com";
 const DEFAULT_STREAM_ORIGIN = "https://kibangou-stream.satisfait-dev.workers.dev";
 
 function isVavooJsonProxy(urlObj) {
