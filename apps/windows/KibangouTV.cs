@@ -117,7 +117,10 @@ namespace KibangouTVDesktop
                     ev.Handled = true;
                     webView.CoreWebView2.Navigate(ev.Uri);
                 };
-                webView.Source = new Uri("https://kibangoutv.online");
+                StreamRelay.ConfigureNetworking();
+                webView.CoreWebView2.AddWebResourceRequestedFilter(StreamRelay.UriFilter, CoreWebView2WebResourceContext.All);
+                webView.CoreWebView2.WebResourceRequested += (s, ev) => OnStreamRequested(env, ev);
+                webView.Source = new Uri(StartUrl());
             }
             catch (Exception ex)
             {
@@ -127,6 +130,41 @@ namespace KibangouTVDesktop
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error
                 );
+            }
+        }
+
+        // Page de départ : le site, ou une URL passée en argument (tests).
+        private static string StartUrl()
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            Uri custom;
+            if (args.Length > 1 && Uri.TryCreate(args[1], UriKind.Absolute, out custom)
+                && (custom.Scheme == Uri.UriSchemeHttps || custom.Scheme == Uri.UriSchemeHttp))
+            {
+                return custom.AbsoluteUri;
+            }
+            return "https://kibangoutv.online";
+        }
+
+        // Les films sont lus en direct depuis le PC (voir StreamRelay) ; le reste suit son cours.
+        private async void OnStreamRequested(CoreWebView2Environment env, CoreWebView2WebResourceRequestedEventArgs ev)
+        {
+            string method = ev.Request.Method;
+            if (method != "GET" && method != "HEAD") return;
+            StreamRelay.Target target = StreamRelay.Resolve(ev.Request.Uri);
+            if (target == null) return;
+            CoreWebView2Deferral deferral = ev.GetDeferral();
+            try
+            {
+                ev.Response = await StreamRelay.FetchAsync(env, ev.Request, target);
+            }
+            catch (Exception)
+            {
+                // En cas d'échec, la requête part vers le proxy comme avant.
+            }
+            finally
+            {
+                deferral.Complete();
             }
         }
 

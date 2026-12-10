@@ -19,7 +19,7 @@ $wv2Loader = "$root\apps\windows\wv2\runtimes\win-x64\native\WebView2Loader.dll"
   /resource:"$wv2Core,Microsoft.Web.WebView2.Core.dll" `
   /resource:"$wv2Win,Microsoft.Web.WebView2.WinForms.dll" `
   /resource:"$wv2Loader,WebView2Loader.dll" `
-  /out:"$downloads\KibangouTV-Windows.exe" "$root\apps\windows\KibangouTV.cs"
+  /out:"$downloads\KibangouTV-Windows.exe" "$root\apps\windows\KibangouTV.cs" "$root\apps\windows\StreamRelay.cs"
 if ($LASTEXITCODE -ne 0) { throw "Windows build failed" }
 
 # 2. Ensure debug keystore

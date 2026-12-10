@@ -15,6 +15,8 @@ import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -103,6 +105,13 @@ public class MainActivity extends Activity {
         });
 
         webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                // Films lus en direct depuis l'appareil (voir StreamRelay) ; le reste suit son cours.
+                WebResourceResponse direct = StreamRelay.intercept(request);
+                return direct != null ? direct : super.shouldInterceptRequest(view, request);
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 if (url != null && (url.contains("kibangoutv.online") || url.contains("kibangoutvv2.vercel.app") || url.contains("kibangoutv.vercel.app") || url.contains("accounts.google.com"))) {
