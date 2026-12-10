@@ -43,48 +43,6 @@
       ]
     },
     {
-      "id": "af_congo_brazzaville_ev_tele_720p",
-      "name": "Ev-tele (720p) (Congo-Brazzaville)",
-      "type": "live",
-      "url": "https://playtv4k.live/live/EVTELE/index.m3u8",
-      "country": "Congo-Brazzaville",
-      "category": "Congo-Brazzaville",
-      "group": "Chaînes Locales",
-      "genres": [
-        "Congo-Brazzaville"
-      ],
-      "images": {
-        "logo": "https://i.imgur.com/iBlXl2T.png",
-        "poster": "https://i.imgur.com/iBlXl2T.png"
-      },
-      "tags": [
-        "Congo-Brazzaville",
-        "Afrique",
-        "Chaînes Locales"
-      ]
-    },
-    {
-      "id": "af_rd_congo_baraka_television_720p_not_24_7",
-      "name": "Baraka Television (720p) [Not 24/7] (RD Congo)",
-      "type": "live",
-      "url": "https://stream.berosat.live:19360/baraka-hd/baraka-hd.m3u8",
-      "country": "RD Congo",
-      "category": "RD Congo",
-      "group": "Chaînes Locales",
-      "genres": [
-        "RD Congo"
-      ],
-      "images": {
-        "logo": "https://i.imgur.com/IKXddHN.png",
-        "poster": "https://i.imgur.com/IKXddHN.png"
-      },
-      "tags": [
-        "RD Congo",
-        "Afrique",
-        "Chaînes Locales"
-      ]
-    },
-    {
       "id": "af_rd_congo_espoir_tv_720p",
       "name": "Espoir TV (720p) (RD Congo)",
       "type": "live",
@@ -274,27 +232,6 @@
       ]
     },
     {
-      "id": "af_cote_d_ivoire_reflet_tv_1080p",
-      "name": "Reflet TV (1080p) (Côte d'Ivoire)",
-      "type": "live",
-      "url": "https://edge-a3.evrideo.tv/8f37c9f0-fe22-44f4-b64a-76ad11730daf_1000026630_HLS/manifest.m3u8",
-      "country": "Côte d'Ivoire",
-      "category": "Côte d'Ivoire",
-      "group": "Chaînes Locales",
-      "genres": [
-        "Côte d'Ivoire"
-      ],
-      "images": {
-        "logo": "https://i.imgur.com/EauXR22.png",
-        "poster": "https://i.imgur.com/EauXR22.png"
-      },
-      "tags": [
-        "Côte d'Ivoire",
-        "Afrique",
-        "Chaînes Locales"
-      ]
-    },
-    {
       "id": "af_cote_d_ivoire_rtvc_720p",
       "name": "RTVC (720p) (Côte d'Ivoire)",
       "type": "live",
@@ -308,27 +245,6 @@
       "images": {
         "logo": "https://i.imgur.com/oXuSkHz.png",
         "poster": "https://i.imgur.com/oXuSkHz.png"
-      },
-      "tags": [
-        "Côte d'Ivoire",
-        "Afrique",
-        "Chaînes Locales"
-      ]
-    },
-    {
-      "id": "af_cote_d_ivoire_serie_max_720p",
-      "name": "Serie Max (720p) (Côte d'Ivoire)",
-      "type": "live",
-      "url": "https://video1.getstreamhosting.com:1936/8330/8330/playlist.m3u8",
-      "country": "Côte d'Ivoire",
-      "category": "Côte d'Ivoire",
-      "group": "Chaînes Locales",
-      "genres": [
-        "Côte d'Ivoire"
-      ],
-      "images": {
-        "logo": "https://i.imgur.com/GaRQXHT.png",
-        "poster": "https://i.imgur.com/GaRQXHT.png"
       },
       "tags": [
         "Côte d'Ivoire",
@@ -652,27 +568,6 @@
       ]
     },
     {
-      "id": "af_maroc_al_maghribia_1080p",
-      "name": "Al Maghribia (1080p) (Maroc)",
-      "type": "live",
-      "url": "http://185.9.2.18/chid_205/index.m3u8",
-      "country": "Maroc",
-      "category": "Maroc",
-      "group": "Chaînes Locales",
-      "genres": [
-        "Maroc"
-      ],
-      "images": {
-        "logo": "https://i.imgur.com/7GaahYh.png",
-        "poster": "https://i.imgur.com/7GaahYh.png"
-      },
-      "tags": [
-        "Maroc",
-        "Afrique",
-        "Chaînes Locales"
-      ]
-    },
-    {
       "id": "af_maroc_arryadia_720p",
       "name": "Arryadia (720p) (Maroc)",
       "type": "live",
@@ -946,69 +841,6 @@
       ]
     },
     {
-      "id": "af_kenya_capuchin_tv",
-      "name": "Capuchin TV (Kenya)",
-      "type": "live",
-      "url": "https://goliveafrica.media:9998/live/64227f58b8413/index.m3u8",
-      "country": "Kenya",
-      "category": "Kenya",
-      "group": "Chaînes Locales",
-      "genres": [
-        "Kenya"
-      ],
-      "images": {
-        "logo": "https://i.imgur.com/VCDSjX7.png",
-        "poster": "https://i.imgur.com/VCDSjX7.png"
-      },
-      "tags": [
-        "Kenya",
-        "Afrique",
-        "Chaînes Locales"
-      ]
-    },
-    {
-      "id": "af_kenya_lolwe_tv_576p_not_24_7",
-      "name": "Lolwe TV (576p) [Not 24/7] (Kenya)",
-      "type": "live",
-      "url": "https://goliveafrica.media:9998/live/62580e144eb43/index.m3u8",
-      "country": "Kenya",
-      "category": "Kenya",
-      "group": "Chaînes Locales",
-      "genres": [
-        "Kenya"
-      ],
-      "images": {
-        "logo": "https://i.imgur.com/tjZ1cOP.png",
-        "poster": "https://i.imgur.com/tjZ1cOP.png"
-      },
-      "tags": [
-        "Kenya",
-        "Afrique",
-        "Chaînes Locales"
-      ]
-    },
-    {
-      "id": "af_kenya_meru_tv_720p_not_24_7",
-      "name": "MERU TV (720p) [Not 24/7] (Kenya)",
-      "type": "live",
-      "url": "https://goliveafrica.media:9998/live/628e5c1991061/index.m3u8",
-      "country": "Kenya",
-      "category": "Kenya",
-      "group": "Chaînes Locales",
-      "genres": [
-        "Kenya"
-      ],
-      "images": {
-        "logo": "https://i.imgur.com/EPmWNfz.jpg",
-        "poster": "https://i.imgur.com/EPmWNfz.jpg"
-      },
-      "tags": [
-        "Kenya",
-        "Afrique",
-        "Chaînes Locales"
-      ]
-    },
-    {
       "id": "af_kenya_morning_cloud_tv_720p",
       "name": "Morning Cloud TV (720p) (Kenya)",
       "type": "live",
@@ -1046,27 +878,6 @@
       },
       "tags": [
         "Kenya",
-        "Afrique",
-        "Chaînes Locales"
-      ]
-    },
-    {
-      "id": "af_afrique_du_sud_1kzn_tv_576p",
-      "name": "1KZN TV (576p) (Afrique du Sud)",
-      "type": "live",
-      "url": "https://cdn.freevisiontv.co.za/sttv/smil:1kzn.stream.smil/playlist.m3u8",
-      "country": "Afrique du Sud",
-      "category": "Afrique du Sud",
-      "group": "Chaînes Locales",
-      "genres": [
-        "Afrique du Sud"
-      ],
-      "images": {
-        "logo": "https://admango.cdn.mangomolo.com/analytics/uploads/188/6544bebaae.jpg",
-        "poster": "https://admango.cdn.mangomolo.com/analytics/uploads/188/6544bebaae.jpg"
-      },
-      "tags": [
-        "Afrique du Sud",
         "Afrique",
         "Chaînes Locales"
       ]
@@ -1114,48 +925,6 @@
       ]
     },
     {
-      "id": "af_afrique_du_sud_cape_town_tv_576p",
-      "name": "Cape Town TV (576p) (Afrique du Sud)",
-      "type": "live",
-      "url": "https://cdn.freevisiontv.co.za/sttv/smil:ctv.stream.smil/playlist.m3u8",
-      "country": "Afrique du Sud",
-      "category": "Afrique du Sud",
-      "group": "Chaînes Locales",
-      "genres": [
-        "Afrique du Sud"
-      ],
-      "images": {
-        "logo": "https://i.imgur.com/Y8FK1Kk.png",
-        "poster": "https://i.imgur.com/Y8FK1Kk.png"
-      },
-      "tags": [
-        "Afrique du Sud",
-        "Afrique",
-        "Chaînes Locales"
-      ]
-    },
-    {
-      "id": "af_afrique_du_sud_homebase_tv_480p",
-      "name": "Homebase TV (480p) (Afrique du Sud)",
-      "type": "live",
-      "url": "https://viewmedia7219.bozztv.com/wmedia/viewmedia100/web_022/Stream/playlist.m3u8",
-      "country": "Afrique du Sud",
-      "category": "Afrique du Sud",
-      "group": "Chaînes Locales",
-      "genres": [
-        "Afrique du Sud"
-      ],
-      "images": {
-        "logo": "https://i.imgur.com/MaLNfJG.png",
-        "poster": "https://i.imgur.com/MaLNfJG.png"
-      },
-      "tags": [
-        "Afrique du Sud",
-        "Afrique",
-        "Chaînes Locales"
-      ]
-    },
-    {
       "id": "af_afrique_du_sud_ln24sa_1080p",
       "name": "LN24SA (1080p) (Afrique du Sud)",
       "type": "live",
@@ -1193,90 +962,6 @@
       },
       "tags": [
         "Afrique du Sud",
-        "Afrique",
-        "Chaînes Locales"
-      ]
-    },
-    {
-      "id": "af_afrique_du_sud_nuview_tv_360p",
-      "name": "NuView TV (360p) (Afrique du Sud)",
-      "type": "live",
-      "url": "https://viewmedia7219.bozztv.com/wmedia/viewmedia100/web_002/Stream/playlist.m3u8",
-      "country": "Afrique du Sud",
-      "category": "Afrique du Sud",
-      "group": "Chaînes Locales",
-      "genres": [
-        "Afrique du Sud"
-      ],
-      "images": {
-        "logo": "https://i.imgur.com/dYRJ7F0.png",
-        "poster": "https://i.imgur.com/dYRJ7F0.png"
-      },
-      "tags": [
-        "Afrique du Sud",
-        "Afrique",
-        "Chaînes Locales"
-      ]
-    },
-    {
-      "id": "af_afrique_du_sud_soweto_tv_576p",
-      "name": "Soweto TV (576p) (Afrique du Sud)",
-      "type": "live",
-      "url": "https://cdn.freevisiontv.co.za/sttv/smil:soweto.stream.smil/playlist.m3u8",
-      "country": "Afrique du Sud",
-      "category": "Afrique du Sud",
-      "group": "Chaînes Locales",
-      "genres": [
-        "Afrique du Sud"
-      ],
-      "images": {
-        "logo": "https://admango.cdn.mangomolo.com/analytics/uploads/188/654228e5b5.jpg",
-        "poster": "https://admango.cdn.mangomolo.com/analytics/uploads/188/654228e5b5.jpg"
-      },
-      "tags": [
-        "Afrique du Sud",
-        "Afrique",
-        "Chaînes Locales"
-      ]
-    },
-    {
-      "id": "af_afrique_du_sud_tshwane_tv_576p",
-      "name": "Tshwane TV (576p) (Afrique du Sud)",
-      "type": "live",
-      "url": "https://cdn.freevisiontv.co.za/sttv/smil:tshwane.stream.smil/playlist.m3u8",
-      "country": "Afrique du Sud",
-      "category": "Afrique du Sud",
-      "group": "Chaînes Locales",
-      "genres": [
-        "Afrique du Sud"
-      ],
-      "images": {
-        "logo": "https://admango.cdn.mangomolo.com/analytics/uploads/188/654a3ec660.png",
-        "poster": "https://admango.cdn.mangomolo.com/analytics/uploads/188/654a3ec660.png"
-      },
-      "tags": [
-        "Afrique du Sud",
-        "Afrique",
-        "Chaînes Locales"
-      ]
-    },
-    {
-      "id": "af_ci_aplus_ivoire",
-      "name": "A+ IVOIRE (Côte d'Ivoire)",
-      "type": "live",
-      "url": "https://www.vavoo.to/live/play/3193136015",
-      "country": "Côte d'Ivoire",
-      "category": "Côte d'Ivoire",
-      "group": "Chaînes Locales",
-      "genres": [
-        "Côte d'Ivoire"
-      ],
-      "images": {
-        "logo": "/assets/channels/a-plus-ivoire.jpg",
-        "poster": "/assets/channels/a-plus-ivoire.jpg"
-      },
-      "tags": [
-        "Côte d'Ivoire",
         "Afrique",
         "Chaînes Locales"
       ]

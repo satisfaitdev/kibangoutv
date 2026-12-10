@@ -1849,62 +1849,6 @@
       ]
     },
     {
-      "id": "3582842156",
-      "name": "DAZN 3 (6)",
-      "type": "live",
-      "url": "https://www.vavoo.to/live/play/3582842156",
-      "images": {
-        "logo": "/live2/logo/3582842156.png",
-        "poster": "/live2/logo/3582842156.png"
-      },
-      "tags": [
-        "Spain"
-      ],
-      "ids": {
-        "tvg": "Dazn3.es"
-      },
-      "epg": [
-        {
-          "title": "SL Benfica x Ovarense - Liga Betclic Basquetebol Masculino",
-          "start": "2026-11-25T12:00:00Z",
-          "end": "2026-11-25T14:00:00Z"
-        },
-        {
-          "title": "Hull City x Brighton & Hove Albion - Premier League",
-          "start": "2026-11-25T14:00:00Z",
-          "end": "2026-11-25T16:00:00Z"
-        }
-      ]
-    },
-    {
-      "id": "1739393340",
-      "name": "DAZN 4 (6)",
-      "type": "live",
-      "url": "https://www.vavoo.to/live/play/1739393340",
-      "images": {
-        "logo": "/live2/logo/1739393340.png",
-        "poster": "/live2/logo/1739393340.png"
-      },
-      "tags": [
-        "Spain"
-      ],
-      "ids": {
-        "tvg": "Dazn4.es"
-      },
-      "epg": [
-        {
-          "title": "Sem Emissão",
-          "start": "2026-11-25T11:35:00Z",
-          "end": "2026-11-25T12:10:00Z"
-        },
-        {
-          "title": "Sem Emissão",
-          "start": "2026-11-25T12:10:00Z",
-          "end": "2026-11-25T12:45:00Z"
-        }
-      ]
-    },
-    {
       "id": "3129220252",
       "name": "DAZN F1 (6)",
       "type": "live",
@@ -1961,79 +1905,6 @@
       ]
     },
     {
-      "id": "3325387265",
-      "name": "DAZN LALIGA 1 FHD [] (6)",
-      "type": "live",
-      "url": "https://www.vavoo.to/live/play/3325387265",
-      "images": {
-        "logo": "/live2/logo/3325387265.png",
-        "poster": "/live2/logo/3325387265.png"
-      },
-      "tags": [
-        "Spain"
-      ],
-      "ids": {
-        "tvg": "DaznLaliga1.es"
-      },
-      "epg": [
-        {
-          "title": "El Post de DAZN (T26/27)",
-          "start": "2026-11-25T11:00:00Z",
-          "end": "2026-11-25T12:45:00Z"
-        },
-        {
-          "title": "Resúmenes LALIGA HyperMotion (T26/27): Girona FC - SD Eibar",
-          "start": "2026-11-25T12:45:00Z",
-          "end": "2026-11-25T13:00:00Z"
-        }
-      ]
-    },
-    {
-      "id": "427708442",
-      "name": "DAZN LALIGA 2 (6)",
-      "type": "live",
-      "url": "https://www.vavoo.to/live/play/427708442",
-      "images": {
-        "logo": "/live2/logo/427708442.png",
-        "poster": "/live2/logo/427708442.png"
-      },
-      "tags": [
-        "Spain"
-      ],
-      "ids": {
-        "tvg": "DaznLaliga2.es"
-      },
-      "epg": [
-        {
-          "title": "DAZN LaLiga 2",
-          "start": "2026-11-25T09:45:00Z",
-          "end": "2026-11-25T13:45:00Z"
-        },
-        {
-          "title": "DAZN LaLiga 2",
-          "start": "2026-11-25T13:45:00Z",
-          "end": "2026-11-25T17:45:00Z"
-        }
-      ]
-    },
-    {
-      "id": "2178025822",
-      "name": "LALIGA TV BAR (1)",
-      "type": "live",
-      "url": "https://www.vavoo.to/live/play/2178025822",
-      "images": {
-        "logo": "/live2/logo/2178025822.png",
-        "poster": "/live2/logo/2178025822.png"
-      },
-      "tags": [
-        "Spain"
-      ],
-      "ids": {
-        "tvg": "LaLigaTVBar.es"
-      },
-      "epg": []
-    },
-    {
       "id": "1980907224",
       "name": "LALIGA TV BAR (6)",
       "type": "live",
@@ -2058,90 +1929,6 @@
           "title": "Telediario 1",
           "start": "2026-11-25T13:55:00Z",
           "end": "2026-11-25T14:31:00Z"
-        }
-      ]
-    },
-    {
-      "id": "3958277473",
-      "name": "LALIGA TV HYPERMOTION (6)",
-      "type": "live",
-      "url": "https://www.vavoo.to/live/play/3958277473",
-      "images": {
-        "logo": "/live2/logo/3958277473.png",
-        "poster": "/live2/logo/3958277473.png"
-      },
-      "tags": [
-        "Spain"
-      ],
-      "ids": {
-        "tvg": "LaligaTvHypermotion.es"
-      },
-      "epg": [
-        {
-          "title": "LaLiga TV Hypermotion",
-          "start": "2026-11-25T09:30:00Z",
-          "end": "2026-11-25T13:30:00Z"
-        },
-        {
-          "title": "LaLiga TV Hypermotion",
-          "start": "2026-11-25T13:30:00Z",
-          "end": "2026-11-25T17:30:00Z"
-        }
-      ]
-    },
-    {
-      "id": "899887126",
-      "name": "LALIGA TV HYPERMOTION 2 (6)",
-      "type": "live",
-      "url": "https://www.vavoo.to/live/play/899887126",
-      "images": {
-        "logo": "/live2/logo/899887126.png",
-        "poster": "/live2/logo/899887126.png"
-      },
-      "tags": [
-        "Spain"
-      ],
-      "ids": {
-        "tvg": "LaligaTvHypermotion2.es"
-      },
-      "epg": [
-        {
-          "title": "LaLiga TV Hypermotion 2",
-          "start": "2026-11-25T12:00:00Z",
-          "end": "2026-11-25T16:00:00Z"
-        },
-        {
-          "title": "LaLiga TV Hypermotion 2",
-          "start": "2026-11-25T16:00:00Z",
-          "end": "2026-11-25T20:00:00Z"
-        }
-      ]
-    },
-    {
-      "id": "147003814",
-      "name": "LALIGA TV HYPERMOTION 3 (6)",
-      "type": "live",
-      "url": "https://www.vavoo.to/live/play/147003814",
-      "images": {
-        "logo": "/live2/logo/147003814.png",
-        "poster": "/live2/logo/147003814.png"
-      },
-      "tags": [
-        "Spain"
-      ],
-      "ids": {
-        "tvg": "LaligaTvHypermotion3.es"
-      },
-      "epg": [
-        {
-          "title": "LaLiga TV Hypermotion 3",
-          "start": "2026-11-25T09:00:00Z",
-          "end": "2026-11-25T13:00:00Z"
-        },
-        {
-          "title": "LaLiga TV Hypermotion 3",
-          "start": "2026-11-25T13:00:00Z",
-          "end": "2026-11-25T17:00:00Z"
         }
       ]
     },
@@ -2198,34 +1985,6 @@
           "title": "M+ Liga de Campeones 3",
           "start": "2026-11-25T14:00:00Z",
           "end": "2026-11-25T17:38:00Z"
-        }
-      ]
-    },
-    {
-      "id": "3447547295",
-      "name": "MOVISTAR LIGA DE CAMPEONES 4 HD (ONLY EVENT) (1)",
-      "type": "live",
-      "url": "https://www.vavoo.to/live/play/3447547295",
-      "images": {
-        "logo": "/live2/logo/3447547295.png",
-        "poster": "/live2/logo/3447547295.png"
-      },
-      "tags": [
-        "Spain"
-      ],
-      "ids": {
-        "tvg": "LigadeCampeones4porMovistarPlusPlus.es"
-      },
-      "epg": [
-        {
-          "title": "Movistar Liga de Campeones 4",
-          "start": "2026-11-25T10:00:00Z",
-          "end": "2026-11-25T14:00:00Z"
-        },
-        {
-          "title": "Movistar Liga de Campeones 4",
-          "start": "2026-11-25T14:00:00Z",
-          "end": "2026-11-25T18:00:00Z"
         }
       ]
     }

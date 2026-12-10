@@ -133,62 +133,6 @@
       }
     },
     {
-      "id": "easyplay_sports",
-      "name": "Sport Direct HD",
-      "type": "live",
-      "options": {
-        "shape": "landscape",
-        "displayName": true
-      },
-      "features": {
-        "search": true,
-        "sort": [
-          { "id": "name", "name": "A-Z" }
-        ],
-        "filter": [
-          {
-            "id": "category",
-            "name": "Catégorie",
-            "values": [
-              { "id": "all", "name": "Toutes les chaînes" },
-              { "id": "FRANCE SPORTS", "name": "France Sports" },
-              { "id": "AFRICA CANAL+ SPORT", "name": "Africa Canal+ Sport" }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "id": "easyplay_live",
-      "name": "TV Direct HD",
-      "type": "live",
-      "options": {
-        "shape": "landscape",
-        "displayName": true
-      },
-      "features": {
-        "search": true,
-        "sort": [
-          { "id": "name", "name": "A-Z" }
-        ],
-        "filter": [
-          {
-            "id": "category",
-            "name": "Catégorie",
-            "values": [
-              { "id": "all", "name": "Toutes les chaînes" },
-              { "id": "FRANCE", "name": "France" },
-              { "id": "AFRICA", "name": "Afrique & Congo" },
-              { "id": "SPORTS", "name": "Sports" },
-              { "id": "CINEMA", "name": "Cinéma & Séries" },
-              { "id": "JEUNESSE", "name": "Jeunesse" },
-              { "id": "INFO", "name": "Informations" }
-            ]
-          }
-        ]
-      }
-    },
-    {
       "id": "movie",
       "name": "Films Populaires",
       "type": "video",

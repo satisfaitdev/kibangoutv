@@ -1,20 +1,6 @@
 {
   "items": [
     {
-      "id": "1296369071",
-      "name": "CANAL+ PREMIÈRE HD",
-      "type": "live",
-      "url": "https://www.vavoo.to/live/play/1296369071",
-      "images": {
-        "logo": "/assets/channels/canal-plus-premiere.png",
-        "poster": "/assets/channels/canal-plus-premiere.png"
-      },
-      "tags": [
-        "Canal+",
-        "HD"
-      ]
-    },
-    {
       "id": "4177424223",
       "name": "CANAL+ POP / CANAL+ FHD",
       "type": "live",

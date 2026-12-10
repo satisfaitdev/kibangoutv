@@ -1,20 +1,6 @@
 {
   "items": [
     {
-      "id": "86541107",
-      "name": "PLANÈTE+ HD",
-      "type": "live",
-      "url": "https://www.vavoo.to/live/play/86541107",
-      "images": {
-        "logo": "/assets/channels/planete-plus.png",
-        "poster": "/assets/channels/planete-plus.png"
-      },
-      "tags": [
-        "Découverte",
-        "HD"
-      ]
-    },
-    {
       "id": "737756046",
       "name": "USHUAÏA TV FHD",
       "type": "live",
@@ -41,20 +27,6 @@
         "Découverte",
         "Santé",
         "Afrique"
-      ]
-    },
-    {
-      "id": "educa_tv",
-      "name": "EDUCA TV (Éducation & Savoir)",
-      "type": "live",
-      "url": "https://video1.getstreamhosting.com:1936/8294/8294/playlist.m3u8",
-      "images": {
-        "logo": "https://i.imgur.com/0zGkZg0.png",
-        "poster": "https://i.imgur.com/0zGkZg0.png"
-      },
-      "tags": [
-        "Découverte",
-        "Éducation"
       ]
     },
     {

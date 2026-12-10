@@ -20,6 +20,47 @@ let visibilityCache = { ts: 0, disabledCategories: new Set(), disabledKeys: new 
 const VISIBILITY_TTL_MS = 5 * 60_000;
 const catalogCache = new Map();
 const CATALOG_TTL_MS = 10 * 60_000;
+const HEALTH_CACHE_TTL_MS = 5 * 60_000;
+const healthCache = new Map();
+
+async function checkEasyplayCatalogHealth(kind, items, lease, identity) {
+  const cached = healthCache.get(kind);
+  if (cached && Date.now() - cached.ts < HEALTH_CACHE_TTL_MS) {
+    return cached.healthy;
+  }
+  const pool = (Array.isArray(items) ? items : []).filter((it) => it && it.id && !/\bhevc\b/i.test(it.name || ""));
+  if (pool.length === 0) {
+    healthCache.set(kind, { ts: Date.now(), healthy: false });
+    return false;
+  }
+  const picks = [];
+  const step = Math.max(1, Math.floor(pool.length / 3));
+  for (let i = 0; i < pool.length && picks.length < 3; i += step) {
+    picks.push(pool[i]);
+  }
+  let aliveCount = 0;
+  const results = await Promise.allSettled(
+    picks.map((it) =>
+      resolveEasyplayStream({
+        xtreamId: String(it.id).replace(/^xtream:/i, ""),
+        name: it.name || "",
+        group: it.group || "Live TV",
+        leaseId: lease?.lease_id || "",
+        sequence: lease?.sequence || 0,
+        playlistUrl: lease?.playlist_url || "",
+        token: identity?.token || "",
+        deviceId: identity?.deviceId || "",
+        allowFallback: false
+      })
+    )
+  );
+  for (const r of results) {
+    if (r.status === "fulfilled" && r.value?.ok) aliveCount += 1;
+  }
+  const healthy = aliveCount > 0;
+  healthCache.set(kind, { ts: Date.now(), healthy });
+  return healthy;
+}
 
 function jsonResponse(data, status = 200, cors = {}) {
   return new Response(JSON.stringify(data), {
@@ -299,8 +340,19 @@ function buildEasyplayChannelVumaItem(ch, groupName) {
 
 export async function fetchEasyplayLiveCatalog(kind = "live") {
   const cacheKey = kind === "sports" ? "sports" : "live";
+  const cachedHealth = healthCache.get(cacheKey);
+  if (cachedHealth && Date.now() - cachedHealth.ts < HEALTH_CACHE_TTL_MS && !cachedHealth.healthy) {
+    return [];
+  }
   const cached = catalogCache.get(cacheKey);
   if (cached && Date.now() - cached.ts < CATALOG_TTL_MS && cached.items.length > 0) {
+    if (cachedHealth && cachedHealth.healthy) return cached.items;
+    const identityProbe = resolveIdentity("", "");
+    const healthyCached = await checkEasyplayCatalogHealth(cacheKey, cached.items, null, identityProbe);
+    if (!healthyCached) {
+      catalogCache.delete(cacheKey);
+      return [];
+    }
     return cached.items;
   }
   const diskCacheFile = path.join(os.tmpdir(), `kibangou_easyplay_v2_${cacheKey}.json`);
@@ -308,6 +360,12 @@ export async function fetchEasyplayLiveCatalog(kind = "live") {
     if (fs.existsSync(diskCacheFile)) {
       const diskData = JSON.parse(fs.readFileSync(diskCacheFile, "utf8"));
       if (diskData?.ts && Date.now() - diskData.ts < CATALOG_TTL_MS && Array.isArray(diskData.items) && diskData.items.length > 0) {
+        const identityProbe = resolveIdentity("", "");
+        const healthyDisk = await checkEasyplayCatalogHealth(cacheKey, diskData.items, null, identityProbe);
+        if (!healthyDisk) {
+          try { fs.unlinkSync(diskCacheFile); } catch {}
+          return [];
+        }
         catalogCache.set(cacheKey, diskData);
         return diskData.items;
       }
@@ -385,6 +443,12 @@ export async function fetchEasyplayLiveCatalog(kind = "live") {
     }
 
     if (items.length > 0) {
+      const healthyLive = await checkEasyplayCatalogHealth(cacheKey, items, lease, identity);
+      if (!healthyLive) {
+        catalogCache.delete(cacheKey);
+        try { fs.unlinkSync(diskCacheFile); } catch {}
+        return [];
+      }
       const entry = { ts: Date.now(), items };
       catalogCache.set(cacheKey, entry);
       try { fs.writeFileSync(diskCacheFile, JSON.stringify(entry), "utf8"); } catch {}

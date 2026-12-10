@@ -1,51 +1,6 @@
 {
   "items": [
     {
-      "id": "al_bayane",
-      "name": "AL BAYANE TV (Foi Islamique & Éthique)",
-      "type": "live",
-      "url": "https://video1.getstreamhosting.com:1936/8302/8302/playlist.m3u8",
-      "images": {
-        "logo": "https://i.imgur.com/gK97P92.png",
-        "poster": "https://i.imgur.com/gK97P92.png"
-      },
-      "tags": [
-        "Religions",
-        "Islam",
-        "Spiritualité"
-      ]
-    },
-    {
-      "id": "ecclesia_tv",
-      "name": "ECCLESIA TV (Chaîne Catholique Nationale)",
-      "type": "live",
-      "url": "https://video1.getstreamhosting.com:1936/8294/8294/playlist.m3u8",
-      "images": {
-        "logo": "https://i.imgur.com/0zGkZg0.png",
-        "poster": "https://i.imgur.com/0zGkZg0.png"
-      },
-      "tags": [
-        "Religions",
-        "Catholique",
-        "Messe"
-      ]
-    },
-    {
-      "id": "kto_tv",
-      "name": "KTO TV (Télévision Catholique Direct)",
-      "type": "live",
-      "url": "https://video1.getstreamhosting.com:1936/8294/8294/playlist.m3u8",
-      "images": {
-        "logo": "https://upload.wikimedia.org/wikipedia/commons/b/be/Nicktoons_Logo_2023.svg",
-        "poster": "https://upload.wikimedia.org/wikipedia/commons/b/be/Nicktoons_Logo_2023.svg"
-      },
-      "tags": [
-        "Religions",
-        "Catholique",
-        "Vatican"
-      ]
-    },
-    {
       "id": "ewtn",
       "name": "EWTN / ESPÉRANCE TV",
       "type": "live",
@@ -61,21 +16,6 @@
       ]
     },
     {
-      "id": "emci_tv",
-      "name": "EMCI TV (Enseigne-Moi Canal International)",
-      "type": "live",
-      "url": "https://stream.emcitv.com/live/smil:direct.smil/playlist.m3u8",
-      "images": {
-        "logo": "/assets/channels/emci-tv.jpg",
-        "poster": "/assets/channels/emci-tv.jpg"
-      },
-      "tags": [
-        "Religions",
-        "Évangélique",
-        "Prière"
-      ]
-    },
-    {
       "id": "benie_tv",
       "name": "BÉNIE.TV (La Chaîne de la Bénédiction)",
       "type": "live",
@@ -88,21 +28,6 @@
         "Religions",
         "Chrétien",
         "Afrique"
-      ]
-    },
-    {
-      "id": "lmtv",
-      "name": "LMTV FRENCH (Lumière du Monde Télévision)",
-      "type": "live",
-      "url": "https://video1.getstreamhosting.com:1936/8282/8282/playlist.m3u8",
-      "images": {
-        "logo": "https://i.imgur.com/0zGkZg0.png",
-        "poster": "https://i.imgur.com/0zGkZg0.png"
-      },
-      "tags": [
-        "Religions",
-        "Chrétien",
-        "Panafricain"
       ]
     }
   ]

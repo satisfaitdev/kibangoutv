@@ -57,20 +57,6 @@
       ]
     },
     {
-      "id": "4154938214",
-      "name": "PARAMOUNT CHANNEL FHD",
-      "type": "live",
-      "url": "https://www.vavoo.to/live/play/4154938214",
-      "images": {
-        "logo": "/assets/channels/paramount-channel.png",
-        "poster": "/assets/channels/paramount-channel.png"
-      },
-      "tags": [
-        "Cinéma",
-        "HD"
-      ]
-    },
-    {
       "id": "1562445425",
       "name": "NOLLYWOOD TV",
       "type": "live",
@@ -82,21 +68,6 @@
       "tags": [
         "Nollywood & Séries",
         "HD"
-      ]
-    },
-    {
-      "id": "eyeye_tv",
-      "name": "EYEYE TV (Afrique)",
-      "type": "live",
-      "url": "https://video1.getstreamhosting.com:1936/8306/8306/playlist.m3u8",
-      "images": {
-        "logo": "https://i.imgur.com/gK97P92.png",
-        "poster": "https://i.imgur.com/gK97P92.png"
-      },
-      "tags": [
-        "Cinéma & Séries",
-        "Afrique",
-        "Nollywood"
       ]
     },
     {
@@ -139,34 +110,6 @@
       },
       "tags": [
         "Cinéma & Séries",
-        "HD"
-      ]
-    },
-    {
-      "id": "j3_replay",
-      "name": "J3 REPLAY (Cinéma & Séries Replay)",
-      "type": "live",
-      "url": "https://production-fast-sic.content.okast.tv/fa2e8c4385712f9a7dce4ff2dcebac2e/channels/d9070446-8448-455e-8075-773b1ba12562/d47eae0f-ad77-414a-9a1d-2a6628ba18c3/media_.m3u8",
-      "images": {
-        "logo": "https://i.imgur.com/0zGkZg0.png",
-        "poster": "https://i.imgur.com/0zGkZg0.png"
-      },
-      "tags": [
-        "Cinéma & Séries",
-        "Replay"
-      ]
-    },
-    {
-      "id": "1109038221",
-      "name": "FRÉQUENCE NOVELAS",
-      "type": "live",
-      "url": "https://www.vavoo.to/live/play/1109038221",
-      "images": {
-        "logo": "/live2/logo/1109038221.png",
-        "poster": "/live2/logo/1109038221.png"
-      },
-      "tags": [
-        "Telenovelas",
         "HD"
       ]
     },

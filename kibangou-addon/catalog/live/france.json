@@ -45,20 +45,6 @@
       ]
     },
     {
-      "id": "1572961311",
-      "name": "BFM TV",
-      "type": "live",
-      "url": "https://www.vavoo.to/live/play/1572961311",
-      "images": {
-        "logo": "/live2/logo/1572961311.png",
-        "poster": "/live2/logo/1572961311.png"
-      },
-      "tags": [
-        "France",
-        "Direct"
-      ]
-    },
-    {
       "id": "cnews",
       "name": "CNEWS",
       "type": "live",

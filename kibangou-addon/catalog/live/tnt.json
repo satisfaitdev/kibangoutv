@@ -261,19 +261,6 @@
       ]
     },
     {
-      "id": "3279565173",
-      "name": "A LA CARTE 9 HD (7)",
-      "type": "live",
-      "url": "https://vavoo.top/live/play/3279565173",
-      "images": {
-        "logo": "/assets/channels/a-la-carte-9.png",
-        "poster": "/assets/channels/a-la-carte-9.png"
-      },
-      "tags": [
-        "France"
-      ]
-    },
-    {
       "id": "2852509052",
       "name": "ARTE (1)",
       "type": "live",
@@ -313,19 +300,6 @@
       ]
     },
     {
-      "id": "1572961311",
-      "name": "BFM 2 (6)",
-      "type": "live",
-      "url": "https://vavoo.top/live/play/1572961311",
-      "images": {
-        "logo": "/assets/channels/bfm-2.png",
-        "poster": "/assets/channels/bfm-2.png"
-      },
-      "tags": [
-        "France"
-      ]
-    },
-    {
       "id": "1945266328",
       "name": "BFM BUSINESS (6)",
       "type": "live",
@@ -359,32 +333,6 @@
       "images": {
         "logo": "/assets/channels/bfm.png",
         "poster": "/assets/channels/bfm.png"
-      },
-      "tags": [
-        "France"
-      ]
-    },
-    {
-      "id": "4078744188",
-      "name": "BFM LILLE TV (6)",
-      "type": "live",
-      "url": "https://vavoo.top/live/play/4078744188",
-      "images": {
-        "logo": "/assets/channels/bfm-lille-tv.png",
-        "poster": "/assets/channels/bfm-lille-tv.png"
-      },
-      "tags": [
-        "France"
-      ]
-    },
-    {
-      "id": "458435235",
-      "name": "BFM LYON (6)",
-      "type": "live",
-      "url": "https://vavoo.top/live/play/458435235",
-      "images": {
-        "logo": "/assets/channels/bfm-lyon.png",
-        "poster": "/assets/channels/bfm-lyon.png"
       },
       "tags": [
         "France"

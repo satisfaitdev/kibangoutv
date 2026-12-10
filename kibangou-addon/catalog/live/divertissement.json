@@ -86,48 +86,6 @@
       ]
     },
     {
-      "id": "africable",
-      "name": "AFRICABLE (La Chaîne du Continent)",
-      "type": "live",
-      "url": "http://51.254.199.122:8080/africable/index.m3u8",
-      "images": {
-        "logo": "/assets/channels/africable.svg",
-        "poster": "/assets/channels/africable.svg"
-      },
-      "tags": [
-        "Afrique",
-        "Culture"
-      ]
-    },
-    {
-      "id": "telesud",
-      "name": "TÉLÉSUD (La Télévision des Suds)",
-      "type": "live",
-      "url": "https://5cbd3bc28341f.streamlock.net:444/telesud/live/playlist.m3u8",
-      "images": {
-        "logo": "/assets/channels/telesud.svg",
-        "poster": "/assets/channels/telesud.svg"
-      },
-      "tags": [
-        "Afrique",
-        "Diaspora"
-      ]
-    },
-    {
-      "id": "africa_infinity",
-      "name": "AFRICA INFINITY TV",
-      "type": "live",
-      "url": "https://video1.getstreamhosting.com:1936/8306/8306/playlist.m3u8",
-      "images": {
-        "logo": "https://i.imgur.com/0zGkZg0.png",
-        "poster": "https://i.imgur.com/0zGkZg0.png"
-      },
-      "tags": [
-        "Divertissement",
-        "Afrique"
-      ]
-    },
-    {
       "id": "passion_tv",
       "name": "PASSION TV (Telenovelas & Émotions)",
       "type": "live",
@@ -139,20 +97,6 @@
       "tags": [
         "Divertissement",
         "Novelas"
-      ]
-    },
-    {
-      "id": "2550219127",
-      "name": "CUISINES (My Cuisine HD)",
-      "type": "live",
-      "url": "https://www.vavoo.to/live/play/2550219127",
-      "images": {
-        "logo": "/assets/channels/cuisines.svg",
-        "poster": "/assets/channels/cuisines.svg"
-      },
-      "tags": [
-        "Art de vivre & Cuisine",
-        "HD"
       ]
     },
     {
@@ -222,20 +166,6 @@
       },
       "tags": [
         "Musique & Séries",
-        "HD"
-      ]
-    },
-    {
-      "id": "959272147",
-      "name": "GAME ONE HD",
-      "type": "live",
-      "url": "https://www.vavoo.to/live/play/959272147",
-      "images": {
-        "logo": "/assets/channels/game-one.png",
-        "poster": "/assets/channels/game-one.png"
-      },
-      "tags": [
-        "Jeux Vidéo & Anime",
         "HD"
       ]
     },

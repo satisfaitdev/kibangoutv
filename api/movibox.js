@@ -16,6 +16,7 @@ import {
   isAdultSubject,
   loadLocalMovieboxIndex,
   resizeMoviboxImageUrl,
+  resolveSeriesSeasonsFallback,
   searchLocalMovieboxIndex,
   searchMoviboxCatalog,
   sortMoviboxVodItems
@@ -785,11 +786,13 @@ export default async function handler(req, res) {
       }
 
       const s = detail.subject;
-      const seasons = Array.isArray(detail.resource?.seasons)
-        ? detail.resource.seasons
+      const isSeriesItem = Number(s.subjectType) === 2 || Number(s.subjectType) === 7;
+      const rawSeasons = Array.isArray(detail.resource?.seasons) ? detail.resource.seasons : [];
+      const seasons = isSeriesItem
+        ? await resolveSeriesSeasonsFallback(s, rawSeasons, "series")
+        : rawSeasons
             .filter((se) => Number(se.se) > 0 && Number(se.maxEp) > 0)
-            .map((se) => ({ se: Number(se.se), maxEp: Number(se.maxEp) }))
-        : [];
+            .map((se) => ({ se: Number(se.se), maxEp: Number(se.maxEp) }));
 
       const rawDubs = [
         ...(Array.isArray(s.dubs) ? s.dubs : []),

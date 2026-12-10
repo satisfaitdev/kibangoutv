@@ -16,20 +16,6 @@
       ]
     },
     {
-      "id": "baraka_congo",
-      "name": "Baraka TV HD (Congo)",
-      "type": "live",
-      "url": "https://stream.berosat.live:19360/baraka-hd/baraka-hd.m3u8",
-      "images": {
-        "logo": "https://i.imgur.com/IKXddHN.png",
-        "poster": "https://i.imgur.com/IKXddHN.png"
-      },
-      "tags": [
-        "Congo",
-        "Direct"
-      ]
-    },
-    {
       "id": "tv5monde",
       "name": "TV5 Monde (Afrique & Monde)",
       "type": "live",

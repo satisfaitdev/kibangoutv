@@ -3513,6 +3513,163 @@
       color: inherit !important;
     }
 
+    #kib-detail-seasons-box {
+      padding: 14px 16px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .kib-season-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .kib-season-heading {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #fff;
+    }
+    .kib-season-count-badge {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: #CBD5E1;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .kib-season-picker-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+    .kib-season-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 15px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: #151C24;
+      color: #FFFFFF;
+      font-size: 0.9rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .kib-season-btn:hover,
+    .kib-season-btn[aria-expanded="true"] {
+      border-color: #E50914;
+      background: #1C2530;
+    }
+    .kib-season-menu {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 6px);
+      min-width: 210px;
+      max-height: 290px;
+      overflow-y: auto;
+      z-index: 60;
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      padding: 6px;
+      border-radius: 12px;
+      background: #151C24;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.75);
+    }
+    .kib-season-menu.open {
+      display: flex;
+    }
+    .kib-season-opt {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: #E2E8F0;
+      font-size: 0.86rem;
+      font-weight: 700;
+      text-align: left;
+      cursor: pointer;
+    }
+    .kib-season-opt:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .kib-season-opt.active {
+      background: rgba(229, 9, 20, 0.22);
+      color: #FFFFFF;
+    }
+    .kib-season-opt small {
+      font-size: 0.74rem;
+      color: #94A3B8;
+      font-weight: 600;
+    }
+    .kib-detail-ep-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+      gap: 10px;
+    }
+    .kib-detail-ep-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 12px;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      background: #151C24;
+      color: #FFFFFF;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+    }
+    .kib-detail-ep-btn:hover {
+      border-color: #E50914;
+      background: #1C2530;
+      transform: translateY(-1px);
+    }
+    .kib-detail-ep-num {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: rgba(229, 9, 20, 0.16);
+      color: #F87171;
+      font-size: 0.84rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .kib-detail-ep-meta {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .kib-detail-ep-title {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: #FFFFFF;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .kib-detail-ep-sub {
+      font-size: 0.71rem;
+      color: #94A3B8;
+    }
+
     @media (max-width: 768px) {
       .item-view .hero-actions #kibangou-item-download-btn,
       .item-view .hero-actions #kibangou-item-share-btn {
@@ -9127,6 +9284,152 @@
       `;
     }
 
+    function renderMoviboxSeriesSeasonsPanel(activeItemView, detail, decodedId, segDp, reqType) {
+      if (!activeItemView || !detail?.subject) return;
+      const seasonsList = Array.isArray(detail.seasons)
+        ? detail.seasons
+            .filter((s) => Number(s?.se) > 0 && Number(s?.maxEp) > 0)
+            .map((s) => ({ se: Number(s.se), maxEp: Number(s.maxEp) }))
+            .sort((a, b) => a.se - b.se)
+        : [];
+      const existingBox = activeItemView.querySelector("#kib-detail-seasons-box");
+      if (seasonsList.length === 0) {
+        if (existingBox) existingBox.remove();
+        return;
+      }
+      if (existingBox && existingBox.dataset.mvDetailPath === segDp && existingBox.dataset.seasonCount === String(seasonsList.length)) {
+        return;
+      }
+      if (existingBox) existingBox.remove();
+
+      // Masquer la liste native partielle si nous affichons toutes les saisons vérifiées
+      activeItemView.querySelectorAll(".episodes-sec, .ep-sec").forEach((el) => {
+        if (!el.closest("#kib-detail-seasons-box")) el.style.display = "none";
+      });
+
+      const subj = detail.subject;
+      const subjIdStr = String(subj.subjectId || "");
+      const subjDpStr = String(subj.detailPath || segDp);
+      const itemIdFull = decodedId || (subjIdStr && subjDpStr ? `movibox:${subjIdStr}:${subjDpStr}` : "");
+      const storageKey = `kib_sel_se_${subjIdStr || segDp}`;
+      let savedSe = 0;
+      try { savedSe = Number(sessionStorage.getItem(storageKey) || 0); } catch {}
+      let activeSeasonObj = seasonsList.find((s) => s.se === savedSe) || seasonsList[0];
+
+      const box = document.createElement("section");
+      box.id = "kib-detail-seasons-box";
+      box.dataset.mvDetailPath = segDp;
+      box.dataset.seasonCount = String(seasonsList.length);
+
+      const renderSeasonContent = () => {
+        const curSe = activeSeasonObj.se;
+        const maxEp = activeSeasonObj.maxEp;
+        const seasonMenuOpts = seasonsList.map((s) => `
+          <button type="button" class="kib-season-opt${s.se === curSe ? " active" : ""}" data-select-se="${s.se}">
+            <span>Saison ${s.se}</span>
+            <small>${s.maxEp} ép.</small>
+          </button>
+        `).join("");
+        const epCards = [];
+        for (let ep = 1; ep <= maxEp; ep++) {
+          epCards.push(`
+            <button type="button" class="kib-detail-ep-btn ep-tile" data-se="${curSe}" data-ep="${ep}">
+              <span class="kib-detail-ep-num">${ep}</span>
+              <span class="kib-detail-ep-meta">
+                <span class="kib-detail-ep-title">Épisode ${ep}</span>
+                <span class="kib-detail-ep-sub">S${String(curSe).padStart(2, "0")}E${String(ep).padStart(2, "0")}</span>
+              </span>
+            </button>
+          `);
+        }
+
+        box.innerHTML = `
+          <div class="kib-season-bar">
+            <div class="kib-season-heading">
+              <span>Épisodes</span>
+              <span class="kib-season-count-badge">${seasonsList.length} saison${seasonsList.length > 1 ? "s" : ""} · ${maxEp} ép.</span>
+            </div>
+            <div class="kib-season-picker-wrap">
+              <button type="button" id="kib-season-btn" class="kib-season-btn" data-active-se="${curSe}" aria-expanded="false" aria-haspopup="listbox">
+                <span>Saison ${curSe}</span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+              <div id="kib-season-menu" class="kib-season-menu" role="listbox">${seasonMenuOpts}</div>
+            </div>
+          </div>
+          <div class="kib-detail-ep-grid">${epCards.join("")}</div>
+        `;
+
+        const btn = box.querySelector("#kib-season-btn");
+        const menu = box.querySelector("#kib-season-menu");
+        if (btn && menu) {
+          btn.addEventListener("click", (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const isOpen = menu.classList.toggle("open");
+            btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+          });
+          menu.querySelectorAll(".kib-season-opt").forEach((opt) => {
+            opt.addEventListener("click", (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              const nextSe = Number(opt.getAttribute("data-select-se")) || 1;
+              const found = seasonsList.find((s) => s.se === nextSe);
+              if (found) {
+                activeSeasonObj = found;
+                try { sessionStorage.setItem(storageKey, String(nextSe)); } catch {}
+                renderSeasonContent();
+              }
+            });
+          });
+        }
+
+        box.querySelectorAll(".kib-detail-ep-btn").forEach((epBtn) => {
+          epBtn.addEventListener("click", (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+            const seNum = Number(epBtn.getAttribute("data-se")) || curSe;
+            const epNum = Number(epBtn.getAttribute("data-ep")) || 1;
+            if (typeof window.__kibOpenUnifiedVodPlayer === "function") {
+              window.__kibOpenUnifiedVodPlayer({
+                itemId: itemIdFull,
+                type: "series",
+                title: subj.title || subj.name || "Série",
+                poster: subj.poster || subj.cover || "",
+                season: seNum,
+                episode: epNum,
+                fromPlayHash: false
+              });
+            }
+          });
+        });
+      };
+
+      renderSeasonContent();
+      const closeOnOutside = (ev) => {
+        if (!document.contains(box)) {
+          document.removeEventListener("click", closeOnOutside);
+          return;
+        }
+        const menu = box.querySelector("#kib-season-menu");
+        const btn = box.querySelector("#kib-season-btn");
+        if (menu?.classList.contains("open") && !box.querySelector(".kib-season-picker-wrap")?.contains(ev.target)) {
+          menu.classList.remove("open");
+          btn?.setAttribute("aria-expanded", "false");
+        }
+      };
+      document.addEventListener("click", closeOnOutside);
+
+      const railsEl = activeItemView.querySelector("#kib-mv-detail-rails");
+      if (railsEl) activeItemView.insertBefore(box, railsEl);
+      else {
+        const heroSection = activeItemView.querySelector(".item-hero, .hero-wrap, .hero");
+        if (heroSection && heroSection.nextSibling) activeItemView.insertBefore(box, heroSection.nextSibling);
+        else activeItemView.appendChild(box);
+      }
+    }
+
     async function enhanceMoviboxDetailRails(activeItemView) {
       const m = (location.hash || "").match(/^#\/item\/[^/]+\/(video|series)\/(movibox:[^?]+)/i);
       if (!m || !activeItemView) return;
@@ -9138,8 +9441,10 @@
         : parts.slice(2).join(":");
       if (!segDp) return;
 
+      const existingSeasons = activeItemView.querySelector("#kib-detail-seasons-box");
+      if (existingSeasons && existingSeasons.dataset.mvDetailPath !== segDp) existingSeasons.remove();
       const existing = activeItemView.querySelector("#kib-mv-detail-rails");
-      if (existing && existing.dataset.mvDetailPath === segDp) return;
+      if (existing && existing.dataset.mvDetailPath === segDp && (m[1].toLowerCase() !== "series" || existingSeasons)) return;
       if (existing && existing.dataset.mvDetailPath !== segDp) existing.remove();
       if (activeItemView.dataset.kibMvDetailLoading === segDp) return;
       activeItemView.dataset.kibMvDetailLoading = segDp;
@@ -9154,6 +9459,24 @@
           }
         }
         if (activeItemView.dataset.kibMvDetailLoading !== segDp) return;
+
+        // Protéger l'identité de la fiche affichée contre tout cache Vuma obsolète
+        if (detail?.subject?.title) {
+          const heroTitleEl = activeItemView.querySelector(".hero-title, h1");
+          if (heroTitleEl && (!heroTitleEl.textContent?.trim() || (segSid && String(detail.subject.subjectId || "") === String(segSid) && normalizeVodKeyGlobal(heroTitleEl.textContent) !== normalizeVodKeyGlobal(detail.subject.title)))) {
+            heroTitleEl.textContent = detail.subject.title;
+          }
+          window.__kibangouActiveItemDetail = {
+            id: decodedId,
+            type: m[1].toLowerCase(),
+            name: detail.subject.title,
+            poster: detail.subject.cover || detail.subject.backdrop || "",
+            seasons: detail.seasons || []
+          };
+        }
+
+        renderMoviboxSeriesSeasonsPanel(activeItemView, detail, decodedId, segDp, m[1].toLowerCase());
+
         const curTitleKey = normalizeVodKeyGlobal(detail?.subject?.title || getActiveItemTitle());
         const isKids = typeof window.__kibIsKidsProfile === "function" && window.__kibIsKidsProfile();
         const seen = new Set(curTitleKey ? [curTitleKey] : []);
@@ -9225,7 +9548,7 @@
         const s = (sp.get("src") || "").trim();
         if (s) return s;
       } catch {}
-      return "kibangou-direct/easyplay_live";
+      return "kibangou-direct/canal_congo";
     };
 
     window.__kibGetActiveChannelName = function() {
@@ -9489,7 +9812,7 @@
         return {
           kind: "live",
           channelName: chName,
-          channelSrc: window.__kibGetCurrentChannelSrc() || wpState.media?.channelSrc || "kibangou-direct/easyplay_live",
+          channelSrc: window.__kibGetCurrentChannelSrc() || wpState.media?.channelSrc || "kibangou-direct/canal_congo",
           xtreamId: String(window.__kibangouPendingXtreamId || wpState.media?.xtreamId || ""),
           title: chName,
           paused: Boolean(vEl ? vEl.paused : false),
@@ -9575,7 +9898,7 @@
           window.__kibangouPendingChannelName = m.channelName;
           window.__kibangouPendingChannelTs = Date.now();
           if (m.xtreamId) window.__kibangouPendingXtreamId = m.xtreamId;
-          const src = m.channelSrc || "kibangou-direct/easyplay_live";
+          const src = m.channelSrc || "kibangou-direct/canal_congo";
           const targetChHash = `#/channels?src=${encodeURIComponent(src)}`;
           if (location.hash !== targetChHash) location.hash = targetChHash;
           setTimeout(() => window.__kibTriggerChannelAutoplay?.(), 140);
@@ -12202,7 +12525,7 @@
             window.__kibReturnHash = "#/football";
             window.__kibPlayerWasOpenForReturn = false;
             page.remove();
-            location.hash = `#/channels?src=${encodeURIComponent("kibangou-direct/easyplay_live")}`;
+            location.hash = `#/channels?src=${encodeURIComponent("kibangou-direct/canal_congo")}`;
           };
           if (typeof window.__kibEnsureAuthForPlayback === "function") window.__kibEnsureAuthForPlayback(launchLive);
           else launchLive();
@@ -12274,7 +12597,7 @@
           modalCard.querySelector("#fb-browse-all-live-btn")?.addEventListener("click", () => {
             modal.classList.remove("open");
             page.remove();
-            location.hash = `#/channels?src=${encodeURIComponent("kibangou-direct/easyplay_live")}`;
+            location.hash = `#/channels?src=${encodeURIComponent("kibangou-direct/canal_congo")}`;
           });
           modal.onclick = (ev) => { if (ev.target === modal) closeMatchModal(); };
           modalCard.querySelectorAll(".fb-ch-launch").forEach((chBtn) => {
@@ -15421,7 +15744,7 @@
         isStrictHome ||
         hash === "#/library" ||
         hash.startsWith("#/library?") ||
-        /^#\/channels(?:\?src=(?:vavoo-live(?:%2F|\/)channels|kibangou-direct(?:%2F|\/)(?:easyplay_live|jeunesse)))?$/i.test(hash) ||
+        /^#\/channels(?:\?src=(?:vavoo-live(?:%2F|\/)channels|kibangou-direct(?:%2F|\/)(?:canal_congo|easyplay_live|jeunesse)))?$/i.test(hash) ||
         /^#\/catalog\/kibangou-direct\/video\/movie/i.test(hash) ||
         /^#\/catalog\/kibangou-direct\/series\/series/i.test(hash) ||
         isCatalogs ||
@@ -22183,11 +22506,19 @@
         let se = 1;
         let ep = 1;
         if (activeView) {
-          const seText = activeView.querySelector('.ep-pill.active, .season-pill.active, select option:checked')?.textContent || '';
-          const sm = seText.match(/(\d+)/);
-          if (sm) se = Number(sm[1]) || 1;
+          const customSe = activeView.querySelector('.kib-season-btn[data-active-se]')?.getAttribute('data-active-se');
+          if (customSe && Number(customSe) > 0) {
+            se = Number(customSe);
+          } else {
+            const seText = activeView.querySelector('.ep-pill.active, .season-pill.active, select option:checked')?.textContent || '';
+            const sm = seText.match(/(\d+)/);
+            if (sm) se = Number(sm[1]) || 1;
+          }
         }
         if (clickedTile) {
+          const dataSe = Number(clickedTile.getAttribute?.('data-se') || 0);
+          const dataEp = Number(clickedTile.getAttribute?.('data-ep') || 0);
+          if (dataSe > 0 && dataEp > 0) return { se: dataSe, ep: dataEp };
           const href = clickedTile.getAttribute?.('href') || '';
           const hm = href.match(/:(\d+):(\d+)$/);
           if (hm) return { se: Number(hm[1]), ep: Number(hm[2]) };

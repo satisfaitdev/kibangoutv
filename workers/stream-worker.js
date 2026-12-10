@@ -1,5 +1,30 @@
 const DEFAULT_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+const FALLBACK_RENDER_ORIGIN = "https://kibangoutv.onrender.com";
+
+function needsRenderStreamRelay(targetUrl) {
+  try {
+    const u = new URL(targetUrl);
+    if (u.port && u.port !== "80" && u.port !== "443") return true;
+    return u.pathname.includes("/sunshine/");
+  } catch {
+    return false;
+  }
+}
+
+async function relayStreamViaRender(request, urlObj, cors) {
+  const relayHeaders = new Headers(request.headers);
+  relayHeaders.delete("host");
+  relayHeaders.delete("sec-fetch-site");
+  const resp = await fetch(`${FALLBACK_RENDER_ORIGIN}${urlObj.pathname}${urlObj.search}`, {
+    method: request.method === "HEAD" ? "HEAD" : "GET",
+    headers: relayHeaders,
+    redirect: "follow"
+  });
+  const h = new Headers(resp.headers);
+  for (const [k, v] of Object.entries(cors)) h.set(k, v);
+  return new Response(resp.body, { status: resp.status, headers: h });
+}
 
 const ALLOWED_FORWARD_HEADERS = new Set([
   "referer",
@@ -192,6 +217,9 @@ async function handleStream(request, urlObj) {
   const targetUrl = unwrapAndNormalizeTarget(urlObj.searchParams.get("u") || urlObj.searchParams.get("url"));
   if (!targetUrl) {
     return Response.json({ error: "Invalid or missing public stream URL" }, { status: 400, headers: cors });
+  }
+  if (needsRenderStreamRelay(targetUrl)) {
+    return relayStreamViaRender(request, urlObj, cors);
   }
 
   const extraHeaders = decodeHeaderToken(urlObj);

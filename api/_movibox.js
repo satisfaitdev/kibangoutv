@@ -31,6 +31,8 @@ const CHROME_UA =
 export const MOVIEBOX_ORIGIN = "https://themoviebox.xyz";
 export const MOVIEBOX_REFERER = "https://themoviebox.xyz/";
 export const MOVIEBOX_BFF = "https://h5-api.aoneroom.com/wefeed-h5api-bff";
+export const MOVIEBOX_SECONDARY_ORIGIN = "https://moviebox01.com";
+export const MOVIEBOX_SECONDARY_BFF = "https://moviebox01.com/wefeed-h5api-bff";
 
 const MOVIEBOX_STREAM_HEADER_TOKEN = Buffer.from(
   JSON.stringify({ Referer: MOVIEBOX_REFERER })
@@ -105,11 +107,12 @@ function getBoundedCache(map, key) {
   return entry.value;
 }
 
-function bffHeaders(token = "", { includeRestrict = false } = {}) {
+function bffHeaders(token = "", { includeRestrict = false, origin = MOVIEBOX_ORIGIN, referer = "" } = {}) {
+  const baseOrigin = origin || MOVIEBOX_ORIGIN;
   return {
     "Accept": "application/json",
-    "Origin": MOVIEBOX_ORIGIN,
-    "Referer": MOVIEBOX_REFERER,
+    "Origin": baseOrigin,
+    "Referer": referer || `${baseOrigin}/`,
     "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
     "User-Agent": CHROME_UA,
     "x-client-info": "{\"timezone\":\"Africa/Brazzaville\"}",
@@ -1030,23 +1033,30 @@ export async function searchMoviboxCatalog(keyword, { subjectType = 0 } = {}) {
     const remoteItems = [];
     if (token) {
       const fetchPage = async (sType, page, perPage) => {
-        try {
-          const res = await fetch(`${MOVIEBOX_BFF}/subject/search`, {
-            method: "POST",
-            headers: {
-              ...bffHeaders(token),
-              "Content-Type": "application/json"
-            },
-            body: JSON.stringify({ keyword: rawKeyword, page, perPage, subjectType: sType }),
-            signal: AbortSignal.timeout(4800)
-          });
-          if (!res.ok) return [];
-          const json = await res.json();
-          const list = Array.isArray(json?.data?.items) ? json.data.items : [];
-          return list.filter((it) => it && it.subjectId && it.detailPath && it.hasResource !== false);
-        } catch {
-          return [];
+        const payload = JSON.stringify({ keyword: rawKeyword, page, perPage, subjectType: sType });
+        const endpoints = [
+          { url: `${MOVIEBOX_BFF}/subject/search`, origin: MOVIEBOX_ORIGIN },
+          { url: `${MOVIEBOX_SECONDARY_BFF}/subject/search`, origin: MOVIEBOX_SECONDARY_ORIGIN }
+        ];
+        for (const ep of endpoints) {
+          try {
+            const res = await fetch(ep.url, {
+              method: "POST",
+              headers: {
+                ...bffHeaders(token, { origin: ep.origin }),
+                "Content-Type": "application/json"
+              },
+              body: payload,
+              signal: AbortSignal.timeout(4800)
+            });
+            if (!res.ok) continue;
+            const json = await res.json();
+            const list = Array.isArray(json?.data?.items) ? json.data.items : [];
+            const filtered = list.filter((it) => it && it.subjectId && it.detailPath && it.hasResource !== false);
+            if (filtered.length > 0 || json?.code === 0) return filtered;
+          } catch {}
         }
+        return [];
       };
 
       const queries = targetType > 0
@@ -1137,10 +1147,6 @@ function findArchiveEntryInMap(archiveMap, { subjectId = "", detailPath = "", ti
   if (!archiveMap || typeof archiveMap !== "object") return null;
   const sid = String(subjectId || "").trim();
   const dp = String(detailPath || "").trim();
-  const keysToTry = [normalizeTitle(title), normalizeTitle(slugQuery)].filter(Boolean);
-  for (const k of keysToTry) {
-    if (archiveMap[k]) return { key: k, entry: archiveMap[k] };
-  }
   if (sid || dp) {
     for (const [k, entry] of Object.entries(archiveMap)) {
       if (!entry) continue;
@@ -1150,6 +1156,11 @@ function findArchiveEntryInMap(archiveMap, { subjectId = "", detailPath = "", ti
         return { key: k, entry };
       }
     }
+    if (sid) return null;
+  }
+  const keysToTry = [normalizeTitle(title), normalizeTitle(slugQuery)].filter(Boolean);
+  for (const k of keysToTry) {
+    if (archiveMap[k]) return { key: k, entry: archiveMap[k] };
   }
   return null;
 }
@@ -1349,25 +1360,38 @@ export async function fetchMoviboxDetail(detailPath, fallbackSubjectId = "") {
 
   const token = await getActiveMovieboxToken();
   const fetchByPath = async (dp, sid = "") => {
-    const urls = [
-      `${MOVIEBOX_ORIGIN}/wefeed-h5api-bff/detail?detailPath=${encodeURIComponent(dp)}`,
-      `${MOVIEBOX_BFF}/subject/detail?detailPath=${encodeURIComponent(dp)}${sid ? `&subjectId=${encodeURIComponent(sid)}` : ""}`
+    const reqSpecs = [
+      {
+        url: `${MOVIEBOX_ORIGIN}/wefeed-h5api-bff/detail?detailPath=${encodeURIComponent(dp)}`,
+        headers: bffHeaders(token, { includeRestrict: true, origin: MOVIEBOX_ORIGIN, referer: `${MOVIEBOX_ORIGIN}/movies/${dp}` })
+      },
+      {
+        url: `${MOVIEBOX_BFF}/subject/detail?detailPath=${encodeURIComponent(dp)}${sid ? `&subjectId=${encodeURIComponent(sid)}` : ""}`,
+        headers: bffHeaders(token, { includeRestrict: true, origin: MOVIEBOX_ORIGIN, referer: `${MOVIEBOX_ORIGIN}/movies/${dp}` })
+      },
+      {
+        url: `${MOVIEBOX_SECONDARY_BFF}/detail?detailPath=${encodeURIComponent(dp)}${sid ? `&subjectId=${encodeURIComponent(sid)}` : ""}`,
+        headers: bffHeaders(token, { includeRestrict: true, origin: MOVIEBOX_SECONDARY_ORIGIN, referer: `${MOVIEBOX_SECONDARY_ORIGIN}/movies/${dp}` })
+      },
+      {
+        url: `${MOVIEBOX_SECONDARY_BFF}/subject/detail?detailPath=${encodeURIComponent(dp)}${sid ? `&subjectId=${encodeURIComponent(sid)}` : ""}`,
+        headers: bffHeaders(token, { includeRestrict: true, origin: MOVIEBOX_SECONDARY_ORIGIN, referer: `${MOVIEBOX_SECONDARY_ORIGIN}/movies/${dp}` })
+      }
     ];
-    const reqHeaders = {
-      ...bffHeaders(token, { includeRestrict: true }),
-      Referer: `${MOVIEBOX_ORIGIN}/movies/${dp}`
-    };
-    for (const u of urls) {
+    for (const spec of reqSpecs) {
       try {
-        const res = await fetch(u, {
-          headers: reqHeaders,
-          signal: AbortSignal.timeout(7000)
+        const res = await fetch(spec.url, {
+          headers: spec.headers,
+          signal: AbortSignal.timeout(6500)
         });
         if (!res.ok) continue;
         const json = await res.json();
         const subject = json?.data?.subject;
         const resource = json?.data?.resource;
-        if (subject) {
+        if (subject && subject.subjectId) {
+          const gotSid = String(subject.subjectId);
+          const sidOk = !sid || gotSid === String(sid) || (Array.isArray(subject.dubs) && subject.dubs.some((d) => String(d?.subjectId) === String(sid)));
+          if (!sidOk) continue;
           if ((!Array.isArray(subject.dubs) || subject.dubs.length === 0) && Array.isArray(json?.data?.dubs)) {
             subject.dubs = json.data.dubs;
           }
@@ -1415,7 +1439,14 @@ export async function fetchMoviboxDetail(detailPath, fallbackSubjectId = "") {
         const byId = fallbackSubjectId
           ? candidates.find((c) => String(c.subjectId) === String(fallbackSubjectId))
           : null;
-        const picked = byId || candidates[0];
+        const byExactPath = !byId && cleanPath
+          ? candidates.find((c) => String(c.detailPath || "") === cleanPath)
+          : null;
+        const normSlugQ = normalizeTitle(slugQuery);
+        const byExactTitle = !byId && !byExactPath && !fallbackSubjectId && normSlugQ
+          ? candidates.find((c) => normalizeTitle(c.title) === normSlugQ)
+          : null;
+        const picked = byId || byExactPath || byExactTitle || null;
         if (picked?.detailPath && picked.detailPath !== cleanPath) {
           result = await fetchByPath(picked.detailPath, picked.subjectId);
         }
@@ -1491,14 +1522,21 @@ export async function fetchMoviboxDetail(detailPath, fallbackSubjectId = "") {
     slugQuery
   });
   if (archivedHit?.entry) {
+    const mergedMap = new Map();
+    for (const s of [...(archivedHit.entry.seasons || []), ...(Array.isArray(result.resource?.seasons) ? result.resource.seasons : [])]) {
+      const seN = Number(s?.se);
+      const epN = Number(s?.maxEp || 0);
+      if (seN > 0 && epN > 0) mergedMap.set(seN, Math.max(mergedMap.get(seN) || 0, epN));
+    }
+    const mergedSeasons = Array.from(mergedMap.entries())
+      .map(([se, maxEp]) => ({ se, maxEp }))
+      .sort((a, b) => a.se - b.se);
     result = {
       ...result,
       subject: mergeArchivedDubsIntoSubject(result.subject, archivedHit.entry, fallbackSubjectId, cleanPath),
       resource: {
         ...(result.resource || {}),
-        seasons: (Array.isArray(result.resource?.seasons) && result.resource.seasons.length > 0)
-          ? result.resource.seasons
-          : (archivedHit.entry.seasons || [])
+        seasons: mergedSeasons
       }
     };
   }
@@ -1520,99 +1558,231 @@ export async function fetchMoviboxDetail(detailPath, fallbackSubjectId = "") {
 const SEASON_PROBE_TTL_MS = 30 * 60_000;
 const seasonProbeCache = new Map();
 
-async function probePlayHasStream(subjectId, detailPath, se, ep) {
+async function probePlayHasStream(subjectId, detailPath, se, ep, tokenOverride = "") {
   if (!subjectId || !detailPath) return false;
-  const playUrl =
-    `${MOVIEBOX_ORIGIN}/wefeed-h5api-bff/subject/play` +
+  const authTok = tokenOverride || (await getActiveMovieboxToken().catch(() => ""));
+  const qs =
     `?subjectId=${encodeURIComponent(subjectId)}` +
     `&se=${Number(se) || 0}&ep=${Number(ep) || 0}` +
     `&detailPath=${encodeURIComponent(detailPath)}` +
     `&streamSignType=1&supportCodecs%5Bh264%5D=1`;
-  const referer = `${MOVIEBOX_ORIGIN}/movies/${detailPath}?id=${encodeURIComponent(subjectId)}&type=/movie/detail&lang=en`;
-  try {
-    const res = await fetch(playUrl, {
-      headers: {
-        ...bffHeaders(),
-        "Referer": referer,
-        "x-client-info": JSON.stringify({ timezone: "Africa/Brazzaville" })
-      },
-      signal: AbortSignal.timeout(5000)
-    });
-    if (!res.ok) return false;
-    const j = await res.json();
-    const list = Array.isArray(j?.data?.streams) ? j.data.streams : [];
-    return list.some((s) => s && typeof s.url === "string" && s.url && !s.vipLocked);
-  } catch {
-    return false;
+  const endpoints = [
+    { url: `${MOVIEBOX_ORIGIN}/wefeed-h5api-bff/subject/play${qs}`, origin: MOVIEBOX_ORIGIN },
+    { url: `${MOVIEBOX_BFF}/subject/play${qs}`, origin: MOVIEBOX_ORIGIN },
+    { url: `${MOVIEBOX_SECONDARY_BFF}/subject/play${qs}`, origin: MOVIEBOX_SECONDARY_ORIGIN }
+  ];
+  for (const epSpec of endpoints) {
+    try {
+      const res = await fetch(epSpec.url, {
+        headers: bffHeaders(authTok, {
+          origin: epSpec.origin,
+          referer: `${epSpec.origin}/movies/${detailPath}?id=${encodeURIComponent(subjectId)}&type=/movie/detail&lang=en`
+        }),
+        signal: AbortSignal.timeout(4500)
+      });
+      if (!res.ok) continue;
+      const j = await res.json().catch(() => null);
+      const list = Array.isArray(j?.data?.streams) ? j.data.streams : [];
+      if (list.some((s) => s && typeof s.url === "string" && s.url && !s.vipLocked)) {
+        return true;
+      }
+    } catch {}
   }
+  return false;
 }
 
-export async function resolveSeriesSeasonsFallback(subject, rawSeasons = [], reqType = "series") {
-  const valid = Array.isArray(rawSeasons)
-    ? rawSeasons.filter((s) => Number(s?.se) > 0 && Number(s?.maxEp) > 0)
-    : [];
-  if (valid.length > 0) return valid;
-
-  const isSeries = reqType === "series" || Number(subject?.subjectType) === 2 || Number(subject?.subjectType) === 7;
-  if (!isSeries || !subject?.subjectId || !subject?.detailPath) return [];
-
-  const cacheKey = `seasons_v2_${subject.subjectId}`;
-  const cached = getBoundedCache(seasonProbeCache, cacheKey) || readDiskCache(cacheKey);
-  if (Array.isArray(cached) && cached.length > 0) return cached;
-
-  const titleStr = String(subject.title || subject.name || "");
-  let hintMaxSe = 3;
-  const rangeM = titleStr.match(/\bS0?(\d+)\s*[-–]\s*S?0?(\d+)\b/i);
-  const singleM = titleStr.match(/\b(?:Saison|Season)\s*(\d+)\b/i);
-  if (rangeM) hintMaxSe = Math.min(8, Math.max(2, Number(rangeM[2]) || 3));
-  else if (singleM) hintMaxSe = Math.min(8, Math.max(1, Number(singleM[1]) || 1));
-
-  const candidateSeasons = [];
-  for (let s = 1; s <= hintMaxSe; s++) candidateSeasons.push(s);
-
-  const seChecks = await Promise.all(
-    candidateSeasons.map(async (se) => ({
-      se,
-      ok: await probePlayHasStream(subject.subjectId, subject.detailPath, se, 1)
+async function detectSeasonMaxEpisodes(subjectId, detailPath, se, tokenOverride = "") {
+  const probes = [4, 8, 12, 16, 24, 36, 50, 75, 100];
+  const hits = await Promise.all(
+    probes.map(async (ep) => ({
+      ep,
+      ok: await probePlayHasStream(subjectId, detailPath, se, ep, tokenOverride)
     }))
   );
-  const activeSeasons = seChecks.filter((c) => c.ok).map((c) => c.se);
-  if (activeSeasons.length === 0) return [];
-
-  const resolved = await Promise.all(
-    activeSeasons.map(async (se) => {
-      const probes = [4, 8, 12, 16, 24];
-      const hits = await Promise.all(
-        probes.map(async (ep) => ({
-          ep,
-          ok: await probePlayHasStream(subject.subjectId, subject.detailPath, se, ep)
-        }))
-      );
-      let low = 1;
-      let high = 4;
-      for (const h of hits) {
-        if (h.ok) low = h.ep;
-        else { high = h.ep; break; }
-      }
-      if (low >= 24) {
-        return { se, maxEp: 26 };
-      }
-      if (high > low + 1) {
+  let low = 1;
+  let high = 4;
+  for (const h of hits) {
+    if (h.ok) low = h.ep;
+    else {
+      high = h.ep;
+      break;
+    }
+  }
+  if (low >= 100) {
+    const ext = [110, 120, 130, 150];
+    const extRes = await Promise.all(ext.map(async (ep) => ({ ep, ok: await probePlayHasStream(subjectId, detailPath, se, ep, tokenOverride) })));
+    for (const r of extRes) {
+      if (r.ok && r.ep > low) low = r.ep;
+    }
+    return low;
+  }
+  if (high > low + 1) {
+    let lo = low + 1;
+    let hi = high - 1;
+    while (lo <= hi) {
+      if (hi - lo <= 6) {
         const mids = [];
-        for (let e = low + 1; e < high; e++) mids.push(e);
+        for (let e = lo; e <= hi; e++) mids.push(e);
         const midRes = await Promise.all(
           mids.map(async (ep) => ({
             ep,
-            ok: await probePlayHasStream(subject.subjectId, subject.detailPath, se, ep)
+            ok: await probePlayHasStream(subjectId, detailPath, se, ep, tokenOverride)
           }))
         );
         for (const m of midRes) {
           if (m.ok && m.ep > low) low = m.ep;
         }
+        break;
       }
-      return { se, maxEp: Math.max(1, low) };
-    })
+      const mid = Math.floor((lo + hi) / 2);
+      const ok = await probePlayHasStream(subjectId, detailPath, se, mid, tokenOverride);
+      if (ok) {
+        low = Math.max(low, mid);
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+  }
+  return Math.max(1, low);
+}
+
+export async function resolveSeriesSeasonsFallback(subject, rawSeasons = [], reqType = "series") {
+  const isSeries = reqType === "series" || Number(subject?.subjectType) === 2 || Number(subject?.subjectType) === 7;
+  const seasonMap = new Map();
+  const knownZeroEpSeasons = new Set();
+  const mergeSeasonList = (arr) => {
+    for (const s of Array.isArray(arr) ? arr : []) {
+      const seNum = Number(s?.se);
+      const epNum = Number(s?.maxEp || 0);
+      if (!Number.isFinite(seNum) || seNum <= 0) continue;
+      if (epNum > 0) {
+        seasonMap.set(seNum, Math.max(seasonMap.get(seNum) || 0, epNum));
+        knownZeroEpSeasons.delete(seNum);
+      } else if (!seasonMap.has(seNum)) {
+        knownZeroEpSeasons.add(seNum);
+      }
+    }
+  };
+  mergeSeasonList(rawSeasons);
+
+  if (!isSeries || !subject?.subjectId || !subject?.detailPath) {
+    return Array.from(seasonMap.entries())
+      .map(([se, maxEp]) => ({ se, maxEp }))
+      .sort((a, b) => a.se - b.se);
+  }
+
+  const cacheKey = `seasons_v3_${subject.subjectId}`;
+  const cached = getBoundedCache(seasonProbeCache, cacheKey) || readDiskCache(cacheKey);
+  if (Array.isArray(cached) && cached.length > 0) {
+    mergeSeasonList(cached);
+    return Array.from(seasonMap.entries())
+      .map(([se, maxEp]) => ({ se, maxEp }))
+      .sort((a, b) => a.se - b.se);
+  }
+
+  const token = await getActiveMovieboxToken().catch(() => "");
+  const extraDetailFetches = [];
+  extraDetailFetches.push((async () => {
+    try {
+      const url = `${MOVIEBOX_SECONDARY_BFF}/detail?detailPath=${encodeURIComponent(subject.detailPath)}&subjectId=${encodeURIComponent(subject.subjectId)}`;
+      const res = await fetch(url, {
+        headers: bffHeaders(token, {
+          includeRestrict: true,
+          origin: MOVIEBOX_SECONDARY_ORIGIN,
+          referer: `${MOVIEBOX_SECONDARY_ORIGIN}/movies/${subject.detailPath}`
+        }),
+        signal: AbortSignal.timeout(4000)
+      });
+      if (res.ok) {
+        const j = await res.json().catch(() => null);
+        mergeSeasonList(j?.data?.resource?.seasons);
+      }
+    } catch {}
+  })());
+
+  const origDub = Array.isArray(subject?.dubs)
+    ? subject.dubs.find((d) => d?.subjectId && d?.detailPath && String(d.subjectId) !== String(subject.subjectId) && (d.original || String(d.lanCode || "").toLowerCase() === "en"))
+    : null;
+  if (origDub) {
+    extraDetailFetches.push((async () => {
+      try {
+        const origUrl = `${MOVIEBOX_ORIGIN}/wefeed-h5api-bff/detail?detailPath=${encodeURIComponent(origDub.detailPath)}`;
+        const res = await fetch(origUrl, {
+          headers: bffHeaders(token, { includeRestrict: true, origin: MOVIEBOX_ORIGIN, referer: `${MOVIEBOX_ORIGIN}/movies/${origDub.detailPath}` }),
+          signal: AbortSignal.timeout(4000)
+        });
+        if (res.ok) {
+          const j = await res.json().catch(() => null);
+          mergeSeasonList(j?.data?.resource?.seasons);
+        }
+      } catch {}
+    })());
+  }
+  await Promise.allSettled(extraDetailFetches);
+
+  const titleStr = String(subject.title || subject.name || "");
+  let hintMaxSe = 0;
+  const rangeM = titleStr.match(/\bS0?(\d+)\s*[-–]\s*S?0?(\d+)\b/i);
+  const singleM = titleStr.match(/\b(?:Saison|Season)\s*(\d+)\b/i);
+  if (rangeM) hintMaxSe = Math.min(20, Math.max(2, Number(rangeM[2]) || 3));
+  else if (singleM) hintMaxSe = Math.min(20, Math.max(1, Number(singleM[1]) || 1));
+
+  const currentMaxSe = Math.max(0, ...Array.from(seasonMap.keys()), ...Array.from(knownZeroEpSeasons));
+  const initialProbeSeasons = new Set(Array.from(knownZeroEpSeasons));
+  if (currentMaxSe === 0) {
+    const upTo = Math.max(4, hintMaxSe || 4);
+    for (let s = 1; s <= upTo; s++) initialProbeSeasons.add(s);
+  } else {
+    initialProbeSeasons.add(currentMaxSe + 1);
+    if (hintMaxSe > currentMaxSe) {
+      for (let s = currentMaxSe + 1; s <= Math.min(20, hintMaxSe); s++) initialProbeSeasons.add(s);
+    }
+  }
+
+  const probeList = Array.from(initialProbeSeasons).filter((s) => s > 0 && s <= 25).sort((a, b) => a - b);
+  const firstBatch = await Promise.all(
+    probeList.map(async (se) => ({
+      se,
+      ok: await probePlayHasStream(subject.subjectId, subject.detailPath, se, 1, token)
+    }))
   );
+  const seasonsNeedingEpCount = firstBatch.filter((x) => x.ok).map((x) => x.se);
+
+  let probeNext = (probeList.length > 0 ? Math.max(...probeList) : currentMaxSe) + 1;
+  while (seasonsNeedingEpCount.includes(probeNext - 1) && probeNext <= 25) {
+    const batch = [];
+    for (let k = 0; k < 3 && probeNext + k <= 25; k++) batch.push(probeNext + k);
+    const resBatch = await Promise.all(
+      batch.map(async (se) => ({ se, ok: await probePlayHasStream(subject.subjectId, subject.detailPath, se, 1, token) }))
+    );
+    let addedAny = false;
+    for (const r of resBatch) {
+      if (r.ok) {
+        seasonsNeedingEpCount.push(r.se);
+        addedAny = true;
+      }
+    }
+    if (!addedAny || !resBatch[resBatch.length - 1]?.ok) break;
+    probeNext += batch.length;
+  }
+
+  if (seasonsNeedingEpCount.length > 0) {
+    const epCounts = await Promise.all(
+      seasonsNeedingEpCount.map(async (se) => ({
+        se,
+        maxEp: await detectSeasonMaxEpisodes(subject.subjectId, subject.detailPath, se, token)
+      }))
+    );
+    for (const { se, maxEp } of epCounts) {
+      if (maxEp > 0) seasonMap.set(se, Math.max(seasonMap.get(se) || 0, maxEp));
+    }
+  }
+
+  const resolved = Array.from(seasonMap.entries())
+    .map(([se, maxEp]) => ({ se, maxEp }))
+    .filter((s) => s.se > 0 && s.maxEp > 0)
+    .sort((a, b) => a.se - b.se);
 
   if (resolved.length > 0) {
     setBoundedCache(seasonProbeCache, cacheKey, resolved, SEASON_PROBE_TTL_MS);
@@ -1851,9 +2021,9 @@ export async function fetchMoviboxPlaySources(subject, { season = 0, episode = 0
   }
 
   const token = await getActiveMovieboxToken();
-  const makePlayHeaders = (ref) => ({
+  const makePlayHeaders = (ref, origin = MOVIEBOX_ORIGIN) => ({
     "Accept": "application/json",
-    "Origin": MOVIEBOX_ORIGIN,
+    "Origin": origin,
     "Referer": ref,
     "x-client-info": "{\"timezone\":\"Europe/Paris\"}",
     "User-Agent": CHROME_UA,
@@ -1866,17 +2036,21 @@ export async function fetchMoviboxPlaySources(subject, { season = 0, episode = 0
       `&se=${se}&ep=${ep}` +
       `&detailPath=${encodeURIComponent(dp)}` +
       `&streamSignType=1&supportCodecs%5Bh264%5D=1`;
-    const ref =
+    const primaryRef =
       `${MOVIEBOX_ORIGIN}/movies/${dp}` +
       `?id=${encodeURIComponent(subject.subjectId)}&type=/movie/detail&detailSe=&detailEp=&lang=en`;
-    const urls = [
-      `${MOVIEBOX_ORIGIN}/wefeed-h5api-bff/subject/play${qs}`,
-      `${MOVIEBOX_BFF}/subject/play${qs}`
+    const secondaryRef =
+      `${MOVIEBOX_SECONDARY_ORIGIN}/movies/${dp}` +
+      `?id=${encodeURIComponent(subject.subjectId)}&type=/movie/detail&detailSe=&detailEp=&lang=en`;
+    const reqSpecs = [
+      { url: `${MOVIEBOX_ORIGIN}/wefeed-h5api-bff/subject/play${qs}`, origin: MOVIEBOX_ORIGIN, ref: primaryRef },
+      { url: `${MOVIEBOX_BFF}/subject/play${qs}`, origin: MOVIEBOX_ORIGIN, ref: primaryRef },
+      { url: `${MOVIEBOX_SECONDARY_BFF}/subject/play${qs}`, origin: MOVIEBOX_SECONDARY_ORIGIN, ref: secondaryRef }
     ];
     try {
       const hit = await Promise.any(
-        urls.map(async (u) => {
-          const r = await fetch(u, { headers: makePlayHeaders(ref), signal: AbortSignal.timeout(7500) });
+        reqSpecs.map(async (spec) => {
+          const r = await fetch(spec.url, { headers: makePlayHeaders(spec.ref, spec.origin), signal: AbortSignal.timeout(7500) });
           if (!r.ok) throw new Error(`play_${r.status}`);
           const j = await r.json();
           const rawInline = j?.data?.captions || j?.data?.subtitles;

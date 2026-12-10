@@ -90,7 +90,7 @@ export default async function handler(req, res) {
       if (reqId.startsWith("movibox:")) {
         const segs = reqId.split(":");
         const subjectId = segs[1] || "";
-        const detailPath = segs[2] || "";
+        const detailPath = segs.slice(2).join(":") || "";
         if (!subjectId || !detailPath) {
           return res.status(400).json({ error: "Identifiant vidéo invalide." });
         }

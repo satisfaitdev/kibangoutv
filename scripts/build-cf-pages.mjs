@@ -146,8 +146,21 @@ function isBlockedCfVodStream(urlObj) {
     return (
       h === "hakunaymatata.com" || h.endsWith(".hakunaymatata.com") ||
       h === "aoneroom.com" || h.endsWith(".aoneroom.com") ||
-      h === "themoviebox.xyz" || h.endsWith(".themoviebox.xyz")
+      h === "themoviebox.xyz" || h.endsWith(".themoviebox.xyz") ||
+      h === "moviebox01.com" || h.endsWith(".moviebox01.com")
     );
+  } catch {
+    return false;
+  }
+}
+
+function isNonStandardPortStream(urlObj) {
+  try {
+    const raw = urlObj.searchParams.get("u") || urlObj.searchParams.get("url") || "";
+    if (!raw) return false;
+    const u = new URL(raw);
+    if (u.port && u.port !== "80" && u.port !== "443") return true;
+    return u.pathname.includes("/sunshine/");
   } catch {
     return false;
   }
@@ -230,6 +243,9 @@ export default {
     if (p.startsWith("/api/stream")) {
       if (isBlockedCfVodStream(urlObj)) {
         return forwardUpstream(request, vodStreamOrigin, urlObj.pathname + urlObj.search);
+      }
+      if (isNonStandardPortStream(urlObj)) {
+        return forwardUpstream(request, backendOrigin, urlObj.pathname + urlObj.search);
       }
       return forwardUpstream(request, streamOrigin, urlObj.pathname + urlObj.search);
     }
