@@ -185,6 +185,7 @@ async function forwardUpstream(request, targetOrigin, pathAndQuery, edgeCacheTtl
   headers.set("X-Forwarded-Host", incomingUrl.host);
   headers.set("X-Forwarded-Proto", incomingUrl.protocol.replace(":", ""));
   headers.delete("host");
+  headers.delete("sec-fetch-site");
 
   const init = {
     method: request.method,
@@ -228,21 +229,7 @@ export default {
 
     if (p.startsWith("/api/stream")) {
       if (isBlockedCfVodStream(urlObj)) {
-        if (request.method === "OPTIONS") {
-          return forwardUpstream(request, vodStreamOrigin, urlObj.pathname + urlObj.search);
-        }
-        const reqOrigin = request.headers.get("Origin") || "";
-        const redirHeaders = new Headers({
-          "Location": vodStreamOrigin.replace(/\\/+$/, "") + urlObj.pathname + urlObj.search,
-          "Cache-Control": "no-store"
-        });
-        if (reqOrigin) {
-          redirHeaders.set("Access-Control-Allow-Origin", reqOrigin);
-          redirHeaders.set("Access-Control-Allow-Credentials", "true");
-          redirHeaders.set("Access-Control-Expose-Headers", "*");
-          redirHeaders.set("Vary", "Origin");
-        }
-        return new Response(null, { status: 307, headers: redirHeaders });
+        return forwardUpstream(request, vodStreamOrigin, urlObj.pathname + urlObj.search);
       }
       return forwardUpstream(request, streamOrigin, urlObj.pathname + urlObj.search);
     }

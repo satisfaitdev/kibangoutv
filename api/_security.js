@@ -110,15 +110,18 @@ export function buildCorsHeaders(req, methods = "GET, POST, OPTIONS") {
  * Bloque le hotlinking inter-sites sur les routes de proxy/streaming tout en restant compatible WebView/Safari.
  */
 export function isTrustedAppRequest(req) {
-  const fetchSite = getHeader(req, "sec-fetch-site").toLowerCase();
-  if (fetchSite === "cross-site") return false;
-
   const host = getHeader(req, "host");
   const origin = getHeader(req, "origin");
-  if (origin && !isAllowedOriginValue(origin, host)) return false;
-
   const referer = getHeader(req, "referer");
+  if (origin && !isAllowedOriginValue(origin, host)) return false;
   if (referer && !isAllowedOriginValue(referer, host)) return false;
+
+  const fetchSite = getHeader(req, "sec-fetch-site").toLowerCase();
+  if (fetchSite === "cross-site") {
+    const originTrusted = Boolean(origin && isAllowedOriginValue(origin, host));
+    const refererTrusted = Boolean(referer && isAllowedOriginValue(referer, host));
+    if (!originTrusted && !refererTrusted) return false;
+  }
 
   return true;
 }
