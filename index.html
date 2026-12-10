@@ -22031,8 +22031,20 @@
       if (stage) {
         const isFinePointer = typeof window.matchMedia === 'function' && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
         if (isFinePointer) {
-          stage.addEventListener('mousemove', () => showHud(true));
+          // Certaines WebView (WebView2 sous Windows, Android) renvoient des mousemove sans
+          // déplacement réel quand la vidéo se redessine sous un curseur immobile : sans ce
+          // filtre, le minuteur de masquage repart sans fin et les contrôles restent affichés.
+          let lastPointerX = null;
+          let lastPointerY = null;
+          stage.addEventListener('mousemove', (e) => {
+            if (lastPointerX !== null && Math.abs(e.clientX - lastPointerX) < 2 && Math.abs(e.clientY - lastPointerY) < 2) return;
+            lastPointerX = e.clientX;
+            lastPointerY = e.clientY;
+            showHud(true);
+          });
           stage.addEventListener('mouseleave', () => {
+            lastPointerX = null;
+            lastPointerY = null;
             if (!overlay?.classList.contains('open') || !video || video.paused || vpState.openPopover) return;
             overlay.classList.add('hud-hidden');
           });
