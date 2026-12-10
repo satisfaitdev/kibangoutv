@@ -4089,27 +4089,74 @@
     }
     window.__kibangouAwaitWithSignal = awaitWithSignal;
 
-    // Passerelle Cloudflare Stream Worker (décharge /api/stream et /api/proxy hors de Vercel/Koyeb)
-    // En local (localhost / 127.0.0.1), reste sur le serveur local.
+    // Passerelle Cloudflare Stream Worker (Live TV / logos) & relai VOD MoviBox (évite HTTP 427/429 sur hakunaymatata/aoneroom)
+    // En local (localhost / 127.0.0.1), reste sur le serveur local. En app native, StreamRelay intercepte */api/stream* localement.
     window.KIBANGOU_STREAM_ORIGIN = window.KIBANGOU_STREAM_ORIGIN || "https://kibangou-stream.satisfait-dev.workers.dev";
-    function getStreamGatewayOrigin() {
+    window.KIBANGOU_VOD_STREAM_ORIGIN = window.KIBANGOU_VOD_STREAM_ORIGIN || "https://kibangoutv-nine.vercel.app";
+    function isBlockedCfVodTarget(rawUrl) {
+      try {
+        const raw = String(rawUrl || "");
+        if (!raw) return false;
+        let target = raw;
+        if (raw.includes("/api/stream")) {
+          const qIdx = raw.indexOf("?");
+          if (qIdx >= 0) {
+            const sp = new URLSearchParams(raw.slice(qIdx + 1));
+            target = sp.get("u") || sp.get("url") || raw;
+          }
+        }
+        const u = new URL(target, location.origin);
+        const h = u.hostname.toLowerCase();
+        return (
+          h === "hakunaymatata.com" || h.endsWith(".hakunaymatata.com") ||
+          h === "aoneroom.com" || h.endsWith(".aoneroom.com") ||
+          h === "themoviebox.xyz" || h.endsWith(".themoviebox.xyz")
+        );
+      } catch {
+        return /hakunaymatata\.com|aoneroom\.com|themoviebox\.xyz/i.test(String(rawUrl || ""));
+      }
+    }
+    function getStreamGatewayOrigin(rawTargetUrl) {
       try {
         const host = String(location.hostname || "").toLowerCase();
         if (!host || host === "localhost" || host === "127.0.0.1") return "";
-        const configured = String(window.KIBANGOU_STREAM_ORIGIN || "").trim().replace(/\/+$/, "");
+        const candidate = isBlockedCfVodTarget(rawTargetUrl)
+          ? window.KIBANGOU_VOD_STREAM_ORIGIN
+          : window.KIBANGOU_STREAM_ORIGIN;
+        const configured = String(candidate || "").trim().replace(/\/+$/, "");
         if (/^https?:\/\//i.test(configured)) return configured;
       } catch {}
       return "";
     }
     window.kibGetStreamOrigin = getStreamGatewayOrigin;
-    function buildGatewayPathUrl(pathAndQuery) {
-      const origin = getStreamGatewayOrigin();
+    function buildGatewayPathUrl(pathAndQuery, rawTargetUrl) {
+      const origin = getStreamGatewayOrigin(rawTargetUrl);
       return origin ? `${origin}${pathAndQuery}` : pathAndQuery;
     }
+    window.kibNormalizeStreamUrl = function(rawUrl) {
+      const s = String(rawUrl || "");
+      if (!s) return s;
+      const targetOrigin = getStreamGatewayOrigin(s);
+      if (!targetOrigin) return s;
+      if (s.startsWith("/api/stream")) {
+        return `${targetOrigin}${s}`;
+      }
+      const cfOrigin = String(window.KIBANGOU_STREAM_ORIGIN || "").trim().replace(/\/+$/, "");
+      if (cfOrigin && s.startsWith(`${cfOrigin}/api/stream`) && targetOrigin !== cfOrigin) {
+        return `${targetOrigin}${s.slice(cfOrigin.length)}`;
+      }
+      try {
+        const curOrigin = location.origin.replace(/\/+$/, "");
+        if (curOrigin && s.startsWith(`${curOrigin}/api/stream`)) {
+          return `${targetOrigin}${s.slice(curOrigin.length)}`;
+        }
+      } catch {}
+      return s;
+    };
     window.kibBuildStreamUrl = function(rawUrl, headers) {
       const hdrs = headers && typeof headers === "object" && Object.keys(headers).length > 0 ? headers : null;
       const base = hdrs ? `/api/stream/h_${toBase64Url(JSON.stringify(hdrs))}` : "/api/stream";
-      return buildGatewayPathUrl(`${base}?u=${encodeURIComponent(rawUrl || "")}`);
+      return buildGatewayPathUrl(`${base}?u=${encodeURIComponent(rawUrl || "")}`, rawUrl);
     };
     window.kibBuildProxyUrl = function(rawUrl) {
       const s = String(rawUrl || "");
@@ -4686,19 +4733,22 @@
         return wrapFetch(url, options);
       },
       openStream({ url, headers } = {}) {
-        const gwOrigin = getStreamGatewayOrigin();
+        const gwOrigin = getStreamGatewayOrigin(url);
+        const cfOrigin = getStreamGatewayOrigin();
         const streamBasePath = `${gwOrigin}/api/stream`;
         if (
           typeof url === "string" &&
           (
             url.startsWith("/api/stream") ||
             url.startsWith("/api/live-ts/") ||
+            (cfOrigin && url.startsWith(`${cfOrigin}/api/stream`)) ||
             (gwOrigin && url.startsWith(`${gwOrigin}/api/stream`)) ||
             (typeof location !== "undefined" && (url.startsWith(location.origin + "/api/stream") || url.startsWith(location.origin + "/api/live-ts/")))
           )
         ) {
-          window.__kibangouCurrentStream = { url, headers: null, ts: Date.now() };
-          return Promise.resolve({ base: streamBasePath, entry: url });
+          const normalized = window.kibNormalizeStreamUrl(url);
+          window.__kibangouCurrentStream = { url: normalized, headers: null, ts: Date.now() };
+          return Promise.resolve({ base: streamBasePath, entry: normalized });
         }
         let base = streamBasePath;
         const hdrObj = normalizeHeadersObj(headers);
@@ -7849,8 +7899,11 @@
 
     function buildStreamDownloadUrl(streamUrl, headers, filename) {
       if (String(streamUrl || "").includes("/api/stream")) {
-        const sep = streamUrl.includes("?") ? "&" : "?";
-        return `${streamUrl}${sep}download=1&filename=${encodeURIComponent(filename)}`;
+        const normalized = typeof window.kibNormalizeStreamUrl === "function"
+          ? window.kibNormalizeStreamUrl(streamUrl)
+          : streamUrl;
+        const sep = normalized.includes("?") ? "&" : "?";
+        return `${normalized}${sep}download=1&filename=${encodeURIComponent(filename)}`;
       }
       return `${buildStreamProxyUrl(streamUrl, headers)}&download=1&filename=${encodeURIComponent(filename)}`;
     }
@@ -19758,11 +19811,15 @@
         destroyHls();
         video.controls = false;
         video.removeAttribute('controls');
-        let finalUrl = playableUrl;
-        const gwOrigin = typeof window.kibGetStreamOrigin === 'function' ? window.kibGetStreamOrigin() : '';
+        let finalUrl = typeof window.kibNormalizeStreamUrl === 'function'
+          ? window.kibNormalizeStreamUrl(playableUrl)
+          : playableUrl;
+        const gwOrigin = typeof window.kibGetStreamOrigin === 'function' ? window.kibGetStreamOrigin(finalUrl) : '';
+        const cfOrigin = typeof window.kibGetStreamOrigin === 'function' ? window.kibGetStreamOrigin() : '';
         const isAlreadyProxied =
           finalUrl.startsWith('/api/stream') ||
           finalUrl.startsWith('/api/proxy') ||
+          (cfOrigin && (finalUrl.startsWith(`${cfOrigin}/api/stream`) || finalUrl.startsWith(`${cfOrigin}/api/proxy`))) ||
           (gwOrigin && (finalUrl.startsWith(`${gwOrigin}/api/stream`) || finalUrl.startsWith(`${gwOrigin}/api/proxy`)));
         if (!isAlreadyProxied && !finalUrl.startsWith('blob:')) {
           const hasCustomHeaders = headers && typeof headers === 'object' && Object.keys(headers).length > 0;
@@ -20258,17 +20315,11 @@
       async function probePlayableResolved(resolved, seq) {
         if (!resolved || !resolved.url || seq !== vpState.requestSeq) return null;
         const u = resolved.url;
-        let testUrl = u;
+        let testUrl = typeof window.kibNormalizeStreamUrl === 'function' ? window.kibNormalizeStreamUrl(u) : u;
         if (!u.startsWith('/api/stream') && !u.startsWith('/api/proxy')) {
-          const hasHdr = resolved.headers && Object.keys(resolved.headers).length > 0;
-          if (hasHdr) {
-            const b64 = typeof window.__kibangouToBase64Url === 'function'
-              ? window.__kibangouToBase64Url(JSON.stringify(resolved.headers))
-              : '';
-            testUrl = `/api/stream/h_${b64}?u=${encodeURIComponent(u)}`;
-          } else {
-            testUrl = `/api/stream?u=${encodeURIComponent(u)}`;
-          }
+          testUrl = typeof window.kibBuildStreamUrl === 'function'
+            ? window.kibBuildStreamUrl(u, resolved.headers || null)
+            : `/api/stream?u=${encodeURIComponent(u)}`;
         }
         try {
           const ctrl = new AbortController();

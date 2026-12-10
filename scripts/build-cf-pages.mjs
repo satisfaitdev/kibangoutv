@@ -136,6 +136,22 @@ fs.writeFileSync(path.join(OUT_DIR, "_routes.json"), JSON.stringify(routesJson, 
 
 const pagesWorkerJs = `const DEFAULT_BACKEND_ORIGIN = "https://kibangoutv.onrender.com";
 const DEFAULT_STREAM_ORIGIN = "https://kibangou-stream.satisfait-dev.workers.dev";
+const DEFAULT_VOD_STREAM_ORIGIN = "https://kibangoutv-nine.vercel.app";
+
+function isBlockedCfVodStream(urlObj) {
+  try {
+    const raw = urlObj.searchParams.get("u") || urlObj.searchParams.get("url") || "";
+    if (!raw) return false;
+    const h = new URL(raw).hostname.toLowerCase();
+    return (
+      h === "hakunaymatata.com" || h.endsWith(".hakunaymatata.com") ||
+      h === "aoneroom.com" || h.endsWith(".aoneroom.com") ||
+      h === "themoviebox.xyz" || h.endsWith(".themoviebox.xyz")
+    );
+  } catch {
+    return false;
+  }
+}
 
 function isVavooJsonProxy(urlObj) {
   const raw = urlObj.searchParams.get("url") || "";
@@ -207,9 +223,30 @@ export default {
     }
 
     const streamOrigin = (env && env.STREAM_ORIGIN) || DEFAULT_STREAM_ORIGIN;
+    const vodStreamOrigin = (env && env.VOD_STREAM_ORIGIN) || DEFAULT_VOD_STREAM_ORIGIN;
     const backendOrigin = (env && env.BACKEND_ORIGIN) || DEFAULT_BACKEND_ORIGIN;
 
-    if (p.startsWith("/api/stream") || p.startsWith("/live2/logo")) {
+    if (p.startsWith("/api/stream")) {
+      if (isBlockedCfVodStream(urlObj)) {
+        if (request.method === "OPTIONS") {
+          return forwardUpstream(request, vodStreamOrigin, urlObj.pathname + urlObj.search);
+        }
+        const reqOrigin = request.headers.get("Origin") || "";
+        const redirHeaders = new Headers({
+          "Location": vodStreamOrigin.replace(/\\/+$/, "") + urlObj.pathname + urlObj.search,
+          "Cache-Control": "no-store"
+        });
+        if (reqOrigin) {
+          redirHeaders.set("Access-Control-Allow-Origin", reqOrigin);
+          redirHeaders.set("Access-Control-Allow-Credentials", "true");
+          redirHeaders.set("Access-Control-Expose-Headers", "*");
+          redirHeaders.set("Vary", "Origin");
+        }
+        return new Response(null, { status: 307, headers: redirHeaders });
+      }
+      return forwardUpstream(request, streamOrigin, urlObj.pathname + urlObj.search);
+    }
+    if (p.startsWith("/live2/logo")) {
       return forwardUpstream(request, streamOrigin, urlObj.pathname + urlObj.search);
     }
     if ((p === "/api/proxy" || p === "/get") && !isVavooJsonProxy(urlObj)) {
