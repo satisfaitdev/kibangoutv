@@ -693,8 +693,9 @@ export default async function handler(req, res) {
     const rawCatFilter = q["filter.category"] || q["filter[category]"] || q.category || sp.get("filter[category]") || sp.get("filter.category") || sp.get("category") || "";
     const rawCountryFilter = q["filter.country"] || q["filter[country]"] || q.country || sp.get("filter[country]") || sp.get("filter.country") || sp.get("country") || "";
     const rawSortBy = (q.sort || sp.get("sort") || "").toLowerCase();
-    const isDefaultCacheable = !query && !cursor && !rawCatFilter && !rawCountryFilter && !rawSortBy && addon !== "adult-addon";
-    const catCacheKey = isDefaultCacheable ? `${addon}|${type}|${id}|k${isKidsReq ? 1 : 0}` : "";
+    const qClean = String(query || "").toLowerCase().trim();
+    const isDefaultCacheable = !cursor && !rawCatFilter && !rawCountryFilter && !rawSortBy && addon !== "adult-addon";
+    const catCacheKey = isDefaultCacheable ? `${addon}|${type}|${id}|k${isKidsReq ? 1 : 0}${qClean ? `|q=${qClean}` : ""}` : "";
     if (catCacheKey) {
       const hit = CATALOG_RESPONSE_CACHE.get(catCacheKey);
       if (hit && Date.now() < hit.exp) {
@@ -758,7 +759,7 @@ export default async function handler(req, res) {
         const targetSubjectType = type === "series" ? 2 : 1;
         if (query) {
           const [liveFound, localFound] = await Promise.all([
-            searchMoviboxCatalog(String(query)).catch(() => []),
+            searchMoviboxCatalog(String(query), { subjectType: targetSubjectType }).catch(() => []),
             Promise.resolve(searchLocalMovieboxIndex(String(query), { subjectType: targetSubjectType, limit: 160 }))
           ]);
           const seenQ = new Set();

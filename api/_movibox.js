@@ -46,11 +46,15 @@ const catalogCache = new Map();
 const detailCache = new Map();
 const recCache = new Map();
 const playCache = new Map();
+const searchResultCache = new Map();
+const searchInflight = new Map();
 
 const MOVIEBOX_TOKEN_STORE_KEY = "kibangou_moviebox_token";
 const ARCHIVE_CACHE_TTL_MS = 3 * 60_000;
 const MAX_ARCHIVE_TITLES = 1200;
 let localIndexCache = null;
+let localIndexSearchMeta = null;
+let activeTokenMem = { value: "", expiresAt: 0 };
 let archiveMemCache = null;
 let archiveMemLoadedAt = 0;
 
@@ -130,13 +134,20 @@ function readEnvMovieboxToken() {
 }
 
 export async function getActiveMovieboxToken() {
+  if (activeTokenMem.value && Date.now() < activeTokenMem.expiresAt) {
+    return activeTokenMem.value;
+  }
   try {
     const stored = await storeGet(MOVIEBOX_TOKEN_STORE_KEY, null);
     if (stored && typeof stored.token === "string" && stored.token.trim()) {
-      return stored.token.trim();
+      const tok = stored.token.trim();
+      activeTokenMem = { value: tok, expiresAt: Date.now() + 60_000 };
+      return tok;
     }
   } catch {}
-  return readEnvMovieboxToken();
+  const envTok = readEnvMovieboxToken();
+  if (envTok) activeTokenMem = { value: envTok, expiresAt: Date.now() + 60_000 };
+  return envTok;
 }
 
 function decodeJwtPayload(token) {
@@ -505,33 +516,48 @@ export function getLocalMovieboxPool({
   return sortMoviboxVodItems(pool);
 }
 
+function getLocalIndexSearchMeta() {
+  if (localIndexSearchMeta) return localIndexSearchMeta;
+  const items = loadLocalMovieboxIndex();
+  localIndexSearchMeta = items
+    .filter((s) => s && s.subjectId && s.detailPath && s.hasResource !== false)
+    .map((s) => {
+      const normTitle = normalizeTitle(s.title || "");
+      const hay = normalizeTitle(`${s.title || ""} ${s.genre || ""} ${s.countryName || ""}`);
+      return {
+        s,
+        normTitle,
+        hay,
+        compact: hay.replace(/\s+/g, ""),
+        adult: isAdultSubject(s),
+        st: Number(s.subjectType || 1),
+        prefTier: getVodPreferenceTier(s),
+        rating: Number(s.imdbRatingValue) || 0
+      };
+    });
+  return localIndexSearchMeta;
+}
+
 export function searchLocalMovieboxIndex(keyword, { subjectType = null, limit = 160, includeAdult = false, adultOnly = false } = {}) {
-  const cleanKw = String(keyword || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  const cleanKw = normalizeTitle(keyword);
   if (!cleanKw) return [];
+  const compactKw = cleanKw.replace(/\s+/g, "");
   const tokens = cleanKw.split(/\s+/).filter((t) => t.length >= 2);
-  let pool = loadLocalMovieboxIndex().filter((s) => s && s.subjectId && s.detailPath && s.hasResource !== false);
-  if (adultOnly) {
-    pool = pool.filter((s) => isAdultSubject(s));
-  } else if (!includeAdult) {
-    pool = pool.filter((s) => !isAdultSubject(s));
-  }
-  if (subjectType !== null && subjectType !== undefined) {
-    const target = Number(subjectType);
-    pool = pool.filter((s) => Number(s.subjectType || 1) === target);
-  }
+  const metaPool = getLocalIndexSearchMeta();
+  const target = subjectType !== null && subjectType !== undefined ? Number(subjectType) : null;
   const scored = [];
-  for (const s of pool) {
-    const normTitle = String(s.title || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    const hay = `${normTitle} ${String(s.genre || "").toLowerCase()} ${String(s.countryName || "").toLowerCase()}`;
+  for (const m of metaPool) {
+    if (adultOnly ? !m.adult : (!includeAdult && m.adult)) continue;
+    if (target !== null && m.st !== target) continue;
     let score = 0;
-    if (normTitle === cleanKw) score += 200;
-    else if (normTitle.includes(cleanKw)) score += 120;
-    else if (tokens.length > 0 && tokens.every((t) => hay.includes(t))) score += 60;
+    if (m.normTitle === cleanKw) score += 200;
+    else if (m.normTitle.includes(cleanKw) || m.compact.includes(compactKw)) score += 120;
+    else if (tokens.length > 0 && tokens.every((t) => m.hay.includes(t) || m.compact.includes(t))) score += 60;
     else continue;
-    if (getVodPreferenceTier(s) === 0) score += 25;
-    scored.push({ s, score });
+    if (m.prefTier > 0) score += 25 * m.prefTier;
+    scored.push({ s: m.s, score, rating: m.rating });
   }
-  scored.sort((a, b) => b.score - a.score || (Number(b.s.imdbRatingValue) || 0) - (Number(a.s.imdbRatingValue) || 0));
+  scored.sort((a, b) => b.score - a.score || b.rating - a.rating);
   return scored.slice(0, limit).map((x) => x.s);
 }
 
@@ -986,54 +1012,89 @@ export function rankCatalogSearchItems(items, rawKeyword) {
   });
 }
 
-export async function searchMoviboxCatalog(keyword) {
+export async function searchMoviboxCatalog(keyword, { subjectType = 0 } = {}) {
   const rawKeyword = String(keyword || "").trim();
   const cleanNorm = normalizeTitle(rawKeyword);
   if (!cleanNorm) return [];
 
-  const token = await getActiveMovieboxToken();
-  const remoteItems = [];
-  if (token) {
-    try {
-      const res = await fetch(`${MOVIEBOX_BFF}/subject/search`, {
-        method: "POST",
-        headers: {
-          ...bffHeaders(token),
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ keyword: rawKeyword, page: 1, perPage: 28, subjectType: 0 }),
-        signal: AbortSignal.timeout(6000)
-      });
-      if (res.ok) {
-        const json = await res.json();
-        const list = Array.isArray(json?.data?.items) ? json.data.items : [];
-        for (const it of list) {
-          if (it && it.subjectId && it.detailPath && it.hasResource !== false) {
-            remoteItems.push(it);
-          }
+  const targetType = Number(subjectType) || 0;
+  const cacheKey = `${cleanNorm}|t:${targetType}`;
+  const cached = getBoundedCache(searchResultCache, cacheKey);
+  if (cached) return cached;
+  if (searchInflight.has(cacheKey)) {
+    return searchInflight.get(cacheKey);
+  }
+
+  const runSearch = async () => {
+    const token = await getActiveMovieboxToken();
+    const remoteItems = [];
+    if (token) {
+      const fetchPage = async (sType, page, perPage) => {
+        try {
+          const res = await fetch(`${MOVIEBOX_BFF}/subject/search`, {
+            method: "POST",
+            headers: {
+              ...bffHeaders(token),
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ keyword: rawKeyword, page, perPage, subjectType: sType }),
+            signal: AbortSignal.timeout(4800)
+          });
+          if (!res.ok) return [];
+          const json = await res.json();
+          const list = Array.isArray(json?.data?.items) ? json.data.items : [];
+          return list.filter((it) => it && it.subjectId && it.detailPath && it.hasResource !== false);
+        } catch {
+          return [];
         }
+      };
+
+      const queries = targetType > 0
+        ? [fetchPage(targetType, 1, 48), fetchPage(targetType, 2, 48)]
+        : [fetchPage(0, 1, 48), fetchPage(1, 1, 36), fetchPage(2, 1, 24)];
+      const pages = await Promise.all(queries);
+      for (const list of pages) {
+        remoteItems.push(...list);
       }
-    } catch {}
-  }
-
-  const localItems = loadLocalMovieboxIndex();
-  const pool = localItems.length > 0 ? localItems : remoteItems.length > 0 ? [] : await fetchAllTheMovieBoxSubjects();
-  const tokens = cleanNorm.split(" ").filter(Boolean);
-  const localMatches = pool.filter((s) => {
-    const haystack = normalizeTitle(`${s.title || ""} ${s.genre || ""} ${s.description || ""}`);
-    const compact = haystack.replace(/\s+/g, "");
-    return tokens.every((t) => haystack.includes(t) || compact.includes(t));
-  });
-
-  const merged = [];
-  const seen = new Set();
-  for (const it of [...remoteItems, ...localMatches]) {
-    if (!seen.has(it.subjectId)) {
-      seen.add(it.subjectId);
-      merged.push(it);
     }
-  }
-  return rankCatalogSearchItems(merged, rawKeyword);
+
+    const localMeta = getLocalIndexSearchMeta();
+    const compactKw = cleanNorm.replace(/\s+/g, "");
+    const tokens = cleanNorm.split(" ").filter(Boolean);
+    const localMatches = localMeta.length > 0
+      ? localMeta
+          .filter((m) => (targetType > 0 ? m.st === targetType : true))
+          .filter((m) => tokens.every((t) => m.hay.includes(t) || m.compact.includes(t) || m.compact.includes(compactKw)))
+          .slice(0, 160)
+          .map((m) => m.s)
+      : (remoteItems.length > 0 ? [] : await fetchAllTheMovieBoxSubjects().catch(() => []).then((pool) =>
+          pool.filter((s) => {
+            const haystack = normalizeTitle(`${s.title || ""} ${s.genre || ""} ${s.description || ""}`);
+            const compact = haystack.replace(/\s+/g, "");
+            return tokens.every((t) => haystack.includes(t) || compact.includes(t));
+          })
+        ));
+
+    const merged = [];
+    const seen = new Set();
+    for (const it of [...remoteItems, ...localMatches]) {
+      if (!seen.has(it.subjectId)) {
+        seen.add(it.subjectId);
+        merged.push(it);
+      }
+    }
+    const ranked = rankCatalogSearchItems(merged, rawKeyword);
+    if (ranked.length > 0) {
+      setBoundedCache(searchResultCache, cacheKey, ranked, CATALOG_CACHE_TTL_MS);
+    }
+    return ranked;
+  };
+
+  const p = runSearch().finally(() => {
+    searchInflight.delete(cacheKey);
+  });
+  searchInflight.set(cacheKey, p);
+  return p;
 }
 
 async function loadMoviboxArchive() {

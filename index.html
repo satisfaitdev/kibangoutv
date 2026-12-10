@@ -4413,6 +4413,7 @@
       return (
         urlStr.includes("/catalog/") ||
         urlStr.includes("/api/movibox?action=home") ||
+        urlStr.includes("/api/movibox?action=search") ||
         urlStr.includes("/api/movibox?action=filter") ||
         urlStr.includes("/api/easyplay?action=epg") ||
         (urlStr.includes("/api/football") && !urlStr.includes("action="))
@@ -5106,7 +5107,7 @@
       flex-shrink: 0;
     }
     .kib-picker-overlay {
-      position: fixed; inset: 0; z-index: 99999;
+      position: fixed; inset: 0; z-index: 1000010;
       background: rgba(0,0,0,0.78);
       backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
       display: flex; align-items: center; justify-content: center;
@@ -6461,18 +6462,28 @@
       authGate.classList.add("unlocked");
       authGate.style.display = "none";
 
-      function closeAuthModal() {
+      function closeAuthModal(userCancelled = false) {
+        if (userCancelled) {
+          pendingAuthCallback = null;
+          window.__kibPendingPostAuthAction = null;
+          if (window.__kibAuthResumeWatcher) {
+            clearInterval(window.__kibAuthResumeWatcher);
+            window.__kibAuthResumeWatcher = null;
+          }
+        }
         authGate.classList.add("unlocked");
-        setTimeout(() => {
-          authGate.style.display = "none";
-        }, 250);
+        authGate.style.display = "none";
       }
 
       if (authCloseBtn) {
-        authCloseBtn.addEventListener("click", closeAuthModal);
+        authCloseBtn.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          closeAuthModal(true);
+        });
       }
       authGate.addEventListener("click", (ev) => {
-        if (ev.target === authGate) closeAuthModal();
+        if (ev.target === authGate) closeAuthModal(true);
       });
 
       window.__kibangouOpenAuthModal = function(subtitle, onSuccess, initialMode = "login") {
@@ -7318,6 +7329,7 @@
 
       function unlockApp(authType) {
         try { sessionStorage.removeItem("kibangou_explicit_logout"); } catch {}
+        closeAuthModal(false);
         if (typeof window.kibangouRefreshHeaderAvatar === "function") window.kibangouRefreshHeaderAvatar();
         const activeProfile = sessionStorage.getItem("kibangou_active_profile");
         if (!activeProfile) {
@@ -7369,6 +7381,7 @@
         }
         emailError.textContent = "";
         if (emailSubmitBtn) emailSubmitBtn.disabled = true;
+        if (submitLabel) submitLabel.textContent = isReg ? "Création..." : "Connexion...";
         try {
           const endpoint = isReg ? "/api/auth?action=register" : "/api/auth?action=login";
           const res = await fetch(endpoint, {
@@ -7415,12 +7428,14 @@
           if (data.token) {
             localStorage.setItem("kibangoutv_token", data.token);
           }
+          document.body.classList.remove("kib-logged-out");
           unlockApp(email);
           await confirmPendingTvPair();
         } catch {
           emailError.textContent = isReg ? "Erreur réseau lors de l'inscription." : "Erreur réseau lors de la connexion.";
         } finally {
           if (emailSubmitBtn) emailSubmitBtn.disabled = false;
+          if (submitLabel) submitLabel.textContent = authActionMode === "register" ? "Créer mon compte" : "Se connecter";
         }
       });
     })();
@@ -17546,7 +17561,7 @@
     /* ===================== MOTEUR PUBLICITÉS LOCALES ADMIN & AUTH OBLIGATOIRE ===================== */
     const __kibAdsState = {
       loaded: false,
-      adsEnabled: true,
+      adsEnabled: false,
       ads: [],
       splashShown: false,
       popupShown: false,
@@ -17686,20 +17701,24 @@
       if (activeView && (h === '' || h === '#/' || h === '#/home')) {
         const contRail = activeView.querySelector('#kib-continue-rail');
         const mixHost = activeView.querySelector('#kib-home-interleaved-host') || activeView.querySelector('#kib-movibox-home-rails');
-        if (mixHost) {
-          const topHost = mixHost.parentElement || activeView;
+        const heroEl = activeView.querySelector('.hero');
+        if (mixHost || heroEl) {
+          const topHost = (mixHost && mixHost.parentElement) || activeView;
           let topSlotWrap = topHost.querySelector('#kib-home-top-ad-wrap');
           if (!topSlotWrap) {
             topSlotWrap = document.createElement('div');
             topSlotWrap.id = 'kib-home-top-ad-wrap';
             topSlotWrap.style.padding = '0 16px';
-            if (contRail) contRail.after(topSlotWrap);
-            else mixHost.before(topSlotWrap);
           }
-          renderLocalBannerInto(topSlotWrap, 'kib-home-top-ad-slot', 'home_top', false, false, true);
-          renderLocalBannerInto(mixHost, 'kib-home-bottom-ad-slot', 'home_bottom', false, false, false);
-          const midTarget = mixHost.children[Math.min(2, mixHost.children.length - 1)];
-          if (midTarget) renderLocalBannerInto(midTarget, 'kib-home-middle-ad-slot', 'home_middle', false, false, false);
+          if (contRail) contRail.after(topSlotWrap);
+          else if (heroEl) heroEl.after(topSlotWrap);
+          else if (mixHost) mixHost.before(topSlotWrap);
+          renderLocalBannerInto(topSlotWrap, 'kib-home-top-ad-slot', 'home_top', false, false, false);
+          if (mixHost) {
+            renderLocalBannerInto(mixHost, 'kib-home-bottom-ad-slot', 'home_bottom', false, false, false);
+            const midTarget = mixHost.children[Math.min(2, mixHost.children.length - 1)];
+            if (midTarget) renderLocalBannerInto(midTarget, 'kib-home-middle-ad-slot', 'home_middle', false, false, false);
+          }
         }
       }
 
@@ -20051,6 +20070,17 @@
                 hls.loadSource(finalUrl);
                 hls.attachMedia(video);
                 hls.on(HlsCtor.Events?.MANIFEST_PARSED || 'hlsManifestParsed', () => {
+                  try {
+                    const wantsFr = String(vpState.activeDub?.lanCode || '').toLowerCase() === 'fr' || String(vpState.activeDub?.subjectId || '').startsWith('fs:');
+                    if (wantsFr && Array.isArray(hls.audioTracks) && hls.audioTracks.length > 1) {
+                      const frIdx = hls.audioTracks.findIndex((t) => {
+                        const lang = String(t?.lang || '').toLowerCase();
+                        const name = String(t?.name || '').toLowerCase();
+                        return lang === 'fr' || lang === 'fre' || lang === 'fra' || /fran[cç]ais|french|\bvf\b/.test(name);
+                      });
+                      if (frIdx >= 0 && hls.audioTrack !== frIdx) hls.audioTrack = frIdx;
+                    }
+                  } catch {}
                   refreshQualityButton();
                   if (startPos > 2) {
                     if (Math.abs((video.currentTime || 0) - startPos) > 2.5) {
@@ -23056,27 +23086,24 @@
           host.appendChild(sec);
         }
       }
-      setInterval(async () => {
-        if (!location.hash.startsWith('#/search')) {
-          lastSearchInjected = '';
-          return;
-        }
-        const activeView = document.querySelector('.cached-view.view-active');
-        if (!activeView) return;
-        const inputEl = activeView.querySelector('input[type="search"], input[type="text"]');
-        const qParam = new URLSearchParams(location.hash.split('?')[1] || '').get('q') || '';
-        const query = (inputEl?.value || qParam || '').trim();
-        if (!query || query.length < 2) return;
-        const existing = activeView.querySelector('#kib-mv-search-rail');
-        if (existing && lastSearchInjected === query) {
-          return;
-        }
+      let searchDebounceTimer = null;
+      let searchAbortCtrl = null;
+      let pendingSearchQuery = '';
+      async function runMoviboxSearchInject(query, activeView) {
+        if (!activeView || !query || query.length < 2 || !location.hash.startsWith('#/search')) return;
         lastSearchInjected = query;
-
+        if (searchAbortCtrl) {
+          try { searchAbortCtrl.abort(); } catch {}
+        }
+        searchAbortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
         try {
-          const r = await fetch(`/api/movibox?action=search&q=${encodeURIComponent(query)}`);
+          const r = await fetch(`/api/movibox?action=search&q=${encodeURIComponent(query)}`, searchAbortCtrl ? { signal: searchAbortCtrl.signal } : undefined);
           if (!r.ok) return;
           const j = await r.json();
+          const curInput = activeView.querySelector('input[type="search"], input[type="text"]');
+          const curQParam = new URLSearchParams(location.hash.split('?')[1] || '').get('q') || '';
+          const liveQuery = (curInput?.value || curQParam || '').trim();
+          if (liveQuery && liveQuery !== query) return;
           const items = sortSearchItemsByRecentAndRating(Array.isArray(j.items) ? j.items : [], query);
           if (items.length === 0 || !location.hash.startsWith('#/search')) return;
           activeView.querySelector('#kib-mv-search-rail')?.remove();
@@ -23107,7 +23134,41 @@
           placeSearchRailInOrder(activeView, sec);
           window.__kibObserveHomeImages?.(sec);
         } catch {}
-      }, 900);
+      }
+      function scheduleSearchCheck() {
+        if (!location.hash.startsWith('#/search')) {
+          lastSearchInjected = '';
+          pendingSearchQuery = '';
+          if (searchDebounceTimer) { clearTimeout(searchDebounceTimer); searchDebounceTimer = null; }
+          return;
+        }
+        const activeView = document.querySelector('.cached-view.view-active');
+        if (!activeView) return;
+        const inputEl = activeView.querySelector('input[type="search"], input[type="text"]');
+        const qParam = new URLSearchParams(location.hash.split('?')[1] || '').get('q') || '';
+        const query = (inputEl?.value || qParam || '').trim();
+        if (!query || query.length < 2) return;
+        const existing = activeView.querySelector('#kib-mv-search-rail');
+        if (existing && lastSearchInjected === query) return;
+        if (pendingSearchQuery === query && searchDebounceTimer) return;
+        pendingSearchQuery = query;
+        if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = setTimeout(() => {
+          searchDebounceTimer = null;
+          const nowView = document.querySelector('.cached-view.view-active');
+          const nowInput = nowView?.querySelector('input[type="search"], input[type="text"]');
+          const nowParam = new URLSearchParams(location.hash.split('?')[1] || '').get('q') || '';
+          const finalQ = (nowInput?.value || nowParam || '').trim();
+          if (finalQ.length >= 2) runMoviboxSearchInject(finalQ, nowView);
+        }, 380);
+      }
+      document.addEventListener('input', (ev) => {
+        if (location.hash.startsWith('#/search') && ev.target instanceof HTMLInputElement) {
+          scheduleSearchCheck();
+        }
+      }, true);
+      window.addEventListener('hashchange', scheduleSearchCheck);
+      setInterval(scheduleSearchCheck, 650);
     })();
 
     function attachHeroTrailerVideo() {

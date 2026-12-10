@@ -100,11 +100,17 @@ export function hasFrenchAudioTrack(dubs, subject) {
  * Pure Dean Edwards p,a,c,k,e,d unpacker (no eval or Function execution).
  */
 export function unpackDeanEdwards(html) {
-  const regex = /eval\(function\(p,a,c,k,e,[dr]\)\{[\s\S]*?\}\('([\s\S]*?)',\s*(\d+)\s*,\s*(\d+)\s*,\s*'([^']*)'\.split\('\|'\)/g;
+  const regex = /eval\(function\(p,a,c,k,e,[dr]\)\{[\s\S]*?\}\('((?:[^'\\]|\\.)*)'\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*'([^']*)'\.split\('\|'\)/g;
   const unpackedChunks = [];
   let match;
   while ((match = regex.exec(String(html || ""))) !== null) {
-    const payload = match[1];
+    const payload = match[1]
+      .replace(/\\'/g, "'")
+      .replace(/\\"/g, '"')
+      .replace(/\\n/g, "\n")
+      .replace(/\\r/g, "\r")
+      .replace(/\\t/g, "\t")
+      .replace(/\\\\/g, "\\");
     const radix = Number(match[2]);
     let count = Number(match[3]);
     const symtab = match[4].split("|");
@@ -294,7 +300,7 @@ export async function fetchFrenchStreamFilmApi(newsId) {
 
 function collectVersionEmbeds(players, versionKey) {
   const vKey = String(versionKey || "vff").toLowerCase();
-  const hostOrder = ["uqload", "vidzy", "dood", "voe", "filmoon", "premium"];
+  const hostOrder = ["premium", "vidzy", "fsvid", "uqload", "dood", "voe", "filmoon"];
   const urls = [];
   const seen = new Set();
 
@@ -426,11 +432,12 @@ export async function resolveFrenchStreamPlaySources(newsId, versionKey = "vff")
   const embeds = collectVersionEmbeds(api.players, cleanVer);
   if (!embeds.length) return [];
 
-  // Prefer adaptive HLS hosts (vidzy) over large single-file MP4 (uqload) for instant seeking & stable Vercel streaming
+  // Prefer adaptive HLS hosts (premium/fsvid, vidzy) over single-file MP4 (uqload) for instant seeking & stable playback
   const ordered = [
+    ...embeds.filter((e) => e.host === "premium" || e.host === "fsvid"),
     ...embeds.filter((e) => e.host === "vidzy"),
-    ...embeds.filter((e) => e.host === "uqload"),
-    ...embeds.filter((e) => e.host !== "vidzy" && e.host !== "uqload")
+    ...embeds.filter((e) => e.host !== "premium" && e.host !== "fsvid" && e.host !== "vidzy" && e.host !== "uqload"),
+    ...embeds.filter((e) => e.host === "uqload")
   ].slice(0, 4);
 
   const verLabel =

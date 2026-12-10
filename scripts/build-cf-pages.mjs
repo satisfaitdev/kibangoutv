@@ -169,11 +169,11 @@ function isPublicCacheableGet(request, pathname, searchParams) {
   if (request.method !== "GET") return false;
   if (pathname.startsWith("/adult-addon/")) return false;
   if (pathname.startsWith("/kibangou-addon/catalog/") || pathname.startsWith("/french-addon/catalog/")) {
-    return !searchParams.has("search") && !searchParams.has("q") && !searchParams.has("query");
+    return true;
   }
   if (pathname === "/api/movibox") {
     const act = searchParams.get("action") || "home";
-    return act === "home" || act === "catalog_page";
+    return act === "home" || act === "catalog_page" || act === "search";
   }
   return false;
 }
