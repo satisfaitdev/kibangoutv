@@ -11,10 +11,12 @@ import android.os.Environment;
 import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -95,6 +97,8 @@ public class MainActivity extends Activity {
             ws.setUserAgentString(ua.replace("; wv", "").replace("Version/4.0 ", ""));
         }
 
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
         webView.addJavascriptInterface(new AndroidBridge(), "KibangouAndroid");
         webView.setDownloadListener(new DownloadListener() {
             @Override
@@ -105,23 +109,45 @@ public class MainActivity extends Activity {
         });
 
         webView.setWebViewClient(new WebViewClient() {
+            private boolean isTrustedWebHost(Uri uri) {
+                if (uri == null || uri.getHost() == null) return false;
+                String h = uri.getHost().toLowerCase(java.util.Locale.ROOT);
+                return "kibangoutv.online".equals(h)
+                    || h.endsWith(".kibangoutv.online")
+                    || "accounts.google.com".equals(h)
+                    || "saspay.me".equals(h)
+                    || h.endsWith(".saspay.me");
+            }
+
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                // Films lus en direct depuis l'appareil (voir StreamRelay) ; le reste suit son cours.
                 WebResourceResponse direct = StreamRelay.intercept(request);
                 return direct != null ? direct : super.shouldInterceptRequest(view, request);
             }
 
             @Override
-            public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                if (url != null && (url.contains("kibangoutv.online") || url.contains("kibangoutvv2.vercel.app") || url.contains("kibangoutv.vercel.app") || url.contains("accounts.google.com"))) {
-                    return false;
-                }
-                if (url != null && url.startsWith("http")) {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request != null ? request.getUrl() : null;
+                if (uri == null) return false;
+                if (isTrustedWebHost(uri)) return false;
+                String scheme = uri.getScheme();
+                if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
+                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
                     return true;
                 }
                 return false;
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request != null && request.isForMainFrame()) {
+                    String html = "<!DOCTYPE html><html lang='fr'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><style>"
+                        + "body{margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0E1318;color:#fff;font-family:sans-serif;text-align:center;padding:24px;}"
+                        + "p{color:#94A3B8;max-width:340px;}button{background:#E50914;color:#fff;border:0;padding:12px 24px;border-radius:10px;font-weight:700;font-size:15px;margin-top:12px;}"
+                        + "</style></head><body><h2>Connexion interrompue</h2><p>Impossible de joindre KibangouTV. Vérifiez votre réseau mobile ou Wi-Fi.</p>"
+                        + "<button onclick=\"location.href='https://kibangoutv.online'\">Réessayer</button></body></html>";
+                    view.loadDataWithBaseURL("https://kibangoutv.online/", html, "text/html", "UTF-8", null);
+                }
             }
         });
 

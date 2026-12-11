@@ -1,6 +1,9 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { validatePublicUrlSync, validatePublicUrlAsync, safePublicFetch } from "./_security.js";
+
+export { validatePublicUrlAsync, safePublicFetch };
 
 /**
  * Profiles de transcodage adaptatif optimisés pour les réseaux mobiles 2G/3G/4G.
@@ -173,41 +176,10 @@ export function buildContentDisposition(rawFilename, finalUrl, contentType) {
 }
 
 /**
- * Protection anti-SSRF : autorise uniquement HTTP/HTTPS publics, bloque loopback et métadonnées cloud.
+ * Protection anti-SSRF : autorise uniquement HTTP/HTTPS publics, bloque loopback, RFC1918, CGNAT, IPv6 privées et métadonnées cloud.
  */
 export function validatePublicStreamUrl(rawUrl) {
-  let target = String(rawUrl || "").trim();
-  if (!target) return null;
-
-  if (target.startsWith("//")) target = "https:" + target;
-  else if (!/^https?:\/\//i.test(target)) target = "https://" + target.replace(/^\/+/, "");
-
-  let parsed;
-  try {
-    parsed = new URL(target);
-  } catch {
-    return null;
-  }
-
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-
-  const host = parsed.hostname.toLowerCase();
-  if (
-    host === "localhost" ||
-    host === "0.0.0.0" ||
-    host === "::1" ||
-    host === "[::1]" ||
-    host.endsWith(".local") ||
-    host.startsWith("127.") ||
-    host.startsWith("10.") ||
-    host.startsWith("192.168.") ||
-    host.startsWith("169.254.") ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(host)
-  ) {
-    return null;
-  }
-
-  return parsed.href;
+  return validatePublicUrlSync(rawUrl);
 }
 
 export function normalizeQualityId(rawQ) {

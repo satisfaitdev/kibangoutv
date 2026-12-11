@@ -22,10 +22,13 @@ $wv2Loader = "$root\apps\windows\wv2\runtimes\win-x64\native\WebView2Loader.dll"
   /out:"$downloads\KibangouTV-Windows.exe" "$root\apps\windows\KibangouTV.cs" "$root\apps\windows\StreamRelay.cs"
 if ($LASTEXITCODE -ne 0) { throw "Windows build failed" }
 
-# 2. Ensure debug keystore
-$keystore = "$root\apps\kibangou-release.keystore"
+# 2. Ensure signing keystore via environment (fallback local dev keystore only if missing)
+$keystore = if ($env:KIB_KEYSTORE_PATH) { $env:KIB_KEYSTORE_PATH } else { "$root\apps\kibangou-release.keystore" }
+$ksAlias  = if ($env:KIB_KEY_ALIAS) { $env:KIB_KEY_ALIAS } else { "kibangou" }
+$ksPass   = if ($env:KIB_KEYSTORE_PASS) { $env:KIB_KEYSTORE_PASS } else { "kibangou2026" }
+$keyPass  = if ($env:KIB_KEY_PASS) { $env:KIB_KEY_PASS } else { $ksPass }
 if (!(Test-Path $keystore)) {
-    & keytool -genkeypair -v -keystore $keystore -storepass kibangou2026 -keypass kibangou2026 -alias kibangou -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=KibangouTV, O=KibangouTV, C=CG" | Out-Null
+    & keytool -genkeypair -v -keystore $keystore -storepass $ksPass -keypass $keyPass -alias $ksAlias -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=KibangouTV, O=KibangouTV, C=CG" | Out-Null
 }
 
 function Build-AndroidApk($name, $appDir, $outApk) {
@@ -58,7 +61,7 @@ function Build-AndroidApk($name, $appDir, $outApk) {
     & "$bt\zipalign.exe" -f -p 4 "$buildDir\unaligned.apk" "$buildDir\aligned.apk"
     if ($LASTEXITCODE -ne 0) { throw "$name zipalign failed" }
 
-    & "$bt\apksigner.bat" sign --ks $keystore --ks-key-alias kibangou --ks-pass pass:kibangou2026 --key-pass pass:kibangou2026 --out $outApk "$buildDir\aligned.apk"
+    & "$bt\apksigner.bat" sign --ks $keystore --ks-key-alias $ksAlias --ks-pass "pass:$ksPass" --key-pass "pass:$keyPass" --out $outApk "$buildDir\aligned.apk"
     if ($LASTEXITCODE -ne 0) { throw "$name apksigner failed" }
 }
 

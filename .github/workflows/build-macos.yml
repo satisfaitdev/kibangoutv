@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'apps/macos/**'
+      - 'icon-512.png'
 
 jobs:
   build-macos:
@@ -12,13 +13,22 @@ jobs:
       - uses: actions/checkout@v4
       - name: Compile KibangouTV.app and package .dmg
         run: |
-          mkdir -p KibangouTV.app/Contents/MacOS KibangouTV.app/Contents/Resources
+          mkdir -p KibangouTV.app/Contents/MacOS KibangouTV.app/Contents/Resources KibangouTV.iconset
           cp apps/macos/Info.plist KibangouTV.app/Contents/Info.plist
+          if [ -f icon-512.png ]; then
+            sips -z 16 16 icon-512.png --out KibangouTV.iconset/icon_16x16.png
+            sips -z 32 32 icon-512.png --out KibangouTV.iconset/icon_16x16@2x.png
+            sips -z 32 32 icon-512.png --out KibangouTV.iconset/icon_32x32.png
+            sips -z 64 64 icon-512.png --out KibangouTV.iconset/icon_32x32@2x.png
+            sips -z 128 128 icon-512.png --out KibangouTV.iconset/icon_128x128.png
+            sips -z 256 256 icon-512.png --out KibangouTV.iconset/icon_128x128@2x.png
+            sips -z 256 256 icon-512.png --out KibangouTV.iconset/icon_256x256.png
+            sips -z 512 512 icon-512.png --out KibangouTV.iconset/icon_256x256@2x.png
+            iconutil -c icns KibangouTV.iconset -o KibangouTV.app/Contents/Resources/KibangouTV.icns
+          fi
           swiftc -O apps/macos/KibangouTV.swift -o KibangouTV.app/Contents/MacOS/KibangouTV
           hdiutil create -volname "KibangouTV" -srcfolder KibangouTV.app -ov -format UDZO KibangouTV-Mac.dmg
       - uses: actions/upload-artifact@v4
         with:
           name: KibangouTV-Mac-DMG
           path: KibangouTV-Mac.dmg
-
-

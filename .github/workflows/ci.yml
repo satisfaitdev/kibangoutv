@@ -1,0 +1,31 @@
+name: KibangouTV Security & Quality CI
+
+on:
+  push:
+    branches: [master, main, 'feat/**']
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check Python syntax (server.py)
+        run: python -m py_compile server.py
+
+      - name: Scan for leaked fallback secrets or keystores in dist
+        run: |
+          ! grep -rn "KibangouAdmin#2026\|prj_EIng5ufMGYe87uuUqb0DPbAx92ej" api/ server.py workers/ scripts/
+
+      - name: Run security, wallet, SasPay, SSRF & build suite
+        run: node tests/security-and-platform.test.mjs

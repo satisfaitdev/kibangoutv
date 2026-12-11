@@ -4,7 +4,9 @@
   "description": "KibangouTV Streaming Platform",
   "type": "module",
   "scripts": {
-    "start": "python server.py"
+    "start": "python server.py",
+    "test": "node tests/security-and-platform.test.mjs",
+    "build:pages": "node scripts/build-cf-pages.mjs"
   },
   "dependencies": {
     "ffmpeg-static": "^5.3.0"

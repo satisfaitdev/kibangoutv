@@ -6,8 +6,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3480426017",
       "images": {
-        "logo": "/assets/channels/c-star.png",
-        "poster": "/assets/channels/c-star.png"
+        "logo": "/assets/channels/c-star.webp",
+        "poster": "/assets/channels/c-star.webp"
       },
       "tags": [
         "Musique",
@@ -20,8 +20,8 @@
       "type": "live",
       "url": "https://channels.trace.plus/Traceprod/AFRICA_FR_hd/index.m3u8",
       "images": {
-        "logo": "/assets/channels/trace-africa.png",
-        "poster": "/assets/channels/trace-africa.png"
+        "logo": "/assets/channels/trace-africa.webp",
+        "poster": "/assets/channels/trace-africa.webp"
       },
       "tags": [
         "Musique",
@@ -110,8 +110,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/1317243355",
       "images": {
-        "logo": "/assets/channels/mtv-hits.png",
-        "poster": "/assets/channels/mtv-hits.png"
+        "logo": "/assets/channels/mtv-hits.webp",
+        "poster": "/assets/channels/mtv-hits.webp"
       },
       "tags": [
         "Musique",
@@ -139,8 +139,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/1071808933",
       "images": {
-        "logo": "/assets/channels/mezzo-live.png",
-        "poster": "/assets/channels/mezzo-live.png"
+        "logo": "/assets/channels/mezzo-live.webp",
+        "poster": "/assets/channels/mezzo-live.webp"
       },
       "tags": [
         "Musique",

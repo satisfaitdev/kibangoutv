@@ -4,8 +4,8 @@
   "type": "live",
   "url": "https://ott.tv5monde.com/Content/HLS/Live/channel(tivi5)/variant.m3u8",
   "images": {
-    "logo": "/assets/channels/nathan-plus.jpg",
-    "poster": "/assets/channels/nathan-plus.jpg"
+    "logo": "/assets/channels/nathan-plus.webp",
+    "poster": "/assets/channels/nathan-plus.webp"
   },
   "tags": [
     "Jeunesse",

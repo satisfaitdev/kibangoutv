@@ -1,6 +1,6 @@
 import { normalizeResolvedPlayback, resolveVavooWithCache, sortAndLabelSources } from "./_sources.js";
-import { mergeHeadersCaseInsensitive, validatePublicStreamUrl } from "./_streamUtils.js";
-import { buildCorsHeaders, checkRateLimit, isTrustedAppRequest } from "./_security.js";
+import { mergeHeadersCaseInsensitive, safePublicFetch, validatePublicUrlAsync } from "./_streamUtils.js";
+import { buildCorsHeaders, checkRateLimitAsync, isTrustedAppRequest } from "./_security.js";
 
 const CHROME_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
@@ -18,7 +18,7 @@ export default async function handler(req, res) {
     return res.status(403).json({ error: "Accès refusé (hotlinking interdit)." });
   }
 
-  const rl = checkRateLimit(req, "proxy", 150, 60_000);
+  const rl = await checkRateLimitAsync(req, "proxy", 150, 60_000);
   if (!rl.ok) {
     res.setHeader("Retry-After", String(rl.retryAfterSec));
     return res.status(429).json({ error: "Trop de requêtes. Réessayez dans un instant." });
@@ -75,7 +75,7 @@ export default async function handler(req, res) {
     targetUrl = targetUrl.replace("&", "?");
   }
 
-  const safeTargetUrl = validatePublicStreamUrl(targetUrl);
+  const safeTargetUrl = await validatePublicUrlAsync(targetUrl);
   if (!safeTargetUrl) {
     return res.status(400).json({ error: "URL cible invalide ou non autorisée (protection SSRF)." });
   }
@@ -129,10 +129,9 @@ export default async function handler(req, res) {
       }
     }
 
-    const upstreamRes = await fetch(targetUrl, {
+    const upstreamRes = await safePublicFetch(targetUrl, {
       method: req.method === "POST" ? "POST" : "GET",
       headers: fetchHeaders,
-      redirect: "follow",
       body: reqBody,
       signal: AbortSignal.timeout(12000)
     });

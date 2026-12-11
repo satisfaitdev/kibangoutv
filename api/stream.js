@@ -5,9 +5,9 @@ import {
   buildAdaptiveM3u8,
   buildContentDisposition,
   mergeHeadersCaseInsensitive,
-  validatePublicStreamUrl
+  validatePublicUrlAsync
 } from "./_streamUtils.js";
-import { buildCorsHeaders, checkRateLimit, isTrustedAppRequest } from "./_security.js";
+import { buildCorsHeaders, checkRateLimitAsync, isTrustedAppRequest } from "./_security.js";
 
 const CHROME_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
@@ -87,7 +87,7 @@ async function handleStreamRequest(request, method) {
       { status: 403, headers: corsHeaders }
     );
   }
-  const rl = checkRateLimit(request, "stream", 240, 60_000);
+  const rl = await checkRateLimitAsync(request, "stream", 240, 60_000);
   if (!rl.ok) {
     return Response.json(
       { error: "Trop de requêtes vidéo." },
@@ -97,7 +97,7 @@ async function handleStreamRequest(request, method) {
   try {
     const parsed = new URL(request.url, "https://kibangoutv.online");
     const rawTarget = parsed.searchParams.get("u") || parsed.searchParams.get("url") || "";
-    const targetUrl = validatePublicStreamUrl(rawTarget);
+    const targetUrl = await validatePublicUrlAsync(rawTarget);
 
     if (!targetUrl) {
       return Response.json(
@@ -364,13 +364,17 @@ function http1RequestOnce(urlStr, method, headers, signal) {
 }
 
 async function fetchHttp1FollowingRedirects(startUrl, method, headers, signal, maxHops = 5) {
-  let cur = startUrl;
+  let cur = await validatePublicUrlAsync(startUrl);
+  if (!cur) throw new Error("Blocked stream URL (SSRF)");
   for (let i = 0; i <= maxHops; i++) {
     const res = await http1RequestOnce(cur, method, headers, signal);
     const status = Number(res.statusCode || 502);
     if (status >= 300 && status < 400 && res.headers.location && i < maxHops) {
       res.resume();
-      cur = new URL(res.headers.location, cur).href;
+      const candidate = new URL(res.headers.location, cur).href;
+      const safeNext = await validatePublicUrlAsync(candidate);
+      if (!safeNext) throw new Error("Blocked redirect target (SSRF)");
+      cur = safeNext;
       continue;
     }
     const hdrs = new Headers();
@@ -392,18 +396,32 @@ async function fetchHttp1FollowingRedirects(startUrl, method, headers, signal, m
 
 async function fetchUpstreamWithHttp1Fallback(targetUrl, method, fetchHeaders, signal) {
   try {
-    const res = await fetch(targetUrl, {
-      method,
-      headers: fetchHeaders,
-      redirect: "follow",
-      signal
-    });
-    if (res.status !== 426 && res.status !== 429) {
-      return res;
+    let cur = await validatePublicUrlAsync(targetUrl);
+    if (!cur) throw new Error("Blocked stream URL (SSRF)");
+    for (let hop = 0; hop <= 5; hop++) {
+      const res = await fetch(cur, {
+        method,
+        headers: fetchHeaders,
+        redirect: "manual",
+        signal
+      });
+      if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
+        const loc = res.headers.get("location");
+        try { await res.body?.cancel(); } catch {}
+        const safeNext = await validatePublicUrlAsync(new URL(loc, cur).href);
+        if (!safeNext) throw new Error("Blocked redirect target (SSRF)");
+        cur = safeNext;
+        continue;
+      }
+      try { Object.defineProperty(res, "url", { value: cur, configurable: true }); } catch {}
+      if (res.status !== 426 && res.status !== 429) {
+        return res;
+      }
+      try { await res.body?.cancel(); } catch {}
+      break;
     }
-    try { await res.body?.cancel(); } catch {}
   } catch (err) {
-    if (err?.name === "AbortError") throw err;
+    if (err?.name === "AbortError" || String(err?.message || "").includes("SSRF")) throw err;
   }
   return await fetchHttp1FollowingRedirects(targetUrl, method, fetchHeaders, signal);
 }

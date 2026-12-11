@@ -117,12 +117,35 @@ function sanitizeDownloadFilename(rawName) {
 }
 
 function isPrivateOrBlockedHost(hostname) {
-  const h = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "");
+  let h = String(hostname || "").trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
   if (!h) return true;
-  if (h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") || h === "::1") return true;
+  if (h.startsWith("::ffff:")) {
+    h = h.slice(7);
+  }
+  if (
+    h === "localhost" ||
+    h === "localhost.localdomain" ||
+    h === "metadata" ||
+    h === "metadata.goog" ||
+    h === "metadata.google.internal" ||
+    h === "instance-data" ||
+    h.endsWith(".local") ||
+    h.endsWith(".localhost") ||
+    h.endsWith(".internal") ||
+    h.endsWith(".home.arpa") ||
+    h === "::" ||
+    h === "::1"
+  ) {
+    return true;
+  }
+  if (/^\d+$/.test(h) || /^0x[0-9a-f]+$/i.test(h)) return true;
   if (/^(127\.|10\.|192\.168\.|0\.|169\.254\.)/.test(h)) return true;
+  if (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h)) return true;
   if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
-  if (/^(fe80:|fc00:|fd00:)/i.test(h)) return true;
+  if (/^198\.(18|19)\./.test(h)) return true;
+  if (/^(22[4-9]|23\d|24\d|25[0-5])\./.test(h)) return true;
+  if (/^(fe[89ab]|fc|fd|ff)/i.test(h)) return true;
+  if (/^(7f|0a|a9fe|c0a8|ac1[0-9a-f])/i.test(h)) return true;
   return false;
 }
 
@@ -130,11 +153,32 @@ function validateTargetUrl(rawUrl) {
   try {
     const u = new URL(String(rawUrl || "").trim());
     if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    if (u.username || u.password) return null;
     if (isPrivateOrBlockedHost(u.hostname)) return null;
     return u.toString();
   } catch {
     return null;
   }
+}
+
+async function safeWorkerFetch(rawUrl, init = {}, maxRedirects = 4) {
+  let current = validateTargetUrl(rawUrl);
+  if (!current) throw new Error("Blocked stream URL (SSRF)");
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    const res = await fetch(current, { ...init, redirect: "manual" });
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get("location");
+      try { await res.body?.cancel(); } catch {}
+      if (!loc || hop === maxRedirects) return res;
+      const nextUrl = validateTargetUrl(new URL(loc, current).href);
+      if (!nextUrl) throw new Error("Blocked redirect target (SSRF)");
+      current = nextUrl;
+      continue;
+    }
+    try { Object.defineProperty(res, "url", { value: current, configurable: true }); } catch {}
+    return res;
+  }
+  throw new Error("Too many redirects");
 }
 
 function decodeHeaderToken(parsedUrl) {
@@ -227,10 +271,9 @@ async function handleStream(request, urlObj) {
   const reqRange = request.headers.get("range");
   if (reqRange) upstreamHeaders.set("Range", reqRange);
 
-  const upstreamRes = await fetch(targetUrl, {
+  const upstreamRes = await safeWorkerFetch(targetUrl, {
     method: request.method === "HEAD" ? "HEAD" : "GET",
-    headers: upstreamHeaders,
-    redirect: "follow"
+    headers: upstreamHeaders
   });
 
   const finalUrl = upstreamRes.url || targetUrl;
@@ -309,14 +352,13 @@ async function handleProxy(request, urlObj) {
   if (reqRange) upstreamHeaders.set("Range", reqRange);
   const init = {
     method: request.method,
-    headers: upstreamHeaders,
-    redirect: "follow"
+    headers: upstreamHeaders
   };
   if (request.method !== "GET" && request.method !== "HEAD") {
     init.body = await request.arrayBuffer();
   }
 
-  const upstreamRes = await fetch(targetUrl, init);
+  const upstreamRes = await safeWorkerFetch(targetUrl, init);
   const ct = (upstreamRes.headers.get("content-type") || "application/octet-stream").toLowerCase();
   if (ct.includes("mpegurl") || (upstreamRes.url || targetUrl).split("?")[0].toLowerCase().endsWith(".m3u8")) {
     const text = await upstreamRes.text();

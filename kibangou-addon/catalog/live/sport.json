@@ -6,8 +6,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3208238801",
       "images": {
-        "logo": "/assets/channels/infosport-plus.png",
-        "poster": "/assets/channels/infosport-plus.png"
+        "logo": "/assets/channels/infosport-plus.webp",
+        "poster": "/assets/channels/infosport-plus.webp"
       },
       "tags": [
         "Sport",
@@ -20,8 +20,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/1808973403",
       "images": {
-        "logo": "/assets/channels/automoto-la-chaine.png",
-        "poster": "/assets/channels/automoto-la-chaine.png"
+        "logo": "/assets/channels/automoto-la-chaine.webp",
+        "poster": "/assets/channels/automoto-la-chaine.webp"
       },
       "tags": [
         "Sport",
@@ -34,8 +34,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3404543565",
       "images": {
-        "logo": "/assets/channels/discovery-channel.png",
-        "poster": "/assets/channels/discovery-channel.png"
+        "logo": "/assets/channels/discovery-channel.webp",
+        "poster": "/assets/channels/discovery-channel.webp"
       },
       "tags": [
         "Découverte & Sport",
@@ -48,8 +48,8 @@
       "type": "live",
       "url": "https://d36r8jifhgsk5j.cloudfront.net/Willow_TV1080p.m3u8",
       "images": {
-        "logo": "/assets/channels/w-sport.png",
-        "poster": "/assets/channels/w-sport.png"
+        "logo": "/assets/channels/w-sport.webp",
+        "poster": "/assets/channels/w-sport.webp"
       },
       "tags": [
         "Sport",
@@ -62,8 +62,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/6981957",
       "images": {
-        "logo": "/assets/channels/canal-plus-tv.png",
-        "poster": "/assets/channels/canal-plus-tv.png"
+        "logo": "/assets/channels/canal-plus-tv.webp",
+        "poster": "/assets/channels/canal-plus-tv.webp"
       },
       "tags": [
         "Sport",
@@ -76,8 +76,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/2846119468",
       "images": {
-        "logo": "/assets/channels/canal-plus-sport.png",
-        "poster": "/assets/channels/canal-plus-sport.png"
+        "logo": "/assets/channels/canal-plus-sport.webp",
+        "poster": "/assets/channels/canal-plus-sport.webp"
       },
       "tags": [
         "Sport",

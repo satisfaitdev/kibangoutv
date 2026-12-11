@@ -3,14 +3,17 @@ import {
   KEY_DYNAMIC_PLANS,
   PLAN_DURATION_PRESETS,
   PLAN_FEATURES_CATALOG,
+  appendAuditLog,
   getActivePromoConfig,
+  getAuditLogs,
   getDynamicPlansList,
   getDynamicPlansMap,
+  getStorageHealthStatus,
   recordReferralUpgrade,
   storeGet,
   storeSet
 } from "./_store.js";
-import { buildCorsHeaders, verifyHmacToken } from "./_security.js";
+import { buildCorsHeaders, checkRateLimitAsync, getClientIp, isAdminRequest } from "./_security.js";
 import { buildAdultLiveChannelsCatalog, getMovieboxTokenStatus, resolveMoviboxLiveChannel, saveMovieboxToken } from "./_movibox.js";
 import { fetchEasyplayLiveCatalog, resolveEasyplayStream } from "./easyplay.js";
 
@@ -22,33 +25,27 @@ const ADS_FILE = "kibangou_ads";
 const AD_NETWORK_FILE = "kibangou_ad_network";
 const ADS_GLOBAL_FILE = "kibangou_ads_global";
 const LEDGER_FILE = "kibangou_ledger";
-const ADMIN_COOKIE = "kibangou_admin";
 
-function verifyToken(token) {
-  return verifyHmacToken(token);
-}
-
-function parseCookies(header) {
-  const out = {};
-  if (!header) return out;
-  for (const part of header.split(";")) {
-    const idx = part.indexOf("=");
-    if (idx <= 0) continue;
-    out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
-  }
-  return out;
-}
-
-function isAdminAuthorized(request) {
-  const cookies = parseCookies(request.headers.get("cookie") || "");
-  const tok = verifyToken(cookies[ADMIN_COOKIE]);
-  if (tok && tok.role === "admin") return true;
-  const adminEmail = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
-  if (adminEmail) {
-    const uTok = verifyToken(cookies["kibangou_session"]);
-    if (uTok && String(uTok.email || "").toLowerCase() === adminEmail) return true;
-  }
-  return false;
+function sanitizeUserSummary(u) {
+  if (!u || typeof u !== "object") return null;
+  return {
+    email: u.email,
+    name: u.name || u.email,
+    provider: u.provider || "email",
+    banned: Boolean(u.banned),
+    role: u.role || "user",
+    referralCode: u.referralCode || "",
+    referralCount: u.referralCount || 0,
+    referredBy: u.referredBy || null,
+    adFreeUntil: u.adFreeUntil || 0,
+    adultVipUntil: u.adultVipUntil || 0,
+    noAdsVipUntil: u.noAdsVipUntil || 0,
+    activePlanTier: u.activePlanTier || "",
+    activePlanName: u.activePlanName || "",
+    activePlanUntil: u.activePlanUntil || 0,
+    createdAt: u.createdAt || null,
+    lastSeen: u.lastSeen || u.createdAt || null
+  };
 }
 
 async function readJson(key, fallback) {
@@ -97,8 +94,8 @@ export async function GET(request) {
     );
   }
 
-  if (!isAdminAuthorized(request)) {
-    return Response.json({ error: "Accès administrateur requis." }, { status: 401, headers: cors });
+  if (!isAdminRequest(request)) {
+    return Response.json({ error: "Accès administrateur requis." }, { status: 401, headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
   if (action === "plans_list") {
@@ -139,9 +136,13 @@ export async function GET(request) {
   }
 
   if (action === "store_health") {
-    const w = await storeSet("kibangou_health_test", { ok: true, ts: Date.now() }, 60);
-    const r = await storeGet("kibangou_health_test", null);
-    return Response.json({ persistent: Boolean(process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL), write: w, readOk: Boolean(r?.ok) }, { status: 200, headers: cors });
+    const health = await getStorageHealthStatus();
+    return Response.json(health, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
+  }
+
+  if (action === "audit_logs") {
+    const logs = await getAuditLogs(80);
+    return Response.json({ ok: true, logs }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
   if (action === "users") {
@@ -205,158 +206,6 @@ export async function GET(request) {
     return Response.json({ ads: Array.isArray(ads) ? ads : [] }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
-  if (action === "channel_health_scan") {
-    const source = String(body.source || "easyplay").toLowerCase();
-    const offset = Math.max(0, Number(body.offset) || 0);
-    const limit = Math.max(1, Math.min(35, Number(body.limit) || 20));
-    const reset = Boolean(body.reset) || offset === 0;
-
-    const [disabledMap, existingReport] = await Promise.all([
-      readJson(KEY_DISABLED_CHANNELS, {}),
-      readJson(KEY_CHANNEL_HEALTH, { scannedAt: 0, total: 0, onlineCount: 0, deadCount: 0, channels: [] })
-    ]);
-    const dis = disabledMap && typeof disabledMap === "object" ? disabledMap : {};
-
-    let catalogPool = [];
-    if (source === "adult" || source === "all") {
-      const adultList = await buildAdultLiveChannelsCatalog().catch(() => []);
-      catalogPool.push(...(adultList || []).map((c) => ({ ...c, _srcKind: "adult" })));
-    }
-    if (source === "easyplay" || source === "all") {
-      const easyList = await fetchEasyplayLiveCatalog("live").catch(() => []);
-      catalogPool.push(...(easyList || []).map((c) => ({ ...c, _srcKind: "easyplay" })));
-    }
-    catalogPool = catalogPool.filter((c) => c && !dis[c.id]);
-
-    const slice = catalogPool.slice(offset, offset + limit);
-    const scannedResults = [];
-    for (let i = 0; i < slice.length; i += 4) {
-      const group = slice.slice(i, i + 4);
-      const batchRes = await Promise.all(group.map(async (ch) => {
-        const started = Date.now();
-        try {
-          if (ch._srcKind === "adult" && String(ch.url || "").startsWith("movibox-live:")) {
-            const rk = String(ch.url).slice("movibox-live:".length);
-            const r = await resolveMoviboxLiveChannel(rk);
-            return {
-              id: ch.id,
-              name: ch.name,
-              group: ch.group || "Chaînes TV +18",
-              source: "adult",
-              status: r?.url ? "online" : "dead",
-              reason: r?.url ? `OK (${r.streamFormat || "video"})` : "Aucune source vidéo valide",
-              latencyMs: Date.now() - started,
-              checkedAt: Date.now()
-            };
-          }
-          const r = await resolveEasyplayStream({
-            xtreamId: ch.xtreamId || String(ch.id || "").replace(/^xtream:/i, ""),
-            name: ch.name,
-            group: ch.group,
-            allowFallback: false
-          });
-          return {
-            id: ch.id,
-            name: ch.name,
-            group: ch.group || "Live TV",
-            source: "easyplay",
-            status: r?.ok ? "online" : "dead",
-            reason: r?.ok ? `OK (${r.streamFormat || "hls"})` : (r?.error || `HTTP ${r?.upstreamStatus || 503}`),
-            latencyMs: Date.now() - started,
-            checkedAt: Date.now()
-          };
-        } catch (err) {
-          return {
-            id: ch.id,
-            name: ch.name,
-            group: ch.group || "Live TV",
-            source: ch._srcKind || "easyplay",
-            status: "dead",
-            reason: String(err?.message || "Erreur réseau").slice(0, 80),
-            latencyMs: Date.now() - started,
-            checkedAt: Date.now()
-          };
-        }
-      }));
-      scannedResults.push(...batchRes);
-    }
-
-    const prevMap = new Map(
-      (!reset && Array.isArray(existingReport?.channels) ? existingReport.channels : []).map((c) => [c.id, c])
-    );
-    for (const r of scannedResults) {
-      prevMap.set(r.id, r);
-    }
-    const mergedList = Array.from(prevMap.values());
-    const onlineCount = mergedList.filter((c) => c.status === "online" && !dis[c.id]).length;
-    const deadCount = mergedList.filter((c) => c.status === "dead" && !dis[c.id]).length;
-    const nextReport = {
-      scannedAt: Date.now(),
-      totalAvailable: catalogPool.length,
-      total: mergedList.length,
-      onlineCount,
-      deadCount,
-      channels: mergedList
-    };
-    await writeJson(KEY_CHANNEL_HEALTH, nextReport);
-    return Response.json({
-      ok: true,
-      scannedCount: slice.length,
-      nextOffset: offset + slice.length,
-      totalAvailable: catalogPool.length,
-      done: offset + slice.length >= catalogPool.length || slice.length === 0,
-      report: nextReport
-    }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
-  }
-
-  if (action === "channel_health_action") {
-    const mode = String(body.mode || "").toLowerCase();
-    const chId = String(body.id || "").trim();
-    const [disabledRaw, reportRaw] = await Promise.all([
-      readJson(KEY_DISABLED_CHANNELS, {}),
-      readJson(KEY_CHANNEL_HEALTH, { scannedAt: 0, total: 0, onlineCount: 0, deadCount: 0, channels: [] })
-    ]);
-    const dis = disabledRaw && typeof disabledRaw === "object" ? { ...disabledRaw } : {};
-    const report = reportRaw && typeof reportRaw === "object" ? { ...reportRaw } : { channels: [] };
-    const list = Array.isArray(report.channels) ? report.channels : [];
-
-    if (mode === "delete_all_dead") {
-      let deletedCount = 0;
-      for (const ch of list) {
-        if (ch && ch.status === "dead" && !ch.kept && !dis[ch.id]) {
-          dis[ch.id] = { id: ch.id, name: ch.name || "", group: ch.group || "", deletedAt: Date.now() };
-          ch.decision = "deleted";
-          deletedCount++;
-        }
-      }
-      await Promise.all([writeJson(KEY_DISABLED_CHANNELS, dis), writeJson(KEY_CHANNEL_HEALTH, { ...report, channels: list })]);
-      return Response.json({ ok: true, deletedCount, disabledCount: Object.keys(dis).length }, { status: 200, headers: cors });
-    }
-
-    if (!chId) return Response.json({ error: "Identifiant chaîne requis." }, { status: 400, headers: cors });
-    if (mode === "delete") {
-      dis[chId] = { id: chId, name: String(body.name || ""), group: String(body.group || ""), deletedAt: Date.now() };
-      for (const ch of list) {
-        if (ch && ch.id === chId) { ch.decision = "deleted"; ch.kept = false; }
-      }
-    } else if (mode === "keep") {
-      delete dis[chId];
-      for (const ch of list) {
-        if (ch && ch.id === chId) { ch.decision = "kept"; ch.kept = true; }
-      }
-    } else if (mode === "restore") {
-      delete dis[chId];
-      for (const ch of list) {
-        if (ch && ch.id === chId) { delete ch.decision; delete ch.kept; }
-      }
-    } else {
-      return Response.json({ error: "Mode invalide (keep/delete/restore/delete_all_dead)." }, { status: 400, headers: cors });
-    }
-
-    await Promise.all([writeJson(KEY_DISABLED_CHANNELS, dis), writeJson(KEY_CHANNEL_HEALTH, { ...report, channels: list })]);
-    return Response.json({ ok: true, id: chId, mode }, { status: 200, headers: cors });
-  }
-
   return Response.json({ error: "Unknown action" }, { status: 400, headers: cors });
 }
 
@@ -370,6 +219,10 @@ export async function POST(request) {
   }
 
   if (action === "ad_event") {
+    const rl = await checkRateLimitAsync(request, "admin_ad_event", 60, 60_000);
+    if (!rl.ok) {
+      return Response.json({ ok: false, error: "Trop de requêtes." }, { status: 429, headers: cors });
+    }
     const ads = await readJson(ADS_FILE, []);
     const list = Array.isArray(ads) ? ads : [];
     const ad = list.find((a) => a.id === String(body.id || ""));
@@ -382,8 +235,8 @@ export async function POST(request) {
     return Response.json({ ok: true }, { status: 200, headers: cors });
   }
 
-  if (!isAdminAuthorized(request)) {
-    return Response.json({ error: "Accès administrateur requis." }, { status: 401, headers: cors });
+  if (!isAdminRequest(request)) {
+    return Response.json({ error: "Accès administrateur requis." }, { status: 401, headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
   if (action === "grant_sub") {
@@ -463,6 +316,7 @@ export async function POST(request) {
     if (!users[email]) return Response.json({ error: "Utilisateur introuvable." }, { status: 404, headers: cors });
     users[email].banned = Boolean(body.banned);
     await writeJson(USERS_FILE, users);
+    await appendAuditLog({ action: "admin_user_toggle_ban", actor: getClientIp(request), target: email, detail: `banned=${users[email].banned}`, severity: "warn" });
     return Response.json({ ok: true, banned: users[email].banned }, { status: 200, headers: cors });
   }
 
@@ -471,6 +325,7 @@ export async function POST(request) {
     const users = await readJson(USERS_FILE, {});
     delete users[email];
     await writeJson(USERS_FILE, users);
+    await appendAuditLog({ action: "admin_user_delete", actor: getClientIp(request), target: email, severity: "critical" });
     return Response.json({ ok: true }, { status: 200, headers: cors });
   }
 
@@ -529,7 +384,8 @@ export async function POST(request) {
       });
       await writeJson(LEDGER_FILE, list.slice(0, 200));
     }
-    return Response.json({ ok: true, user: users[email] }, { status: 200, headers: cors });
+    await appendAuditLog({ action: "admin_user_grant_vip", actor: getClientIp(request), target: email, detail: `plan=${plan} days=${days}`, severity: "info" });
+    return Response.json({ ok: true, user: sanitizeUserSummary(users[email]) }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
   if (action === "ad_save") {

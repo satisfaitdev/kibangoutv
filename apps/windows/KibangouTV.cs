@@ -115,7 +115,17 @@ namespace KibangouTVDesktop
                 webView.CoreWebView2.NewWindowRequested += (s, ev) =>
                 {
                     ev.Handled = true;
-                    webView.CoreWebView2.Navigate(ev.Uri);
+                    Uri targetUri;
+                    if (Uri.TryCreate(ev.Uri, UriKind.Absolute, out targetUri)
+                        && (targetUri.Scheme == Uri.UriSchemeHttps || targetUri.Scheme == Uri.UriSchemeHttp))
+                    {
+                        string h = targetUri.Host.ToLowerInvariant();
+                        bool trusted = h == "kibangoutv.online" || h.EndsWith(".kibangoutv.online") || h == "accounts.google.com" || h == "saspay.me" || h.EndsWith(".saspay.me");
+                        if (trusted) webView.CoreWebView2.Navigate(ev.Uri);
+                        else {
+                            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ev.Uri) { UseShellExecute = true }); } catch { }
+                        }
+                    }
                 };
                 StreamRelay.ConfigureNetworking();
                 webView.CoreWebView2.AddWebResourceRequestedFilter(StreamRelay.UriFilter, CoreWebView2WebResourceContext.All);

@@ -5,17 +5,26 @@ import { parseEasyplayPlayUrl, resolveEasyplayStream } from "./easyplay.js";
 import { normalizeResolvedPlayback, resolveVavooWithCache } from "./_sources.js";
 import { resolveMobikoraStream } from "./_mobikora.js";
 import { resolveMoviboxLiveChannel } from "./_movibox.js";
+import { buildCorsHeaders, checkRateLimitAsync, isTrustedAppRequest } from "./_security.js";
 
 const CHROME_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS, HEAD");
-  res.setHeader("Access-Control-Allow-Headers", "*");
+  const cors = buildCorsHeaders(req, "GET, POST, OPTIONS, HEAD");
+  for (const [k, v] of Object.entries(cors)) res.setHeader(k, v);
 
   if (req.method === "OPTIONS") {
     return res.status(200).end();
+  }
+
+  if (!isTrustedAppRequest(req)) {
+    return res.status(403).json({ error: "Accès refusé." });
+  }
+
+  const rl = await checkRateLimitAsync(req, "resolve", 90, 60_000);
+  if (!rl.ok) {
+    return res.status(429).json({ error: "Trop de requêtes." });
   }
 
   try {

@@ -2,8 +2,10 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isProductionEnv } from "./_security.js";
 
 const TMP_DIR = process.platform === "win32" ? os.tmpdir() : "/tmp";
+const LOCAL_LOCKS = new Map();
 
 export const KEY_USERS = "kibangou_users";
 export const KEY_WALLETS = "kibangou_wallets";
@@ -18,8 +20,10 @@ export const KEY_WATCHPARTIES = "kibangou_watchparties";
 export const KEY_DYNAMIC_PLANS = "kibangou_dynamic_plans_v2";
 export const KEY_ACTIVE_PROMO = "kibangou_active_promo";
 export const KEY_MOVIBOX_DUBS = "kibangou_movibox_dubs";
+export const KEY_AUDIT_LOGS = "kibangou_audit_logs";
 export const MAX_SHARED_SLOTS = 3;
 const MAX_TXNS = 500;
+const MAX_AUDIT_LOGS = 300;
 
 export const PLAN_FEATURES_CATALOG = Object.freeze([
   { id: "no_ads", label: "Zéro publicité" },
@@ -358,8 +362,88 @@ async function sbReadCollection(creds, key) {
   return { ok: true, empty: false, value: row.value };
 }
 
-export async function storeGet(key, fallback = null) {
+export async function withEntityLock(lockKey, fn, ttlMs = 8000) {
+  const cleanKey = `lock:${String(lockKey || "global").toLowerCase().replace(/[^a-z0-9:_-]/g, "_")}`;
+  const prev = LOCAL_LOCKS.get(cleanKey) || Promise.resolve();
+  let releaseLocal;
+  const current = new Promise((r) => { releaseLocal = r; });
+  LOCAL_LOCKS.set(cleanKey, prev.catch(() => {}).then(() => current));
+  await prev.catch(() => {});
+
+  const creds = getRedisCreds();
+  const lockToken = crypto.randomBytes(8).toString("hex");
+  let acquiredRedis = false;
+  if (creds) {
+    const deadline = Date.now() + 2500;
+    while (Date.now() < deadline) {
+      try {
+        const res = await fetch(creds.url, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${creds.token}`, "Content-Type": "application/json" },
+          body: JSON.stringify(["SET", cleanKey, lockToken, "PX", String(ttlMs), "NX"]),
+          signal: AbortSignal.timeout(1200)
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.result === "OK") {
+            acquiredRedis = true;
+            break;
+          }
+        }
+      } catch {
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 40));
+    }
+  }
+
+  try {
+    return await fn();
+  } finally {
+    if (acquiredRedis && creds) {
+      try {
+        await fetch(creds.url, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${creds.token}`, "Content-Type": "application/json" },
+          body: JSON.stringify(["EVAL", "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end", "1", cleanKey, lockToken]),
+          signal: AbortSignal.timeout(800)
+        });
+      } catch {}
+    }
+    releaseLocal();
+    if (LOCAL_LOCKS.get(cleanKey) === current) LOCAL_LOCKS.delete(cleanKey);
+  }
+}
+
+export async function getStorageHealthStatus() {
   const sb = getSupabaseCreds();
+  const redis = getRedisCreds();
+  let sbOk = false;
+  let redisOk = false;
+  if (sb) {
+    try {
+      const r = await sbRest(sb, "kib_kv_store?select=key&limit=1");
+      sbOk = r.ok;
+    } catch {}
+  }
+  if (redis) {
+    try {
+      const r = await fetch(`${redis.url}/ping`, { headers: { Authorization: `Bearer ${redis.token}` }, signal: AbortSignal.timeout(1500) });
+      redisOk = r.ok;
+    } catch {}
+  }
+  return {
+    supabaseConfigured: Boolean(sb),
+    supabaseHealthy: sbOk,
+    redisConfigured: Boolean(redis),
+    redisHealthy: redisOk,
+    persistent: Boolean(sbOk || redisOk)
+  };
+}
+
+export async function storeGet(key, fallback = null, { strict = false } = {}) {
+  const sb = getSupabaseCreds();
+  let sbErrored = false;
   if (sb) {
     try {
       const sbRes = await sbReadCollection(sb, key);
@@ -374,18 +458,28 @@ export async function storeGet(key, fallback = null) {
         }
         return fallback;
       }
-    } catch {}
+      sbErrored = true;
+    } catch (err) {
+      sbErrored = true;
+      console.error(`[KibangouStore] Supabase read failed (${key}):`, err?.message || err);
+    }
   }
 
   const legacy = await redisGetDirect(key);
   if (legacy.found) return legacy.value;
 
-  try {
-    const file = path.join(TMP_DIR, `${key.replace(/[^a-zA-Z0-9_-]/g, "_")}.json`);
-    if (fs.existsSync(file)) {
-      return JSON.parse(fs.readFileSync(file, "utf-8"));
-    }
-  } catch {}
+  if (strict && isProductionEnv() && isPersistentStoreConfigured() && sbErrored) {
+    throw new Error(`Stockage persistant temporairement indisponible (${key}).`);
+  }
+
+  if (!isProductionEnv() || !isPersistentStoreConfigured()) {
+    try {
+      const file = path.join(TMP_DIR, `${key.replace(/[^a-zA-Z0-9_-]/g, "_")}.json`);
+      if (fs.existsSync(file)) {
+        return JSON.parse(fs.readFileSync(file, "utf-8"));
+      }
+    } catch {}
+  }
   return fallback;
 }
 
@@ -399,7 +493,12 @@ export async function storeSet(key, value, ttlSec = 0) {
       const r = await sbWriteCollection(sb, key, value, ttlSec);
       sbOk = r.ok;
       sbStatus = r.status;
-    } catch {}
+      if (!sbOk) {
+        console.error(`[KibangouStore] Supabase write HTTP ${sbStatus} (${key})`);
+      }
+    } catch (err) {
+      console.error(`[KibangouStore] Supabase write exception (${key}):`, err?.message || err);
+    }
   }
 
   const creds = getRedisCreds();
@@ -421,14 +520,25 @@ export async function storeSet(key, value, ttlSec = 0) {
       });
       redisStatus = res.status;
       redisOk = res.ok;
-    } catch {}
+      if (!redisOk) {
+        console.error(`[KibangouStore] Redis write HTTP ${redisStatus} (${key})`);
+      }
+    } catch (err) {
+      console.error(`[KibangouStore] Redis write exception (${key}):`, err?.message || err);
+    }
   }
 
-  try {
-    const file = path.join(TMP_DIR, `${key.replace(/[^a-zA-Z0-9_-]/g, "_")}.json`);
-    fs.writeFileSync(file, serialized, "utf-8");
-  } catch {}
-  return { ok: sbOk || redisOk, supabaseOk: sbOk, supabaseStatus: sbStatus, redisOk, redisStatus };
+  if (!isProductionEnv() || !isPersistentStoreConfigured()) {
+    try {
+      const file = path.join(TMP_DIR, `${key.replace(/[^a-zA-Z0-9_-]/g, "_")}.json`);
+      fs.writeFileSync(file, serialized, "utf-8");
+    } catch {}
+  }
+  const durableOk = sbOk || redisOk;
+  if (isProductionEnv() && isPersistentStoreConfigured() && !durableOk) {
+    console.error(`[KibangouStore] CRITICAL: Durable persistence failed for key=${key}`);
+  }
+  return { ok: durableOk, supabaseOk: sbOk, supabaseStatus: sbStatus, redisOk, redisStatus };
 }
 
 export async function getUserByEmail(email) {
@@ -545,7 +655,8 @@ export function resolveReferralUpgradeTier(planId, planType, days, amountFcfa) {
 
 export async function creditWalletCoinsIdempotent(email, amount, note, type, ref) {
   const cleanEmail = String(email || "").trim().toLowerCase();
-  if (!cleanEmail || amount <= 0) return false;
+  const cleanAmount = Math.round(Number(amount) || 0);
+  if (!cleanEmail || cleanAmount <= 0) return false;
 
   const now = Date.now();
   const txId = `tx_${now}_${crypto.randomBytes(4).toString("hex")}`;
@@ -557,7 +668,7 @@ export async function creditWalletCoinsIdempotent(email, amount, note, type, ref
         body: {
           p_id: txId,
           p_email: cleanEmail,
-          p_amount: Math.round(Number(amount)),
+          p_amount: cleanAmount,
           p_type: String(type || "reward"),
           p_note: String(note || ""),
           p_ref: ref ? String(ref) : null,
@@ -571,40 +682,146 @@ export async function creditWalletCoinsIdempotent(email, amount, note, type, ref
     } catch {}
   }
 
-  const txns = (await storeGet(KEY_TXNS, [])) || [];
-  if (ref && Array.isArray(txns) && txns.some((t) => t && t.ref === ref)) {
-    return false;
+  return await withEntityLock(`wallet:${cleanEmail}`, async () => {
+    const txns = (await storeGet(KEY_TXNS, [], { strict: true })) || [];
+    if (ref && Array.isArray(txns) && txns.some((t) => t && t.ref === ref)) {
+      return false;
+    }
+
+    const wallets = (await storeGet(KEY_WALLETS, {}, { strict: true })) || {};
+    const wallet = wallets[cleanEmail] || {
+      coins: 0,
+      earned: 0,
+      spent: 0,
+      viewingMinutes: 0,
+      dailyAdsWatched: 0,
+      dailyAdsDate: ""
+    };
+    wallet.coins = Math.max(0, Number(wallet.coins || 0) + cleanAmount);
+    wallet.earned = Math.max(0, Number(wallet.earned || 0) + cleanAmount);
+    wallets[cleanEmail] = wallet;
+    await storeSet(KEY_WALLETS, wallets);
+
+    const list = Array.isArray(txns) ? txns : [];
+    list.unshift({
+      id: txId,
+      email: cleanEmail,
+      type,
+      coins: +cleanAmount,
+      amount: +cleanAmount,
+      note,
+      description: note,
+      ref,
+      ts: now,
+      date: now
+    });
+    await storeSet(KEY_TXNS, list.slice(0, MAX_TXNS));
+    return true;
+  });
+}
+
+export async function debitWalletCoinsIdempotent(email, amount, note, type = "spend", ref = null) {
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  const cleanAmount = Math.round(Number(amount) || 0);
+  if (!cleanEmail || cleanAmount <= 0) {
+    return { ok: false, error: "Montant invalide." };
   }
 
-  const wallets = (await storeGet(KEY_WALLETS, {})) || {};
-  const wallet = wallets[cleanEmail] || {
-    coins: 0,
-    earned: 0,
-    spent: 0,
-    viewingMinutes: 0,
-    dailyAdsWatched: 0,
-    dailyAdsDate: ""
-  };
-  wallet.coins = (wallet.coins || 0) + amount;
-  wallet.earned = (wallet.earned || 0) + amount;
-  wallets[cleanEmail] = wallet;
-  await storeSet(KEY_WALLETS, wallets);
+  const now = Date.now();
+  const txId = `dbt_${now}_${crypto.randomBytes(4).toString("hex")}`;
+  const sb = getSupabaseCreds();
+  if (sb) {
+    try {
+      const res = await sbRest(sb, "rpc/kib_debit_coins_idempotent", {
+        method: "POST",
+        body: {
+          p_id: txId,
+          p_email: cleanEmail,
+          p_amount: cleanAmount,
+          p_type: String(type || "spend"),
+          p_note: String(note || ""),
+          p_ref: ref ? String(ref) : null,
+          p_ts: now
+        }
+      });
+      if (res.ok) {
+        const result = await res.json();
+        if (result && typeof result === "object" && result.ok === true) {
+          return { ok: true, newBalance: Number(result.new_balance ?? result.newBalance ?? 0) };
+        }
+        if (result && typeof result === "object" && result.ok === false) {
+          return { ok: false, duplicate: Boolean(result.duplicate), newBalance: Number(result.new_balance ?? 0), error: result.error || "Solde insuffisant." };
+        }
+      }
+    } catch {}
+  }
 
-  const list = Array.isArray(txns) ? txns : [];
-  list.unshift({
-    id: txId,
-    email: cleanEmail,
-    type,
-    coins: +amount,
-    amount: +amount,
-    note,
-    description: note,
-    ref,
-    ts: now,
-    date: now
+  return await withEntityLock(`wallet:${cleanEmail}`, async () => {
+    const txns = (await storeGet(KEY_TXNS, [], { strict: true })) || [];
+    if (ref && Array.isArray(txns) && txns.some((t) => t && t.ref === ref)) {
+      const wMap = (await storeGet(KEY_WALLETS, {}, { strict: true })) || {};
+      return { ok: false, duplicate: true, newBalance: Number(wMap[cleanEmail]?.coins || 0), error: "Opération déjà exécutée." };
+    }
+
+    const wallets = (await storeGet(KEY_WALLETS, {}, { strict: true })) || {};
+    const wallet = wallets[cleanEmail] || {
+      coins: 0,
+      earned: 0,
+      spent: 0,
+      viewingMinutes: 0,
+      dailyAdsWatched: 0,
+      dailyAdsDate: ""
+    };
+    const curCoins = Math.max(0, Number(wallet.coins || 0));
+    if (curCoins < cleanAmount) {
+      return { ok: false, newBalance: curCoins, error: `Solde insuffisant (${curCoins} coins disponibles).` };
+    }
+
+    wallet.coins = curCoins - cleanAmount;
+    wallet.spent = Math.max(0, Number(wallet.spent || 0) + cleanAmount);
+    wallets[cleanEmail] = wallet;
+    await storeSet(KEY_WALLETS, wallets);
+
+    const list = Array.isArray(txns) ? txns : [];
+    list.unshift({
+      id: txId,
+      email: cleanEmail,
+      type,
+      coins: -cleanAmount,
+      amount: -cleanAmount,
+      note,
+      description: note,
+      ref,
+      ts: now,
+      date: now
+    });
+    await storeSet(KEY_TXNS, list.slice(0, MAX_TXNS));
+    return { ok: true, newBalance: wallet.coins, wallet };
   });
-  await storeSet(KEY_TXNS, list.slice(0, MAX_TXNS));
-  return true;
+}
+
+export async function appendAuditLog({ action, actor = "system", target = "", detail = "", severity = "info" } = {}) {
+  const entry = {
+    id: `aud_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`,
+    action: String(action || "unknown").slice(0, 80),
+    actor: String(actor || "system").slice(0, 120),
+    target: String(target || "").slice(0, 120),
+    detail: String(detail || "").slice(0, 240),
+    severity: ["info", "warn", "critical"].includes(severity) ? severity : "info",
+    ts: Date.now()
+  };
+  try {
+    const existing = (await storeGet(KEY_AUDIT_LOGS, [])) || [];
+    const list = Array.isArray(existing) ? existing : [];
+    list.unshift(entry);
+    await storeSet(KEY_AUDIT_LOGS, list.slice(0, MAX_AUDIT_LOGS));
+  } catch {}
+  return entry;
+}
+
+export async function getAuditLogs(limit = 60) {
+  const existing = (await storeGet(KEY_AUDIT_LOGS, [])) || [];
+  return (Array.isArray(existing) ? existing : []).slice(0, Math.max(1, Math.min(200, Number(limit) || 60)));
 }
 
 export async function recordReferralSignup({ sponsorEmail, newEmail, newName }) {
@@ -1196,109 +1413,116 @@ export async function requestAmbassadorPayout(email, payload = {}) {
     return { ok: true, autoRenewVip: Boolean(payload.enabled) };
   }
 
-  const summary = await getAmbassadorPayoutSummary(cleanEmail);
-  const minFcfa = summary.minThresholdFcfa;
+  return await withEntityLock(`payout:${cleanEmail}`, async () => {
+    const summary = await getAmbassadorPayoutSummary(cleanEmail);
+    const minFcfa = summary.minThresholdFcfa;
 
-  if (mode === "vip_renew") {
-    const neededFcfa = summary.vipMonthlyCostFcfa;
-    if (summary.totalWithdrawableFcfa < neededFcfa) {
+    if (mode === "vip_renew") {
+      const neededFcfa = summary.vipMonthlyCostFcfa;
+      if (summary.totalWithdrawableFcfa < neededFcfa) {
+        return {
+          ok: false,
+          status: 400,
+          error: `Solde insuffisant (${summary.totalWithdrawableFcfa} FCFA disponibles sur ${neededFcfa} FCFA requis pour 30j VIP).`
+        };
+      }
+      const useFcfa = Math.min(summary.availableFcfa, neededFcfa);
+      const remainFcfa = neededFcfa - useFcfa;
+      const coinsNeeded = Math.ceil(remainFcfa / summary.coinValueFcfa);
+
+      if (coinsNeeded > 0) {
+        const debit = await debitWalletCoinsIdempotent(
+          cleanEmail,
+          coinsNeeded,
+          "Renouvellement Ambassadeur VIP 30j",
+          "ambassador_vip_renew",
+          `amb_vip_${cleanEmail}_${Math.floor(Date.now() / 10000)}`
+        );
+        if (!debit.ok) {
+          return { ok: false, status: 400, error: debit.error || "Coins insuffisants pour compléter le renouvellement VIP." };
+        }
+      }
+
+      const users = (await storeGet(KEY_USERS, {})) || {};
+      const now = Date.now();
+      const uRec = users[cleanEmail] || { email: cleanEmail };
+      uRec.noAdsVipUntil = Math.max(now, Number(uRec.noAdsVipUntil || 0)) + 30 * 86400000;
+      users[cleanEmail] = uRec;
+      await storeSet(KEY_USERS, users);
+
+      const payoutsMap = (await storeGet(KEY_AMBASSADOR_PAYOUTS, {})) || {};
+      const list = Array.isArray(payoutsMap[cleanEmail]) ? payoutsMap[cleanEmail] : [];
+      const entry = {
+        id: `vip_${now}_${crypto.randomBytes(3).toString("hex")}`,
+        mode: "vip_renew",
+        fcfaAmount: useFcfa,
+        coinsUsed: coinsNeeded,
+        network: "VIP Sans-Pubs (30 jours)",
+        phone: "-",
+        status: "completed",
+        ts: now
+      };
+      list.unshift(entry);
+      payoutsMap[cleanEmail] = list.slice(0, 50);
+      await storeSet(KEY_AMBASSADOR_PAYOUTS, payoutsMap);
+
+      return { ok: true, entry, noAdsVipUntil: uRec.noAdsVipUntil, summary: await getAmbassadorPayoutSummary(cleanEmail) };
+    }
+
+    const network = String(payload.network || "airtel").trim().slice(0, 32);
+    const phone = String(payload.phone || "").trim().replace(/\s+/g, "").slice(0, 24);
+    if (!phone || phone.length < 7) {
+      return { ok: false, status: 400, error: "Numéro Mobile Money valide requis (ex: 05/06...)." };
+    }
+
+    const requestedFcfa = Math.max(minFcfa, Math.floor(Number(payload.amountFcfa) || summary.totalWithdrawableFcfa));
+    const amountToPayout = Math.min(requestedFcfa, summary.totalWithdrawableFcfa);
+    if (amountToPayout < minFcfa) {
       return {
         ok: false,
         status: 400,
-        error: `Solde insuffisant (${summary.totalWithdrawableFcfa} FCFA disponibles sur ${neededFcfa} FCFA requis pour 30j VIP).`
+        error: `Seuil minimum de retrait non atteint (${amountToPayout} / ${minFcfa} FCFA).`
       };
     }
-    const useFcfa = Math.min(summary.availableFcfa, neededFcfa);
-    const remainFcfa = neededFcfa - useFcfa;
-    const coinsNeeded = Math.ceil(remainFcfa / summary.coinValueFcfa);
 
-    if (coinsNeeded > 0) {
-      const wallets = (await storeGet(KEY_WALLETS, {})) || {};
-      const w = wallets[cleanEmail] || { coins: 0, spent: 0 };
-      if ((w.coins || 0) < coinsNeeded) {
-        return { ok: false, status: 400, error: "Coins insuffisants pour compléter le renouvellement VIP." };
-      }
-      w.coins -= coinsNeeded;
-      w.spent = (w.spent || 0) + coinsNeeded;
-      wallets[cleanEmail] = w;
-      await storeSet(KEY_WALLETS, wallets);
+    const useFcfa = Math.min(summary.availableFcfa, amountToPayout);
+    const remainFcfa = amountToPayout - useFcfa;
+    const coinsNeeded = Math.ceil(remainFcfa / summary.coinValueFcfa);
+    if (coinsNeeded > summary.walletCoins) {
+      return { ok: false, status: 400, error: "Solde coins insuffisant pour ce montant." };
     }
 
-    const users = (await storeGet(KEY_USERS, {})) || {};
-    const now = Date.now();
-    const uRec = users[cleanEmail] || { email: cleanEmail };
-    uRec.noAdsVipUntil = Math.max(now, Number(uRec.noAdsVipUntil || 0)) + 30 * 86400000;
-    users[cleanEmail] = uRec;
-    await storeSet(KEY_USERS, users);
+    if (coinsNeeded > 0) {
+      const debit = await debitWalletCoinsIdempotent(
+        cleanEmail,
+        coinsNeeded,
+        `Retrait Ambassadeur ${amountToPayout} FCFA`,
+        "ambassador_payout",
+        `amb_pay_${cleanEmail}_${Math.floor(Date.now() / 10000)}`
+      );
+      if (!debit.ok) {
+        return { ok: false, status: 400, error: debit.error || "Solde coins insuffisant pour ce montant." };
+      }
+    }
 
+    const now = Date.now();
     const payoutsMap = (await storeGet(KEY_AMBASSADOR_PAYOUTS, {})) || {};
     const list = Array.isArray(payoutsMap[cleanEmail]) ? payoutsMap[cleanEmail] : [];
     const entry = {
-      id: `vip_${now}_${crypto.randomBytes(3).toString("hex")}`,
-      mode: "vip_renew",
-      fcfaAmount: useFcfa,
+      id: `pay_${now}_${crypto.randomBytes(3).toString("hex")}`,
+      mode: "mobile_money",
+      fcfaAmount: amountToPayout,
+      referralFcfaUsed: useFcfa,
       coinsUsed: coinsNeeded,
-      network: "VIP Sans-Pubs (30 jours)",
-      phone: "-",
-      status: "completed",
+      network: /mtn|momo/i.test(network) ? "MTN MoMo" : "Airtel Money",
+      phone,
+      status: "pending",
       ts: now
     };
     list.unshift(entry);
     payoutsMap[cleanEmail] = list.slice(0, 50);
     await storeSet(KEY_AMBASSADOR_PAYOUTS, payoutsMap);
 
-    return { ok: true, entry, noAdsVipUntil: uRec.noAdsVipUntil, summary: await getAmbassadorPayoutSummary(cleanEmail) };
-  }
-
-  const network = String(payload.network || "airtel").trim().slice(0, 32);
-  const phone = String(payload.phone || "").trim().replace(/\s+/g, "").slice(0, 24);
-  if (!phone || phone.length < 7) {
-    return { ok: false, status: 400, error: "Numéro Mobile Money valide requis (ex: 05/06...)." };
-  }
-
-  const requestedFcfa = Math.max(minFcfa, Math.floor(Number(payload.amountFcfa) || summary.totalWithdrawableFcfa));
-  const amountToPayout = Math.min(requestedFcfa, summary.totalWithdrawableFcfa);
-  if (amountToPayout < minFcfa) {
-    return {
-      ok: false,
-      status: 400,
-      error: `Seuil minimum de retrait non atteint (${amountToPayout} / ${minFcfa} FCFA).`
-    };
-  }
-
-  const useFcfa = Math.min(summary.availableFcfa, amountToPayout);
-  const remainFcfa = amountToPayout - useFcfa;
-  const coinsNeeded = Math.ceil(remainFcfa / summary.coinValueFcfa);
-  if (coinsNeeded > summary.walletCoins) {
-    return { ok: false, status: 400, error: "Solde coins insuffisant pour ce montant." };
-  }
-
-  if (coinsNeeded > 0) {
-    const wallets = (await storeGet(KEY_WALLETS, {})) || {};
-    const w = wallets[cleanEmail] || { coins: 0, spent: 0 };
-    w.coins = Math.max(0, (w.coins || 0) - coinsNeeded);
-    w.spent = (w.spent || 0) + coinsNeeded;
-    wallets[cleanEmail] = w;
-    await storeSet(KEY_WALLETS, wallets);
-  }
-
-  const now = Date.now();
-  const payoutsMap = (await storeGet(KEY_AMBASSADOR_PAYOUTS, {})) || {};
-  const list = Array.isArray(payoutsMap[cleanEmail]) ? payoutsMap[cleanEmail] : [];
-  const entry = {
-    id: `pay_${now}_${crypto.randomBytes(3).toString("hex")}`,
-    mode: "mobile_money",
-    fcfaAmount: amountToPayout,
-    referralFcfaUsed: useFcfa,
-    coinsUsed: coinsNeeded,
-    network: /mtn|momo/i.test(network) ? "MTN MoMo" : "Airtel Money",
-    phone,
-    status: "pending",
-    ts: now
-  };
-  list.unshift(entry);
-  payoutsMap[cleanEmail] = list.slice(0, 50);
-  await storeSet(KEY_AMBASSADOR_PAYOUTS, payoutsMap);
-
-  return { ok: true, entry, summary: await getAmbassadorPayoutSummary(cleanEmail) };
+    return { ok: true, entry, summary: await getAmbassadorPayoutSummary(cleanEmail) };
+  });
 }

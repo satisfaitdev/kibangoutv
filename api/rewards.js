@@ -6,8 +6,10 @@ import {
   KEY_WALLETS,
   KEY_TXNS,
   KEY_WATCHPARTIES,
+  appendAuditLog,
   createShareSlotForUser,
   creditWalletCoinsIdempotent,
+  debitWalletCoinsIdempotent,
   getAmbassadorPayoutSummary,
   getReferralStatsForUser,
   getShareStatusForUser,
@@ -17,9 +19,17 @@ import {
   requestAmbassadorPayout,
   revokeShareSlotForUser,
   storeGet,
-  storeSet
+  storeSet,
+  withEntityLock
 } from "./_store.js";
-import { checkRateLimit, verifyHmacToken, buildCorsHeaders } from "./_security.js";
+import {
+  buildCorsHeaders,
+  checkRateLimitAsync,
+  getClientIp,
+  getSessionFromRequest,
+  getTrustedOrigin,
+  isAdminRequest
+} from "./_security.js";
 
 // ─── Clés Redis ───────────────────────────────────────────────────────────────
 const KEY_SESSIONS       = "kibangou_ad_sessions";
@@ -227,22 +237,11 @@ function parseCookies(header) {
 }
 
 function getSession(request) {
-  const cookies = parseCookies(request.headers.get("cookie") || "");
-  const bearer  = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  return verifyHmacToken(cookies[COOKIE_SESSION] || bearer);
+  return getSessionFromRequest(request, COOKIE_SESSION);
 }
 
 function isAdmin(request) {
-  const cookies = parseCookies(request.headers.get("cookie") || "");
-  const adminTok = verifyHmacToken(cookies[ADMIN_COOKIE]);
-  if (adminTok?.role === "admin") return true;
-  const adminEmail = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
-  if (adminEmail) {
-    const uTok = verifyHmacToken(cookies[COOKIE_SESSION]);
-    if (String(uTok?.email || "").toLowerCase() === adminEmail) return true;
-  }
-  const key = request.headers.get("x-internal-key") || "";
-  return Boolean(key && key === (process.env.ADMIN_KEY || ""));
+  return isAdminRequest(request);
 }
 
 function todayUTC() {
@@ -260,22 +259,16 @@ function corsHeaders(req) {
 }
 
 function getOrigin(request) {
-  const url = new URL(request.url, "https://kibangoutv.online");
-  const fwdProto = request.headers.get("x-forwarded-proto");
-  const fwdHost = request.headers.get("x-forwarded-host") || request.headers.get("host");
-  if (fwdHost) {
-    return `${fwdProto || "https"}://${fwdHost}`;
-  }
-  return url.origin;
+  return getTrustedOrigin(request);
 }
 
 async function getWallet(email) {
-  const wallets = await storeGet(KEY_WALLETS, {});
+  const wallets = await storeGet(KEY_WALLETS, {}, { strict: true });
   return wallets[email] || { coins: 0, earned: 0, spent: 0, viewingMinutes: 0, dailyAdsWatched: 0, dailyAdsDate: "" };
 }
 
 async function saveWallet(email, wallet) {
-  const wallets = await storeGet(KEY_WALLETS, {});
+  const wallets = (await storeGet(KEY_WALLETS, {}, { strict: true })) || {};
   wallets[email] = wallet;
   await storeSet(KEY_WALLETS, wallets);
 }
@@ -296,16 +289,9 @@ async function appendTxn(txn) {
 }
 
 async function creditCoins(email, amount, note, type, ref) {
-  const wallet  = await getWallet(email);
-  wallet.coins  = (wallet.coins || 0) + amount;
-  wallet.earned = (wallet.earned || 0) + amount;
-  await saveWallet(email, wallet);
-
-  await appendTxn({
-    id: `tx_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`,
-    email, type, coins: +amount, amount: +amount, note, description: note, ref, ts: Date.now(), date: Date.now()
-  });
-  return wallet.coins;
+  await creditWalletCoinsIdempotent(email, amount, note, type, ref);
+  const w = await getWallet(email);
+  return Number(w.coins || 0);
 }
 
 async function creditMinutes(email, minutes, note, ref) {
@@ -681,13 +667,14 @@ export async function POST(request) {
 
   // 1. ROUTE /api/daily
   if (path.includes("/daily") || sub === "daily") {
-    const rl = checkRateLimit(request, "daily_claim", 10, 60_000);
+    const rl = await checkRateLimitAsync(request, "daily_claim", 10, 60_000);
     if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
 
     const session = getSession(request);
     if (!session?.email) return Response.json({ error: "Connexion requise." }, { status: 401, headers: cors });
 
     const email  = String(session.email).toLowerCase();
+    return await withEntityLock(`daily:${email}`, async () => {
     const daily  = (await storeGet(KEY_DAILY, {})) || {};
     const rec    = daily[email] || { streak: 0, lastClaim: "", lastChest: "", lastClaimAt: 0, lastChestAt: 0 };
     const walletBefore = await getWallet(email);
@@ -783,12 +770,13 @@ export async function POST(request) {
     }
 
     return Response.json({ error: "Action inconnue." }, { status: 400, headers: cors });
+    });
   }
 
   // 2. ROUTE /api/missions
   if (path.includes("/missions") || sub === "missions") {
     if (action === "social_visit") {
-      const rl = checkRateLimit(request, "social_visit", 30, 60_000);
+      const rl = await checkRateLimitAsync(request, "social_visit", 30, 60_000);
       if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
 
       const session = getSession(request);
@@ -810,7 +798,7 @@ export async function POST(request) {
     }
 
     if (action === "claim" || !action) {
-      const rl = checkRateLimit(request, "mission_claim", 20, 60_000);
+      const rl = await checkRateLimitAsync(request, "mission_claim", 20, 60_000);
       if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
 
       const session = getSession(request);
@@ -821,6 +809,8 @@ export async function POST(request) {
       const rawMissionId = body.missionId;
 
       if (!rawMissionId) return Response.json({ error: "missionId requis." }, { status: 400, headers: cors });
+
+      return await withEntityLock(`mission:${email}:${rawMissionId}`, async () => {
 
       const missions = await storeGet(KEY_MISSIONS, DEFAULT_MISSIONS);
       const missionId = rawMissionId === "watch_ad" && !missions.some(m => m.id === "watch_ad") ? "watch_ad_1" : rawMissionId;
@@ -962,6 +952,7 @@ export async function POST(request) {
         },
         { headers: { ...cors, "Cache-Control": "no-store" } }
       );
+      });
     }
 
     if (action === "admin_save") {
@@ -1017,7 +1008,7 @@ export async function POST(request) {
 
   // 4. ROUTE /api/rewards (standard)
   if (action === "ad_session_start") {
-    const rl = checkRateLimit(request, "ad_start", 20, 60_000);
+    const rl = await checkRateLimitAsync(request, "ad_start", 20, 60_000);
     if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
 
     const session = getSession(request);
@@ -1075,7 +1066,7 @@ export async function POST(request) {
   }
 
   if (action === "ad_unlock_minutes") {
-    const rl = checkRateLimit(request, "ad_unlock_minutes", 25, 60_000);
+    const rl = await checkRateLimitAsync(request, "ad_unlock_minutes", 25, 60_000);
     if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
 
     const session = getSession(request);
@@ -1144,7 +1135,7 @@ export async function POST(request) {
   }
 
   if (action === "ad_session_verify") {
-    const rl = checkRateLimit(request, "ad_verify", 25, 60_000);
+    const rl = await checkRateLimitAsync(request, "ad_verify", 25, 60_000);
     if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
 
     const session = getSession(request);
@@ -1258,23 +1249,19 @@ export async function POST(request) {
   }
 
   if (action === "bet_place") {
+    const rl = await checkRateLimitAsync(request, "bet_place", 20, 60_000);
+    if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
     const session = getSession(request);
     if (!session?.email) return Response.json({ error: "Connexion requise pour parier." }, { status: 401, headers: cors });
     const email = String(session.email).toLowerCase();
     const body = await request.json().catch(() => ({}));
     const { stake, selections, totalOdds, ticketId } = body;
-    const stakeCoins = Math.max(1, Number(stake) || 10);
-
-    const wallet = await getWallet(email);
-    if ((wallet.coins || 0) < stakeCoins) {
-      return Response.json({ error: `Solde insuffisant (${wallet.coins || 0} coins disponibles).`, balance: wallet.coins || 0 }, { status: 400, headers: cors });
+    const stakeCoins = Math.floor(Number(stake));
+    if (!Number.isFinite(stakeCoins) || stakeCoins < 1 || stakeCoins > 100000) {
+      return Response.json({ error: "Mise invalide." }, { status: 400, headers: cors });
     }
 
-    wallet.coins = (wallet.coins || 0) - stakeCoins;
-    wallet.spent = (wallet.spent || 0) + stakeCoins;
-    await saveWallet(email, wallet);
-
-    const tId = ticketId || `ticket_${Date.now()}`;
+    const tId = String(ticketId || `ticket_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`).slice(0, 64);
     const cleanSelections = Array.isArray(selections)
       ? selections.slice(0, 20).map((s) => ({
           matchId: String(s?.matchId || ""),
@@ -1283,13 +1270,18 @@ export async function POST(request) {
           league: String(s?.league || "Football").slice(0, 60),
           pick: String(s?.pick || "home"),
           pickLabel: String(s?.pickLabel || "").slice(0, 80),
-          odds: Number(s?.odds) || 1.85
+          odds: Math.max(1.01, Math.min(100, Number(s?.odds) || 1.85))
         }))
       : [];
     const selCount = cleanSelections.length || 1;
-    const totalOddsNum = Number(totalOdds) || cleanSelections.reduce((a, c) => a * (c.odds || 1), 1) || 1;
+    const totalOddsNum = Math.max(1.01, Math.min(500, Number(totalOdds) || cleanSelections.reduce((a, c) => a * (c.odds || 1), 1) || 1));
     const potentialGain = Math.round(stakeCoins * totalOddsNum);
     const note = `Pari sportif #${tId.slice(-6)} (${selCount} match${selCount > 1 ? 's' : ''} • Cote ${totalOddsNum.toFixed(2)})`;
+
+    const debit = await debitWalletCoinsIdempotent(email, stakeCoins, note, "bet_placed", `bet_${email}_${tId}`);
+    if (!debit.ok) {
+      return Response.json({ error: debit.error || "Solde insuffisant.", balance: debit.newBalance || 0 }, { status: debit.duplicate ? 409 : 400, headers: cors });
+    }
 
     const ticketsMap = (await storeGet(KEY_BET_TICKETS, {})) || {};
     const userTickets = Array.isArray(ticketsMap[email]) ? ticketsMap[email] : [];
@@ -1306,29 +1298,17 @@ export async function POST(request) {
     ticketsMap[email] = userTickets.slice(0, 80);
     await storeSet(KEY_BET_TICKETS, ticketsMap);
 
-    await appendTxn({
-      id: `bet_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`,
-      email,
-      type: "bet_placed",
-      coins: -stakeCoins,
-      amount: -stakeCoins,
-      note,
-      description: note,
-      ts: Date.now(),
-      date: Date.now()
-    });
-
     return Response.json({
       ok: true,
       success: true,
-      newBalance: wallet.coins,
+      newBalance: debit.newBalance,
       ticketId: tId,
       ticket: newTicket
     }, { headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
   if (action === "ambassador_withdraw") {
-    const rl = checkRateLimit(request, "ambassador_withdraw", 10, 60_000);
+    const rl = await checkRateLimitAsync(request, "ambassador_withdraw", 10, 60_000);
     if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
     const session = getSession(request);
     if (!session?.email) return Response.json({ error: "Connexion requise." }, { status: 401, headers: cors });
@@ -1340,7 +1320,7 @@ export async function POST(request) {
   }
 
   if (action === "watchparty_create" || action === "watchparty_sync" || action === "watchparty_chat") {
-    const rl = checkRateLimit(request, "watchparty", 60, 60_000);
+    const rl = await checkRateLimitAsync(request, "watchparty", 60, 60_000);
     if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
     const body = await request.json().catch(() => ({}));
     const session = getSession(request);
@@ -1511,7 +1491,7 @@ export async function POST(request) {
   }
 
   if (action === "redeem") {
-    const rl = checkRateLimit(request, "redeem", 10, 60_000);
+    const rl = await checkRateLimitAsync(request, "redeem", 10, 60_000);
     if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
 
     const session = getSession(request);
@@ -1528,13 +1508,13 @@ export async function POST(request) {
 
     if (!rate) return Response.json({ error: "Montant invalide dans la grille.", validRates: cfg.conversionRates }, { status: 400, headers: cors });
 
-    const wallet = await getWallet(email);
-    if ((wallet.coins || 0) < coins) {
-      return Response.json({ error: `Solde insuffisant (${wallet.coins} coins disponibles).`, balance: wallet.coins }, { status: 400, headers: cors });
+    const idemRef = body.idempotencyKey ? `rdm_${email}_${String(body.idempotencyKey).slice(0, 48)}` : null;
+    const debit = await debitWalletCoinsIdempotent(email, coins, `Conversion ${coins} coins → ${rate.minutes} min`, "redeem", idemRef);
+    if (!debit.ok) {
+      return Response.json({ error: debit.error || "Solde insuffisant.", balance: debit.newBalance || 0 }, { status: debit.duplicate ? 409 : 400, headers: cors });
     }
 
-    wallet.coins          = wallet.coins - coins;
-    wallet.spent          = (wallet.spent || 0) + coins;
+    const wallet = await getWallet(email);
     wallet.viewingMinutes = (wallet.viewingMinutes || 0) + rate.minutes;
     await saveWallet(email, wallet);
 
@@ -1546,18 +1526,13 @@ export async function POST(request) {
       await storeSet(KEY_USERS, users);
     }
 
-    await appendTxn({
-      id: `rdm_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`,
-      email, type: "redeem", coins: -coins, note: `Conversion ${coins} coins → ${rate.minutes} min`, ts: Date.now()
-    });
-
     return Response.json(
       {
         ok: true,
         success: true,
         coinsSpent:        coins,
         minutesAdded:      rate.minutes,
-        newBalance:        wallet.coins,
+        newBalance:        debit.newBalance,
         newViewingMinutes: wallet.viewingMinutes,
         newAdFreeUntil
       },
@@ -1566,7 +1541,7 @@ export async function POST(request) {
   }
 
   if (action === "share_create") {
-    const rl = checkRateLimit(request, "share_create", 10, 60_000);
+    const rl = await checkRateLimitAsync(request, "share_create", 10, 60_000);
     if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
 
     const session = getSession(request);
@@ -1588,7 +1563,7 @@ export async function POST(request) {
   }
 
   if (action === "share_redeem") {
-    const rl = checkRateLimit(request, "share_redeem", 10, 60_000);
+    const rl = await checkRateLimitAsync(request, "share_redeem", 10, 60_000);
     if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
 
     const session = getSession(request);
@@ -1606,7 +1581,7 @@ export async function POST(request) {
   }
 
   if (action === "share_revoke") {
-    const rl = checkRateLimit(request, "share_revoke", 15, 60_000);
+    const rl = await checkRateLimitAsync(request, "share_revoke", 15, 60_000);
     if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
 
     const session = getSession(request);
@@ -1621,7 +1596,7 @@ export async function POST(request) {
   }
 
   if (action === "referral_apply") {
-    const rl = checkRateLimit(request, "referral_apply", 10, 60_000);
+    const rl = await checkRateLimitAsync(request, "referral_apply", 10, 60_000);
     if (!rl.ok) return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: cors });
 
     const session = getSession(request);
@@ -1677,30 +1652,18 @@ export async function POST(request) {
     if (!isAdmin(request)) return Response.json({ error: "Non autorisé." }, { status: 403, headers: cors });
 
     const body   = await request.json().catch(() => ({}));
-    const email  = String(body.email || "").toLowerCase();
-    const amount = Number(body.amount) || 0;
+    const email  = String(body.email || "").trim().toLowerCase();
+    const amount = Math.round(Number(body.amount) || 0);
     const note   = String(body.note || "Récompense").slice(0, 120);
     const type   = String(body.type || "reward").slice(0, 32);
     const ref    = String(body.ref || "").slice(0, 64);
 
-    if (!email || amount <= 0) return Response.json({ error: "email et amount requis." }, { status: 400, headers: cors });
+    if (!email || amount <= 0 || amount > 500000) return Response.json({ error: "email et amount valides requis." }, { status: 400, headers: cors });
 
-    if (ref) {
-      const existing = ((await storeGet(KEY_TXNS, [])) || []).find(t => t.ref === ref);
-      if (existing) return Response.json({ ok: true, alreadyCredited: true, balance: (await getWallet(email)).coins }, { headers: cors });
-    }
-
-    const wallet = await getWallet(email);
-    wallet.coins  = (wallet.coins || 0) + amount;
-    wallet.earned = (wallet.earned || 0) + amount;
-    await saveWallet(email, wallet);
-
-    await appendTxn({
-      id: `cr_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`,
-      email, type, coins: +amount, note, ref, ts: Date.now()
-    });
-
-    return Response.json({ ok: true, coinsAdded: amount, newBalance: wallet.coins }, { headers: cors });
+    const credited = await creditWalletCoinsIdempotent(email, amount, note, type, ref || null);
+    const w = await getWallet(email);
+    await appendAuditLog({ action: "admin_credit_coins", actor: getClientIp(request), target: email, detail: `+${amount} (${note})`, severity: "info" });
+    return Response.json({ ok: true, alreadyCredited: !credited, coinsAdded: credited ? amount : 0, newBalance: w.coins }, { headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
   return Response.json({ error: "Action inconnue." }, { status: 400, headers: cors });

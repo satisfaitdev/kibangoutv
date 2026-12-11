@@ -12,6 +12,7 @@ node_modules/
 apps/windows/wv2/
 .vercel
 .env*
+!.env.example
 
 .playwright-mcp/
 

@@ -6,8 +6,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/975685108",
       "images": {
-        "logo": "/assets/channels/c8.png",
-        "poster": "/assets/channels/c8.png"
+        "logo": "/assets/channels/c8.webp",
+        "poster": "/assets/channels/c8.webp"
       },
       "tags": [
         "Divertissement",
@@ -20,8 +20,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3408455707",
       "images": {
-        "logo": "/assets/channels/tv5-monde.png",
-        "poster": "/assets/channels/tv5-monde.png"
+        "logo": "/assets/channels/tv5-monde.webp",
+        "poster": "/assets/channels/tv5-monde.webp"
       },
       "tags": [
         "Francophonie",
@@ -63,8 +63,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3794086467",
       "images": {
-        "logo": "/assets/channels/tfx.png",
-        "poster": "/assets/channels/tfx.png"
+        "logo": "/assets/channels/tfx.webp",
+        "poster": "/assets/channels/tfx.webp"
       },
       "tags": [
         "Divertissement",
@@ -77,8 +77,8 @@
       "type": "live",
       "url": "https://africa24.vedge.infomaniak.com/livecast/ik:africa24/manifest.m3u8",
       "images": {
-        "logo": "/assets/channels/voxafrica.jpg",
-        "poster": "/assets/channels/voxafrica.jpg"
+        "logo": "/assets/channels/voxafrica.webp",
+        "poster": "/assets/channels/voxafrica.webp"
       },
       "tags": [
         "Afrique",
@@ -105,8 +105,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/1334669376",
       "images": {
-        "logo": "/assets/channels/tf1.png",
-        "poster": "/assets/channels/tf1.png"
+        "logo": "/assets/channels/tf1.webp",
+        "poster": "/assets/channels/tf1.webp"
       },
       "tags": [
         "Généraliste",
@@ -119,8 +119,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3118025835",
       "images": {
-        "logo": "/assets/channels/france-2.png",
-        "poster": "/assets/channels/france-2.png"
+        "logo": "/assets/channels/france-2.webp",
+        "poster": "/assets/channels/france-2.webp"
       },
       "tags": [
         "Généraliste",
@@ -133,8 +133,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/1970490613",
       "images": {
-        "logo": "/assets/channels/france-3.png",
-        "poster": "/assets/channels/france-3.png"
+        "logo": "/assets/channels/france-3.webp",
+        "poster": "/assets/channels/france-3.webp"
       },
       "tags": [
         "Généraliste",
@@ -147,8 +147,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3813068770",
       "images": {
-        "logo": "/assets/channels/m6.png",
-        "poster": "/assets/channels/m6.png"
+        "logo": "/assets/channels/m6.webp",
+        "poster": "/assets/channels/m6.webp"
       },
       "tags": [
         "Généraliste",
@@ -175,8 +175,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/874035777",
       "images": {
-        "logo": "/assets/channels/j-one.png",
-        "poster": "/assets/channels/j-one.png"
+        "logo": "/assets/channels/j-one.webp",
+        "poster": "/assets/channels/j-one.webp"
       },
       "tags": [
         "Anime & Manga",
@@ -189,8 +189,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/4228507215",
       "images": {
-        "logo": "/assets/channels/tmc.png",
-        "poster": "/assets/channels/tmc.png"
+        "logo": "/assets/channels/tmc.webp",
+        "poster": "/assets/channels/tmc.webp"
       },
       "tags": [
         "Divertissement",
@@ -203,8 +203,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/401237472",
       "images": {
-        "logo": "/assets/channels/mangas.png",
-        "poster": "/assets/channels/mangas.png"
+        "logo": "/assets/channels/mangas.webp",
+        "poster": "/assets/channels/mangas.webp"
       },
       "tags": [
         "Animation Japonaise",
@@ -217,8 +217,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3631271424",
       "images": {
-        "logo": "/assets/channels/ab1.png",
-        "poster": "/assets/channels/ab1.png"
+        "logo": "/assets/channels/ab1.webp",
+        "poster": "/assets/channels/ab1.webp"
       },
       "tags": [
         "Séries & Catch",
@@ -231,8 +231,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/621108426",
       "images": {
-        "logo": "/assets/channels/arte.png",
-        "poster": "/assets/channels/arte.png"
+        "logo": "/assets/channels/arte.webp",
+        "poster": "/assets/channels/arte.webp"
       },
       "tags": [
         "Culture",
@@ -245,8 +245,8 @@
       "type": "live",
       "url": "https://www.vavoo.to/live/play/3004974450",
       "images": {
-        "logo": "/assets/channels/france-5.png",
-        "poster": "/assets/channels/france-5.png"
+        "logo": "/assets/channels/france-5.webp",
+        "poster": "/assets/channels/france-5.webp"
       },
       "tags": [
         "Société & Docs",

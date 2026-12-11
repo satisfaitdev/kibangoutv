@@ -6,6 +6,7 @@ import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 import ipaddress
 import shutil
+import socket
 import subprocess
 import tempfile
 import threading
@@ -535,6 +536,20 @@ def resolve_vavoo_cached(upstream_url, is_live=False, bypass_cache=False):
     return status, parsed, None, False
 
 
+def _is_blocked_ip_str(ip_str):
+    try:
+        ip = ipaddress.ip_address(str(ip_str).split("%", 1)[0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
+            return True
+        if isinstance(ip, ipaddress.IPv4Address) and ip in ipaddress.ip_network("100.64.0.0/10"):
+            return True
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+            return _is_blocked_ip_str(str(ip.ipv4_mapped))
+        return False
+    except ValueError:
+        return True
+
+
 def validate_public_stream_url(raw_url):
     target = str(raw_url or "").strip()
     if not target:
@@ -547,18 +562,52 @@ def validate_public_stream_url(raw_url):
         parsed = urllib.parse.urlparse(target)
     except Exception:
         return None
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+    if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
         return None
-    host = parsed.hostname.lower()
-    if host in ("localhost", "0.0.0.0", "::1") or host.endswith(".local"):
+    host = parsed.hostname.lower().strip("[]").rstrip(".")
+    if (
+        not host
+        or host in ("localhost", "localhost.localdomain", "0.0.0.0", "::1", "metadata", "metadata.goog", "metadata.google.internal", "instance-data")
+        or host.endswith((".local", ".localhost", ".internal", ".home.arpa"))
+        or re.match(r"^\d+$", host)
+        or re.match(r"^0x[0-9a-f]+$", host, re.I)
+    ):
         return None
     try:
         ip = ipaddress.ip_address(host)
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+        if _is_blocked_ip_str(str(ip)):
             return None
+        return target
     except ValueError:
         pass
+    try:
+        infos = socket.getaddrinfo(host, None)
+        if not infos:
+            return None
+        for info in infos:
+            addr = info[4][0]
+            if _is_blocked_ip_str(addr):
+                return None
+    except Exception:
+        return None
     return target
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not validate_public_stream_url(newurl):
+            raise urllib.error.HTTPError(newurl, 403, "Blocked redirect target (SSRF)", headers, None)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_SAFE_OPENER = urllib.request.build_opener(_SafeRedirectHandler())
+
+
+def safe_urlopen(req, timeout=20):
+    target = req.full_url if isinstance(req, urllib.request.Request) else str(req)
+    if not validate_public_stream_url(target):
+        raise ValueError("URL cible bloquée (protection SSRF).")
+    return _SAFE_OPENER.open(req, timeout=timeout)
 
 
 def normalize_quality_id(raw_q):
@@ -835,11 +884,26 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=DIRECTORY, **kwargs)
 
+    def _allowed_cors_origin(self):
+        origin = self.headers.get("Origin", "").strip()
+        if not origin:
+            return "https://kibangoutv.online"
+        try:
+            u = urllib.parse.urlparse(origin)
+            h = (u.hostname or "").lower()
+            if h in ("kibangoutv.online", "www.kibangoutv.online", "localhost", "127.0.0.1") or h.endswith(".kibangoutv.online") or (h.endswith(".pages.dev") and "kibangou" in h) or (h.endswith(".onrender.com") and "kibangou" in h):
+                return origin
+        except Exception:
+            pass
+        return "https://kibangoutv.online"
+
     def end_headers(self):
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Origin", self._allowed_cors_origin())
+        self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS, HEAD")
-        self.send_header("Access-Control-Allow-Headers", "*")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Proxy-Headers, X-Requested-With, X-Installation-Token, X-Device-Id, X-Internal-Key, X-Admin-Totp")
         self.send_header("Access-Control-Expose-Headers", "*")
+        self.send_header("Access-Control-Allow-Credentials", "true")
         super().end_headers()
 
     def do_OPTIONS(self):
@@ -1018,21 +1082,21 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         try:
             req = urllib.request.Request(target_url, headers=headers, method=method)
             try:
-                resp = urllib.request.urlopen(req, timeout=25)
+                resp = safe_urlopen(req, timeout=25)
             except urllib.error.HTTPError as head_err:
                 if method == "HEAD" and head_err.code in (403, 405, 501):
                     probe_hdrs = dict(headers)
                     probe_hdrs["Range"] = "bytes=0-0"
                     probe_req = urllib.request.Request(target_url, headers=probe_hdrs, method="GET")
-                    resp = urllib.request.urlopen(probe_req, timeout=25)
+                    resp = safe_urlopen(probe_req, timeout=25)
                 elif head_err.code in (502, 503, 504):
                     time.sleep(0.3)
-                    resp = urllib.request.urlopen(req, timeout=25)
+                    resp = safe_urlopen(req, timeout=25)
                 else:
                     raise
             except (urllib.error.URLError, TimeoutError, ConnectionResetError):
                 time.sleep(0.3)
-                resp = urllib.request.urlopen(req, timeout=25)
+                resp = safe_urlopen(req, timeout=25)
 
             with resp:
                 final_url = resp.geturl() or target_url
@@ -1391,7 +1455,18 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 pass
 
     def forward_proxy(self, method="GET", body=None, fallback_to_logo=False):
-        target_url = self.clean_target_url(self.path)
+        target_url = validate_public_stream_url(self.clean_target_url(self.path))
+        if not target_url:
+            if fallback_to_logo:
+                self.serve_fallback_logo()
+                return
+            err_bytes = json.dumps({"error": "URL cible invalide ou bloquée (protection SSRF)."}).encode("utf-8")
+            self.send_response(400)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(err_bytes)))
+            self.end_headers()
+            self.wfile.write(err_bytes)
+            return
 
         try:
             if method == "GET" and ("/live/resolve" in target_url or "/vod/resolve" in target_url):
@@ -1445,7 +1520,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
             req = urllib.request.Request(target_url, data=body, headers=headers, method=method)
 
-            with urllib.request.urlopen(req, timeout=20) as resp:
+            with safe_urlopen(req, timeout=20) as resp:
                 final_url = resp.geturl() or target_url
                 ctype = resp.headers.get("Content-Type", "")
                 is_m3u8 = final_url.split("?", 1)[0].lower().endswith(".m3u8") or target_url.split("?", 1)[0].lower().endswith(".m3u8") or "mpegurl" in ctype.lower()
@@ -1594,8 +1669,37 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(err_bytes)
 
+    def _is_forbidden_static_path(self, raw_path):
+        clean = urllib.parse.unquote(raw_path.split("?", 1)[0]).replace("\\", "/").lower()
+        segs = [s for s in clean.split("/") if s]
+        if any(s.startswith(".") for s in segs):
+            return True
+        if segs and segs[0] in ("scripts", "supabase", "node_modules", "apps", "docs", "tests", "workers"):
+            return True
+        if len(segs) >= 2 and segs[0] == "api" and (
+            segs[1].startswith("_") or clean.endswith((".js", ".mjs", ".ts", ".json", ".map"))
+        ):
+            return True
+        if clean.endswith((".py", ".env", ".keystore", ".pem", ".key", ".p12", ".jks", ".sql", ".log", ".bak")):
+            return True
+        return False
+
     def do_GET(self):
         clean_path = self.path.split("?", 1)[0].rstrip("/")
+        if self._is_forbidden_static_path(clean_path):
+            self.send_response(403)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if clean_path == "/api/health":
+            payload = json.dumps({"ok": True, "service": "kibangoutv", "ts": int(time.time())}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
         if clean_path == "/api/branded-download" or clean_path.startswith("/api/branded-download/"):
             self.handle_branded_download()
             return
@@ -2071,15 +2175,40 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.wfile.write(out_bytes)
             return
 
+        if self.path.startswith("/api/"):
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+
         super().do_GET()
 
     def do_HEAD(self):
+        clean_path = self.path.split("?", 1)[0].rstrip("/")
+        if self._is_forbidden_static_path(clean_path):
+            self.send_response(403)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if clean_path == "/api/health":
+            payload = json.dumps({"ok": True, "service": "kibangoutv", "ts": int(time.time())}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
         if self.path.startswith("/api/live-ts/"):
             self.handle_live_ts("HEAD")
             return
 
         if self.path.startswith("/api/stream"):
             self.handle_stream("HEAD")
+        elif self.path.startswith("/api/"):
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
         else:
             super().do_HEAD()
 

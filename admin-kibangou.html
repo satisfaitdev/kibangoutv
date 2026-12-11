@@ -34,7 +34,7 @@
       border: 1px solid var(--border); background: var(--surface); color: var(--text);
       text-decoration: none; font-size: 0.88rem; font-weight: 600; cursor: pointer;
     }
-    .tab-btn.active, .btn-primary { background: var(--accent); color: #07120B; border-color: var(--accent); }
+    .tab-btn.active, .btn-primary { background: var(--accent); color: #FFFFFF; border-color: var(--accent); }
     .btn-danger { background: rgba(239, 68, 68, 0.15); color: #F87171; border-color: rgba(239, 68, 68, 0.35); }
     main { max-width: 1180px; margin: 0 auto; padding: 28px 20px 64px; }
     .gate { max-width: 420px; margin: 60px auto; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 28px; display: flex; flex-direction: column; gap: 14px; }
@@ -82,7 +82,8 @@
       <h1 style="font-family:'Space Grotesk',sans-serif;font-size:1.35rem;">Administration KibangouTV</h1>
       <p style="color:var(--muted);font-size:0.9rem;">Espace strictement privé : Analytics, Utilisateurs &amp; Publicités.</p>
       <form id="admin-unlock-form" style="display:flex;flex-direction:column;gap:12px;">
-        <input type="password" id="admin-key-input" placeholder="Clé administrateur" required>
+        <input type="password" id="admin-key-input" placeholder="Clé administrateur" required autocomplete="current-password">
+        <input type="text" id="admin-totp-input" placeholder="Code MFA (6 chiffres)" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="one-time-code" style="display:none;">
         <div class="err" id="admin-err"></div>
         <button type="submit" class="btn btn-primary" style="justify-content:center;">Déverrouiller</button>
       </form>
@@ -856,6 +857,7 @@
     }
 
     async function deleteUser(email) {
+      if (!confirm(`Confirmer la suppression définitive du compte ${email} ? Cette action est irréversible.`)) return;
       await fetch("/api/admin?action=user_delete", {
         method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
         body: JSON.stringify({ email })
@@ -1067,16 +1069,29 @@
       }
     });
 
+    fetch("/api/telemetry?action=auth_meta", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        const totpEl = document.getElementById("admin-totp-input");
+        if (totpEl && d?.mfaRequired) totpEl.style.display = "block";
+      }).catch(() => {});
+
     document.getElementById("admin-unlock-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const errEl = document.getElementById("admin-err");
       errEl.textContent = "";
+      const totpEl = document.getElementById("admin-totp-input");
       const res = await fetch("/api/telemetry?action=unlock", {
         method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
-        body: JSON.stringify({ key: document.getElementById("admin-key-input").value })
+        body: JSON.stringify({
+          key: document.getElementById("admin-key-input").value,
+          totp: totpEl ? totpEl.value.trim() : ""
+        })
       });
+      const j = await res.json().catch(() => ({}));
       if (!res.ok) {
-        errEl.textContent = "Clé administrateur incorrecte.";
+        if (totpEl && j?.mfaRequired) totpEl.style.display = "block";
+        errEl.textContent = j?.error || "Clé administrateur incorrecte.";
         return;
       }
       refreshAll();
@@ -1189,6 +1204,7 @@
     }
 
     async function deleteAllDeadChannels() {
+      if (!confirm("Confirmer la suppression de toutes les chaînes détectées comme mortes ?")) return;
       const r = await fetch("/api/admin?action=channel_health_action", {
         method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
         body: JSON.stringify({ mode: "delete_all_dead" })

@@ -3,7 +3,7 @@
    Network-First pour App Shell/Catalogs & Pass-through Streaming
    ======================================================== */
 
-const CACHE_NAME = "kibangoutv-core-v2.37.12";
+const CACHE_NAME = "kibangoutv-core-v2.38.0";
 const ICON_ASSETS = [
   "/logo.webp",
   "/assets/splash/logo-main.webp",
@@ -78,7 +78,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (ICON_ASSETS.includes(url.pathname) || url.pathname.endsWith(".png") || url.pathname.endsWith(".svg")) {
+  if (ICON_ASSETS.includes(url.pathname) || url.pathname.endsWith(".webp") || url.pathname.endsWith(".png") || url.pathname.endsWith(".svg")) {
     event.respondWith(
       caches.match(req).then((cached) => {
         const net = fetch(req).then((networkRes) => {

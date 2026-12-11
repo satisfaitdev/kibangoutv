@@ -3,6 +3,7 @@ import {
   KEY_LEDGER,
   KEY_SYNC,
   KEY_USERS,
+  appendAuditLog,
   getActivePromoConfig,
   getActiveSharedAccessForMember,
   getDynamicPlansList,
@@ -19,22 +20,33 @@ import {
   storeGet,
   storeSet
 } from "./_store.js";
-import { buildCorsHeaders, checkRateLimit, signHmacToken, verifyHmacToken } from "./_security.js";
+import {
+  buildCorsHeaders,
+  checkRateLimitAsync,
+  getClientIp,
+  getTrustedOrigin,
+  getUserRoles,
+  signHmacToken,
+  verifyHmacToken
+} from "./_security.js";
 
 const COOKIE_NAME = "kibangou_session";
 const SESSION_TTL_SEC = 60 * 60 * 24 * 30; // 30 jours
+const RESET_TTL_MS = 15 * 60 * 1000;
+const LOGIN_FAIL_MAX = 5;
+const LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
 
 function getMaxScreens(uRec, sharedAccess = null) {
   const tierInfo = getUserSubscriptionTier(uRec, sharedAccess);
   return Math.max(1, Number(tierInfo.maxScreens) || 1);
 }
 
-function signToken(payloadObj) {
-  return signHmacToken(payloadObj);
+function signToken(payloadObj, opts = {}) {
+  return signHmacToken(payloadObj, { aud: "kibangoutv-app", ...opts });
 }
 
-function verifyToken(token) {
-  return verifyHmacToken(token);
+function verifyToken(token, opts = {}) {
+  return verifyHmacToken(token, { expectedAud: "kibangoutv-app", allowLegacyNoAud: true, ...opts });
 }
 
 function summarizeUserAgent(ua = "") {
@@ -149,12 +161,20 @@ async function saveUsers(users) {
 }
 
 function hashPassword(password, salt = crypto.randomBytes(16).toString("hex")) {
-  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
-  return `${salt}:${derived}`;
+  const derived = crypto.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 }).toString("hex");
+  return `scrypt$${salt}$${derived}`;
 }
 
 function verifyPassword(password, storedHash) {
-  const [salt, keyHex] = String(storedHash || "").split(":");
+  const raw = String(storedHash || "");
+  if (raw.startsWith("scrypt$")) {
+    const [, salt, keyHex] = raw.split("$");
+    if (!salt || !keyHex) return false;
+    const derived = crypto.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 });
+    const keyBuf = Buffer.from(keyHex, "hex");
+    return derived.length === keyBuf.length && crypto.timingSafeEqual(derived, keyBuf);
+  }
+  const [salt, keyHex] = raw.split(":");
   if (!salt || !keyHex) return false;
   const derived = crypto.scryptSync(password, salt, 64);
   const keyBuf = Buffer.from(keyHex, "hex");
@@ -177,13 +197,7 @@ function applyReferralReward(users, newEmail, refCode) {
 }
 
 function getOrigin(request) {
-  const url = new URL(request.url, "https://kibangoutv.online");
-  const fwdProto = request.headers.get("x-forwarded-proto");
-  const fwdHost = request.headers.get("x-forwarded-host") || request.headers.get("host");
-  if (fwdHost) {
-    return `${fwdProto || "https"}://${fwdHost}`;
-  }
-  return url.origin;
+  return getTrustedOrigin(request);
 }
 
 const ALLOWED_BILLING_CURRENCIES = new Set(["XAF", "XOF", "CDF", "USD", "EUR", "NGN", "GHS", "KES", "UGX", "TZS", "RWF"]);
@@ -251,6 +265,7 @@ function buildPublicUser(email, uRec, baseMeta = {}, sharedAccess = null) {
     maxProfiles: tierInfo.maxProfiles || 1,
     promoGranted: uRec.promoGranted || null,
     canShare: tierInfo.canShare,
+    roles: Array.from(getUserRoles(uRec)),
     hasAdultPin: Boolean(uRec.adultParental?.pin),
     adultPinEnabled: uRec.adultParental ? uRec.adultParental.enabled !== false : true,
     billingPrefs: normalizeBillingPrefs(uRec.billingPrefs),
@@ -439,7 +454,7 @@ export async function GET(request) {
   }
 
   if (action === "tv_pair_init") {
-    const rl = checkRateLimit(request, "tv_pair_init", 20, 60_000);
+    const rl = await checkRateLimitAsync(request, "tv_pair_init", 20, 60_000);
     if (!rl.ok) {
       return Response.json({ error: "Trop de requêtes." }, { status: 429, headers: { ...cors, "Retry-After": String(rl.retryAfterSec) } });
     }
@@ -651,7 +666,7 @@ export async function POST(request) {
     return Response.json({ ok: true }, { status: 200, headers: cors });
   }
 
-  const rlAuth = checkRateLimit(request, `auth_${action}`, 15, 60_000);
+  const rlAuth = await checkRateLimitAsync(request, `auth_${action}`, 15, 60_000);
   if (!rlAuth.ok) {
     return Response.json(
       { error: "Trop de tentatives. Réessayez dans une minute." },
@@ -660,6 +675,74 @@ export async function POST(request) {
   }
 
   const body = await request.json().catch(() => null);
+
+  if (action === "forgot_password") {
+    const emailReq = String(body?.email || "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailReq)) {
+      return Response.json({ error: "Adresse e-mail invalide." }, { status: 400, headers: cors });
+    }
+    const resendKey = String(process.env.RESEND_API_KEY || "").trim();
+    const webhookUrl = String(process.env.MAIL_WEBHOOK_URL || "").trim();
+    if (!resendKey && !webhookUrl) {
+      return Response.json(
+        { ok: false, configured: false, error: "Service d'envoi d'e-mail (RESEND_API_KEY) non configuré côté serveur." },
+        { status: 503, headers: { ...cors, "Cache-Control": "no-store" } }
+      );
+    }
+    const users = await loadUsers();
+    if (users[emailReq] && !users[emailReq].banned) {
+      const resetCode = crypto.randomBytes(16).toString("hex");
+      const tokenHash = crypto.createHash("sha256").update(resetCode).digest("hex");
+      await storeSet(`kib_pwd_reset_${emailReq}`, { hash: tokenHash, exp: Date.now() + RESET_TTL_MS }, 900);
+      const resetLink = `${origin}/?reset_token=${encodeURIComponent(resetCode)}&reset_email=${encodeURIComponent(emailReq)}`;
+      if (resendKey) {
+        await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            from: process.env.MAIL_FROM || "KibangouTV <no-reply@kibangoutv.online>",
+            to: [emailReq],
+            subject: "Réinitialisation de votre mot de passe KibangouTV",
+            html: `<p>Cliquez pour réinitialiser votre mot de passe (valable 15 min) : <a href="${resetLink}">${resetLink}</a></p>`
+          })
+        }).catch(() => {});
+      } else if (webhookUrl) {
+        await fetch(webhookUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ to: emailReq, resetLink, ttlMinutes: 15 })
+        }).catch(() => {});
+      }
+      await appendAuditLog({ action: "password_reset_requested", actor: getClientIp(request), target: emailReq, severity: "info" });
+    }
+    return Response.json(
+      { ok: true, message: "Si un compte correspond à cet e-mail, un lien de réinitialisation vient d'être envoyé." },
+      { status: 200, headers: { ...cors, "Cache-Control": "no-store" } }
+    );
+  }
+
+  if (action === "reset_password") {
+    const emailReq = String(body?.email || "").trim().toLowerCase();
+    const tokenIn = String(body?.token || "").trim();
+    const newPass = String(body?.newPassword || body?.password || "");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailReq) || !tokenIn || newPass.length < 6) {
+      return Response.json({ error: "Paramètres de réinitialisation invalides (6 caractères min.)." }, { status: 400, headers: cors });
+    }
+    const rec = await storeGet(`kib_pwd_reset_${emailReq}`, null);
+    const incomingHash = crypto.createHash("sha256").update(tokenIn).digest("hex");
+    if (!rec || !rec.hash || Date.now() > Number(rec.exp || 0) || rec.hash !== incomingHash) {
+      return Response.json({ error: "Lien ou code de réinitialisation invalide ou expiré." }, { status: 400, headers: cors });
+    }
+    const users = await loadUsers();
+    if (!users[emailReq]) return Response.json({ error: "Compte introuvable." }, { status: 404, headers: cors });
+    users[emailReq].passwordHash = hashPassword(newPass);
+    users[emailReq].activeSessions = [];
+    users[emailReq].sessionMeta = {};
+    await saveUsers(users);
+    await storeSet(`kib_pwd_reset_${emailReq}`, { used: true, exp: 0 }, 60);
+    await appendAuditLog({ action: "password_reset_completed", actor: getClientIp(request), target: emailReq, severity: "info" });
+    return Response.json({ ok: true }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
+  }
 
   if (action === "adult_pin_save" || action === "adult_pin_verify") {
     const cookies = parseCookies(request.headers.get("cookie") || "");
@@ -1113,8 +1196,27 @@ export async function POST(request) {
     if (existing.banned) {
       return Response.json({ error: "Ce compte a été suspendu par l'administrateur." }, { status: 403, headers: cors });
     }
+    const lockRec = await storeGet(`login_fail_${email}`, { count: 0, until: 0 });
+    if (lockRec && Number(lockRec.until || 0) > Date.now()) {
+      return Response.json(
+        { error: "Compte temporairement verrouillé suite à plusieurs tentatives. Réessayez dans 15 minutes." },
+        { status: 429, headers: cors }
+      );
+    }
     if (!verifyPassword(password, existing.passwordHash)) {
+      const nextCount = Number(lockRec?.count || 0) + 1;
+      const lockedUntil = nextCount >= LOGIN_FAIL_MAX ? Date.now() + LOGIN_LOCKOUT_MS : 0;
+      await storeSet(`login_fail_${email}`, { count: nextCount, until: lockedUntil }, 900);
+      if (lockedUntil) {
+        await appendAuditLog({ action: "login_brute_force_lockout", actor: getClientIp(request), target: email, severity: "warn" });
+      }
       return Response.json({ error: "Mot de passe incorrect." }, { status: 401, headers: cors });
+    }
+    if (lockRec?.count > 0) {
+      await storeSet(`login_fail_${email}`, { count: 0, until: 0 }, 60);
+    }
+    if (existing.passwordHash && !String(existing.passwordHash).startsWith("scrypt$")) {
+      existing.passwordHash = hashPassword(password);
     }
     existing.referralCode = existing.referralCode || makeReferralCode(email);
     existing.lastSeen = Date.now();

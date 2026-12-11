@@ -4,8 +4,8 @@
   "type": "live",
   "url": "https://dash2.antik.sk/live/test_ectv_hd_1200/playlist.m3u8",
   "images": {
-    "logo": "/assets/channels/english-club-tv.jpg",
-    "poster": "/assets/channels/english-club-tv.jpg"
+    "logo": "/assets/channels/english-club-tv.webp",
+    "poster": "/assets/channels/english-club-tv.webp"
   },
   "tags": [
     "Découverte",

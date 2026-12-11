@@ -1,44 +1,23 @@
-import crypto from "node:crypto";
-import { buildCorsHeaders, signHmacToken, verifyHmacToken } from "./_security.js";
+import {
+  buildCorsHeaders,
+  checkRateLimitAsync,
+  getClientIp,
+  isAdminMfaRequired,
+  isAdminRequest,
+  signHmacToken,
+  verifyAdminCredentials
+} from "./_security.js";
+import { appendAuditLog, getAuditLogs } from "./_store.js";
 
 const MAX_EVENTS = 1000;
 const telemetryEvents = [];
 const ADMIN_COOKIE = "kibangou_admin";
 
-function getAdminKey() {
-  return process.env.ADMIN_KEY || "KibangouAdmin#2026";
-}
-
-function signAdminToken() {
-  return signHmacToken({ role: "admin", exp: Math.floor(Date.now() / 1000) + 86400 * 7 });
-}
-
-function verifyToken(token) {
-  return verifyHmacToken(token);
-}
-
-function parseCookies(header) {
-  const out = {};
-  if (!header) return out;
-  for (const part of header.split(";")) {
-    const idx = part.indexOf("=");
-    if (idx <= 0) continue;
-    out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
-  }
-  return out;
-}
-
-function isAdminAuthorized(request) {
-  const cookies = parseCookies(request.headers.get("cookie") || "");
-  const adminTok = verifyToken(cookies[ADMIN_COOKIE]);
-  if (adminTok && adminTok.role === "admin") return true;
-
-  const adminEmail = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
-  if (adminEmail) {
-    const userTok = verifyToken(cookies["kibangou_session"]);
-    if (userTok && String(userTok.email || "").toLowerCase() === adminEmail) return true;
-  }
-  return false;
+function signAdminToken(role = "superadmin") {
+  return signHmacToken(
+    { role, exp: Math.floor(Date.now() / 1000) + 86400 * 7 },
+    { aud: "kibangoutv-admin" }
+  );
 }
 
 function percentile(sorted, p) {
@@ -87,25 +66,70 @@ export async function POST(request) {
     const body = await request.json().catch(() => null);
 
     if (action === "unlock") {
-      const provided = String(body?.key || "");
-      const expected = getAdminKey();
-      const a = Buffer.from(provided);
-      const b = Buffer.from(expected);
-      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-        return Response.json({ error: "Clé administrateur incorrecte." }, { status: 401, headers: cors });
+      const rl = await checkRateLimitAsync(request, "admin_unlock", 5, 300_000);
+      if (!rl.ok) {
+        await appendAuditLog({
+          action: "admin_unlock_rate_limited",
+          actor: getClientIp(request),
+          severity: "warn"
+        }).catch(() => {});
+        return Response.json(
+          { error: "Trop de tentatives administrateur. Patientez 5 minutes." },
+          { status: 429, headers: { ...cors, "Retry-After": String(rl.retryAfterSec), "Cache-Control": "no-store" } }
+        );
       }
-      const token = signAdminToken();
+
+      const authRes = verifyAdminCredentials({
+        key: String(body?.key || ""),
+        totpCode: String(body?.totp || body?.totpCode || "")
+      });
+      if (!authRes.ok) {
+        await appendAuditLog({
+          action: "admin_unlock_failed",
+          actor: getClientIp(request),
+          detail: authRes.mfaRequired ? "MFA requis/invalide" : "Clé invalide",
+          severity: "warn"
+        }).catch(() => {});
+        return Response.json(
+          { error: authRes.error, mfaRequired: Boolean(authRes.mfaRequired) },
+          { status: authRes.status || 401, headers: { ...cors, "Cache-Control": "no-store" } }
+        );
+      }
+
+      const token = signAdminToken("superadmin");
       const fwdProto = request.headers.get("x-forwarded-proto") || "";
-      const isHttps = fwdProto ? fwdProto === "https" : url.protocol === "https:";
+      const isHttps = fwdProto ? fwdProto.split(",")[0].trim() === "https" : url.protocol === "https:";
       const cookie = `${ADMIN_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${86400 * 7}${isHttps ? "; Secure" : ""}`;
-      return Response.json({ ok: true }, { status: 200, headers: { ...cors, "Set-Cookie": cookie } });
+      await appendAuditLog({
+        action: "admin_unlock_success",
+        actor: getClientIp(request),
+        severity: "info"
+      }).catch(() => {});
+      return Response.json(
+        { ok: true, mfaEnabled: isAdminMfaRequired() },
+        { status: 200, headers: { ...cors, "Set-Cookie": cookie, "Cache-Control": "no-store" } }
+      );
     }
 
     if (action === "lock") {
+      const fwdProto = request.headers.get("x-forwarded-proto") || "";
+      const isHttps = fwdProto ? fwdProto.split(",")[0].trim() === "https" : url.protocol === "https:";
       return Response.json(
         { ok: true },
-        { status: 200, headers: { ...cors, "Set-Cookie": `${ADMIN_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0` } }
+        {
+          status: 200,
+          headers: {
+            ...cors,
+            "Set-Cookie": `${ADMIN_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isHttps ? "; Secure" : ""}`,
+            "Cache-Control": "no-store"
+          }
+        }
       );
+    }
+
+    const rlIngest = await checkRateLimitAsync(request, "telemetry_ingest", 90, 60_000);
+    if (!rlIngest.ok) {
+      return Response.json({ ok: false, error: "Trop de requêtes." }, { status: 429, headers: cors });
     }
 
     if (!body || typeof body !== "object") {
@@ -118,7 +142,7 @@ export async function POST(request) {
       if (telemetryEvents.length >= MAX_EVENTS) telemetryEvents.shift();
       telemetryEvents.push({
         metric: String(raw.metric).slice(0, 48),
-        value: typeof raw.value === "number" ? raw.value : Number(raw.value) || 0,
+        value: typeof raw.value === "number" && Number.isFinite(raw.value) ? raw.value : Number(raw.value) || 0,
         label: typeof raw.label === "string" ? raw.label.slice(0, 120) : "",
         path: typeof raw.path === "string" ? raw.path.slice(0, 120) : "/",
         connection: typeof raw.connection === "string" ? raw.connection.slice(0, 24) : "unknown",
@@ -128,14 +152,22 @@ export async function POST(request) {
     }
 
     return Response.json({ ok: true, total: telemetryEvents.length }, { status: 200, headers: cors });
-  } catch (err) {
-    return Response.json({ error: err?.message || "Telemetry error" }, { status: 500, headers: cors });
+  } catch {
+    return Response.json({ error: "Erreur télémétrie serveur." }, { status: 500, headers: cors });
   }
 }
 
 export async function GET(request) {
   const cors = buildCorsHeaders(request, "GET, POST, OPTIONS");
-  if (!isAdminAuthorized(request)) {
+  const url = new URL(request.url, "https://kibangoutv.online");
+  if (url.searchParams.get("action") === "auth_meta") {
+    return Response.json(
+      { ok: true, mfaRequired: isAdminMfaRequired() },
+      { status: 200, headers: { ...cors, "Cache-Control": "no-store" } }
+    );
+  }
+
+  if (!isAdminRequest(request)) {
     return Response.json({ error: "Accès réservé à l'administrateur." }, { status: 401, headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
@@ -149,6 +181,7 @@ export async function GET(request) {
   const totalMoves = telemetryEvents.filter((e) => e.metric === "PAGE_VIEW").length;
   const totalPlays = telemetryEvents.filter((e) => e.metric === "PLAY_START").length;
   const totalDownloads = telemetryEvents.filter((e) => e.metric === "DOWNLOAD_CLICK").length;
+  const auditLogs = await getAuditLogs(60).catch(() => []);
 
   return Response.json(
     {
@@ -158,7 +191,8 @@ export async function GET(request) {
       topClicks: topCounts((e) => e.metric === "CLICK", (e) => e.label || e.path, 12),
       topRoutes: topCounts((e) => e.metric === "PAGE_VIEW", (e) => e.path, 12),
       summary,
-      recent: telemetryEvents.slice(-50).reverse()
+      recent: telemetryEvents.slice(-50).reverse(),
+      auditLogs
     },
     { status: 200, headers: { ...cors, "Cache-Control": "no-store" } }
   );

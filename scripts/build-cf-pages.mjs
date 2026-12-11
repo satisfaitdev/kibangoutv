@@ -26,8 +26,9 @@ const ROOT_FILES = [
   "kibangou-profile-referral.js"
 ];
 
-const STATIC_DIRS = ["assets", "downloads", "operators", "apps"];
+const STATIC_DIRS = ["assets", "downloads", "operators"];
 const ADDON_DIRS = ["kibangou-addon", "french-addon", "adult-addon"];
+const FORBIDDEN_FILE_PATTERNS = [/\.keystore$/i, /\.pem$/i, /\.key$/i, /\.env/i, /\.idsig$/i];
 
 function copyDirFiltered(src, dest) {
   if (!fs.existsSync(src)) return;
@@ -36,9 +37,10 @@ function copyDirFiltered(src, dest) {
     const srcPath = path.join(src, entry.name);
     const destPath = path.join(dest, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name === "wv2" || entry.name === "node_modules") continue;
+      if (entry.name === "wv2" || entry.name === "node_modules" || entry.name.startsWith(".")) continue;
       copyDirFiltered(srcPath, destPath);
     } else if (entry.isFile()) {
+      if (FORBIDDEN_FILE_PATTERNS.some((rx) => rx.test(entry.name))) continue;
       const st = fs.statSync(srcPath);
       if (st.size <= MAX_CF_FILE_BYTES) {
         fs.copyFileSync(srcPath, destPath);
@@ -74,18 +76,26 @@ const headersTxt = `/
   Cache-Control: no-cache, no-store, must-revalidate
 /index.html
   Cache-Control: no-cache, no-store, must-revalidate
+/admin-kibangou.html
+  Cache-Control: no-cache, no-store, must-revalidate
+  X-Robots-Tag: noindex, nofollow
 /sw.js
   Cache-Control: no-cache, no-store, must-revalidate
   Service-Worker-Allowed: /
-  Access-Control-Allow-Origin: *
+  Access-Control-Allow-Origin: https://kibangoutv.online
 /manifest.webmanifest
   Content-Type: application/manifest+json; charset=utf-8
   Access-Control-Allow-Origin: *
+/assets/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+/operators/*
+  Cache-Control: public, max-age=2592000
 /*
   Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
   X-Content-Type-Options: nosniff
   X-Frame-Options: SAMEORIGIN
   Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(self)
 `;
 fs.writeFileSync(path.join(OUT_DIR, "_headers"), headersTxt, "utf8");
 
