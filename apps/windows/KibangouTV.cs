@@ -120,7 +120,7 @@ namespace KibangouTVDesktop
                         && (targetUri.Scheme == Uri.UriSchemeHttps || targetUri.Scheme == Uri.UriSchemeHttp))
                     {
                         string h = targetUri.Host.ToLowerInvariant();
-                        bool trusted = h == "kibangoutv.online" || h.EndsWith(".kibangoutv.online") || h == "accounts.google.com" || h == "saspay.me" || h.EndsWith(".saspay.me");
+                        bool trusted = h == "kibangoutv.online" || h.EndsWith(".kibangoutv.online") || h == "accounts.google.com" || h == "accounts.youtube.com" || h == "saspay.me" || h.EndsWith(".saspay.me");
                         if (trusted) webView.CoreWebView2.Navigate(ev.Uri);
                         else {
                             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ev.Uri) { UseShellExecute = true }); } catch { }

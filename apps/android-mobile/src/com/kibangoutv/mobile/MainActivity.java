@@ -2,12 +2,14 @@ package com.kibangoutv.mobile;
 
 import android.app.Activity;
 import android.app.DownloadManager;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
+import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
@@ -29,6 +31,7 @@ import java.io.FileOutputStream;
 
 public class MainActivity extends Activity {
     private WebView webView;
+    private WebChromeClient chromeClient;
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
     private FrameLayout rootLayout;
@@ -59,13 +62,27 @@ public class MainActivity extends Activity {
         public void saveBase64(String filename, String b64) {
             try {
                 byte[] data = Base64.decode(b64, Base64.DEFAULT);
-                File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-                if (!dir.exists()) dir.mkdirs();
-                File out = new File(dir, filename);
-                try (FileOutputStream fos = new FileOutputStream(out)) {
-                    fos.write(data);
+                String safeName = (filename == null || filename.trim().isEmpty()) ? "kibangoutv-video.mp4" : filename.trim();
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    ContentValues cv = new ContentValues();
+                    cv.put(MediaStore.MediaColumns.DISPLAY_NAME, safeName);
+                    cv.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                    Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                    if (uri == null) throw new java.io.IOException("MediaStore URI null");
+                    try (java.io.OutputStream os = getContentResolver().openOutputStream(uri)) {
+                        if (os == null) throw new java.io.IOException("OutputStream null");
+                        os.write(data);
+                    }
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this, "Enregistré : " + safeName, Toast.LENGTH_LONG).show());
+                } else {
+                    File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                    if (!dir.exists()) dir.mkdirs();
+                    File out = new File(dir, safeName);
+                    try (FileOutputStream fos = new FileOutputStream(out)) {
+                        fos.write(data);
+                    }
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this, "Enregistré : " + out.getName(), Toast.LENGTH_LONG).show());
                 }
-                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Enregistré : " + out.getName(), Toast.LENGTH_LONG).show());
             } catch (Exception e) {
                 runOnUiThread(() -> Toast.makeText(MainActivity.this, "Erreur sauvegarde : " + e.getMessage(), Toast.LENGTH_SHORT).show());
             }
@@ -91,6 +108,8 @@ public class MainActivity extends Activity {
         ws.setMediaPlaybackRequiresUserGesture(false);
         ws.setAllowFileAccess(true);
         ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        ws.setUseWideViewPort(true);
+        ws.setLoadWithOverviewMode(true);
         // Evite le blocage Google OAuth 403 disallowed_useragent dans WebView
         String ua = ws.getUserAgentString();
         if (ua != null) {
@@ -115,6 +134,7 @@ public class MainActivity extends Activity {
                 return "kibangoutv.online".equals(h)
                     || h.endsWith(".kibangoutv.online")
                     || "accounts.google.com".equals(h)
+                    || "accounts.youtube.com".equals(h)
                     || "saspay.me".equals(h)
                     || h.endsWith(".saspay.me");
             }
@@ -151,7 +171,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        webView.setWebChromeClient(new WebChromeClient() {
+        chromeClient = new WebChromeClient() {
             @Override
             public void onShowCustomView(View view, CustomViewCallback callback) {
                 if (customView != null) {
@@ -178,7 +198,8 @@ public class MainActivity extends Activity {
                     customViewCallback = null;
                 }
             }
-        });
+        };
+        webView.setWebChromeClient(chromeClient);
 
         rootLayout.addView(webView, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -190,8 +211,8 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (customView != null) {
-            webView.getWebChromeClient().onHideCustomView();
+        if (customView != null && chromeClient != null) {
+            chromeClient.onHideCustomView();
             return;
         }
         if (webView != null && webView.canGoBack()) {

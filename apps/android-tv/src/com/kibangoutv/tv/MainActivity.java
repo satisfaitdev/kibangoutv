@@ -20,6 +20,7 @@ import android.widget.FrameLayout;
 
 public class MainActivity extends Activity {
     private WebView webView;
+    private WebChromeClient chromeClient;
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
     private FrameLayout rootLayout;
@@ -59,6 +60,7 @@ public class MainActivity extends Activity {
                 return "kibangoutv.online".equals(h)
                     || h.endsWith(".kibangoutv.online")
                     || "accounts.google.com".equals(h)
+                    || "accounts.youtube.com".equals(h)
                     || "saspay.me".equals(h)
                     || h.endsWith(".saspay.me");
             }
@@ -95,7 +97,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        webView.setWebChromeClient(new WebChromeClient() {
+        chromeClient = new WebChromeClient() {
             @Override
             public void onShowCustomView(View view, CustomViewCallback callback) {
                 if (customView != null) {
@@ -122,7 +124,8 @@ public class MainActivity extends Activity {
                     customViewCallback = null;
                 }
             }
-        });
+        };
+        webView.setWebChromeClient(chromeClient);
 
         rootLayout.addView(webView, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -135,8 +138,8 @@ public class MainActivity extends Activity {
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
-            if (customView != null) {
-                webView.getWebChromeClient().onHideCustomView();
+            if (customView != null && chromeClient != null) {
+                chromeClient.onHideCustomView();
                 return true;
             }
             if (webView != null && webView.canGoBack()) {

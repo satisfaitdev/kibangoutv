@@ -9,6 +9,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         "kibangoutv.online",
         "www.kibangoutv.online",
         "accounts.google.com",
+        "accounts.youtube.com",
         "saspay.me"
     ]
 

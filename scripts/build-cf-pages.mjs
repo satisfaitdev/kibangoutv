@@ -88,6 +88,18 @@ const headersTxt = `/
   Access-Control-Allow-Origin: *
 /assets/*
   Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+/downloads/*.apk
+  Content-Type: application/vnd.android.package-archive
+  Content-Disposition: attachment
+  Cache-Control: public, max-age=3600
+/downloads/*.exe
+  Content-Type: application/vnd.microsoft.portable-executable
+  Content-Disposition: attachment
+  Cache-Control: public, max-age=3600
+/downloads/*.dmg
+  Content-Type: application/x-apple-diskimage
+  Content-Disposition: attachment
+  Cache-Control: public, max-age=3600
 /operators/*
   Cache-Control: public, max-age=2592000
 /*
@@ -118,6 +130,7 @@ const routesJson = {
     "/get",
     "/live2/*",
     "/downloads",
+    "/download",
     "/kibangoumboungoujustesatisfait0647307010002"
   ],
   exclude: [
@@ -236,7 +249,7 @@ export default {
     const urlObj = new URL(request.url);
     const p = urlObj.pathname.replace(/\\/+$/, "") || "/";
 
-    if (p === "/downloads") {
+    if (p === "/downloads" || p === "/download") {
       return env.ASSETS.fetch(new Request(new URL("/download.html", urlObj.origin), request));
     }
     if (p === "/kibangoumboungoujustesatisfait0647307010002") {

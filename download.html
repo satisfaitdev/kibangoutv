@@ -1151,7 +1151,7 @@
           </div>
         </article>
 
-        <!-- Apple iOS & MacBook -->
+        <!-- Apple macOS (.dmg) & iOS PWA -->
         <article class="dl-card" id="card-pwa">
           <img class="card-bg" src="/assets/downloads/card-apple.webp" alt="" loading="lazy">
           <div class="card-scrim" aria-hidden="true"></div>
@@ -1165,28 +1165,37 @@
                     <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
                   </svg>
                 </span>
-                <span class="platform-kicker">iPhone, iPad &amp; Mac</span>
+                <span class="platform-kicker">macOS (.dmg) &amp; iOS</span>
               </div>
-              <span class="platform-badge">Web App Plein Écran</span>
+              <span class="platform-badge">Apple Silicon &amp; Intel</span>
             </div>
             <div>
-              <h3 class="card-title">Installation PWA &amp; AirPlay</h3>
-              <p class="card-desc">Ajoutez KibangouTV directement sur l'écran d'accueil iOS ou le Dock macOS en mode plein écran sans passage par un store.</p>
+              <h3 class="card-title">MacBook (.dmg) &amp; iPhone</h3>
+              <p class="card-desc">Installez l'application native macOS (.dmg) dans votre dossier Applications, ou utilisez la Web App plein écran sur iPhone &amp; iPad.</p>
             </div>
             <div class="pwa-steps">
               <div class="pwa-step">
-                <strong>1. iPhone &amp; iPad</strong>
-                Safari → Partager → Sur l'écran d'accueil
+                <strong>1. MacBook &amp; iMac (.dmg)</strong>
+                Ouvrir le .dmg → Glisser dans Applications
               </div>
               <div class="pwa-step">
-                <strong>2. MacBook &amp; Desktop</strong>
-                Chrome / Safari → Installer l'app
+                <strong>2. iPhone &amp; iPad (Safari)</strong>
+                Partager → Sur l'écran d'accueil
               </div>
             </div>
           </div>
           <div class="card-foot">
-            <button id="pwa-install-btn" class="btn-secondary" type="button">Ouvrir l'application →</button>
-            <span class="file-meta">Zéro stockage requis</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <a href="/downloads/KibangouTV-Mac.dmg" download class="btn-primary">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                <span>Télécharger DMG (Mac)</span>
+              </a>
+              <button id="pwa-install-btn" class="btn-secondary" type="button">Web App iPhone</button>
+            </div>
+            <span class="file-meta">
+              <span class="meta-dot" aria-hidden="true"></span>
+              <span id="status-dmg">DMG macOS prêt</span>
+            </span>
           </div>
         </article>
       </div>
@@ -1389,14 +1398,18 @@
         href = "/downloads/KibangouTV-Windows.exe";
         btnText = "Télécharger pour Windows";
         isDl = true;
-      } else if (/iPhone|iPad|iPod|Macintosh/i.test(ua)) {
-        title.textContent = /iPhone|iPad|iPod/i.test(ua)
-          ? "Web App Plein Écran pour iPhone & iPad"
-          : "Web App Plein Écran pour MacBook";
+      } else if (/iPhone|iPad|iPod/i.test(ua)) {
+        title.textContent = "Web App Plein Écran pour iPhone & iPad";
         desc.textContent = "Ouvrez KibangouTV puis touchez Partager → Sur l'écran d'accueil dans Safari.";
         href = "/#/";
         btnText = "Ouvrir l'application";
         isDl = false;
+      } else if (/Macintosh/i.test(ua)) {
+        title.textContent = "KibangouTV pour macOS (.dmg)";
+        desc.textContent = "Application native macOS avec lecteur AirPlay intégré et mode plein écran.";
+        href = "/downloads/KibangouTV-Mac.dmg";
+        btnText = "Télécharger pour Mac (.dmg)";
+        isDl = true;
       } else {
         return;
       }
@@ -1426,7 +1439,8 @@
       const checks = [
         { url: "/downloads/KibangouTV-Mobile.apk", el: "status-mobile" },
         { url: "/downloads/KibangouTV-Windows.exe", el: "status-exe" },
-        { url: "/downloads/KibangouTV-TV.apk", el: "status-tv" }
+        { url: "/downloads/KibangouTV-TV.apk", el: "status-tv" },
+        { url: "/downloads/KibangouTV-Mac.dmg", el: "status-dmg" }
       ];
       for (const c of checks) {
         try {

@@ -1703,7 +1703,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         if clean_path == "/api/branded-download" or clean_path.startswith("/api/branded-download/"):
             self.handle_branded_download()
             return
-        if clean_path == "/downloads":
+        if clean_path in ("/downloads", "/download"):
             self.path = "/download.html"
         elif clean_path == "/kibangoumboungoujustesatisfait0647307010002":
             self.path = "/admin-kibangou.html"
