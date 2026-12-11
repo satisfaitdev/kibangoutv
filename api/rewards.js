@@ -33,6 +33,46 @@ const ADMIN_COOKIE       = "kibangou_admin";
 const MAX_TXNS           = 500;
 const AD_SESSION_TTL     = 300;
 const AD_SESSION_GRACE   = 120;
+const COOLDOWN_24H_MS    = 24 * 60 * 60 * 1000;
+
+function normalizeWalletDailyAds(wallet, maxAdsPerDay, now = Date.now()) {
+  const today = todayUTC();
+  let count = Number(wallet.dailyAdsWatched || 0);
+  let winStart = Number(wallet.dailyAdsWindowStartedAt || 0);
+  let limitAt = Number(wallet.dailyAdsLimitReachedAt || 0);
+
+  // Migration douce des anciennes entrées basées sur la date calendrier
+  if (!winStart && count > 0) {
+    if (wallet.dailyAdsDate === today) {
+      winStart = now;
+    } else {
+      count = 0;
+      limitAt = 0;
+    }
+  }
+
+  // Réinitialisation stricte 24h après la limite atteinte (ou 24h après le début de fenêtre si non atteinte)
+  if (limitAt > 0 && now - limitAt >= COOLDOWN_24H_MS) {
+    count = 0;
+    winStart = 0;
+    limitAt = 0;
+  } else if (!limitAt && winStart > 0 && now - winStart >= COOLDOWN_24H_MS) {
+    count = 0;
+    winStart = 0;
+  }
+
+  if (count >= maxAdsPerDay && !limitAt) {
+    limitAt = winStart || now;
+  }
+  const adUnlockAt = limitAt > 0 && count >= maxAdsPerDay ? limitAt + COOLDOWN_24H_MS : 0;
+  return {
+    dailyAdsWatched: count,
+    dailyAdsWindowStartedAt: winStart,
+    dailyAdsLimitReachedAt: limitAt,
+    adUnlockAt,
+    cooldownRemainingMs: adUnlockAt > 0 ? Math.max(0, adUnlockAt - now) : 0
+  };
+}
 
 function sanitizeWatchPartyMedia(rawMedia, fallback = null) {
   if (!rawMedia || typeof rawMedia !== "object") return fallback;
@@ -161,7 +201,7 @@ const CHEST_REWARDS = [
 ];
 
 const DEFAULT_MISSIONS = [
-  { id: "daily_login",      name: "Connexion quotidienne",      desc: "Connectez-vous chaque jour.",                       coins: 10,  limitPerDay: 1, limitTotal: 0, active: true, type: "auto"     },
+  { id: "daily_login",      name: "Connexion quotidienne",      desc: "Bonus de connexion toutes les 24h.",                coins: 10,  limitPerDay: 1, limitTotal: 0, active: true, type: "auto"     },
   { id: "watch_ad_1",       name: "Regarder 1 publicité",       desc: "Regardez une pub récompensée.",                     coins: 10,  limitPerDay: 1, limitTotal: 0, active: true, type: "rewarded" },
   { id: "watch_ad_3",       name: "Regarder 3 publicités",      desc: "Regardez 3 pubs récompensées en une journée.",      coins: 35,  limitPerDay: 1, limitTotal: 0, active: true, type: "rewarded3"},
   { id: "watch_ad_5",       name: "Regarder 5 publicités",      desc: "Regardez 5 pubs récompensées en une journée.",      coins: 65,  limitPerDay: 1, limitTotal: 0, active: true, type: "rewarded5"},
@@ -315,15 +355,25 @@ export async function GET(request) {
 
     const email  = String(session.email).toLowerCase();
     const daily  = (await storeGet(KEY_DAILY, {})) || {};
-    const rec    = daily[email] || { streak: 0, lastClaim: "", lastChest: "" };
+    const rec    = daily[email] || { streak: 0, lastClaim: "", lastChest: "", lastClaimAt: 0, lastChestAt: 0 };
+    const wallet = await getWallet(email);
+    const now    = Date.now();
     const today  = todayUTC();
 
-    const streakActive   = rec.lastClaim === yesterdayUTC() || rec.lastClaim === today;
+    let lastClaimAt = Math.max(Number(rec.lastClaimAt || 0), Number(wallet.dailyBonusLastClaimAt || 0));
+    if (!lastClaimAt && rec.lastClaim === today) lastClaimAt = now;
+    let lastChestAt = Math.max(Number(rec.lastChestAt || 0), Number(wallet.dailyChestLastClaimAt || 0));
+    if (!lastChestAt && rec.lastChest === today) lastChestAt = now;
+
+    const alreadyClaimed = lastClaimAt > 0 && (now - lastClaimAt) < COOLDOWN_24H_MS;
+    const chestClaimed   = lastChestAt > 0 && (now - lastChestAt) < COOLDOWN_24H_MS;
+    const unlockAt       = alreadyClaimed ? lastClaimAt + COOLDOWN_24H_MS : 0;
+    const chestUnlockAt  = chestClaimed ? lastChestAt + COOLDOWN_24H_MS : 0;
+
+    const streakActive   = (lastClaimAt > 0 && (now - lastClaimAt) <= 48 * 3600_000) || rec.lastClaim === yesterdayUTC() || rec.lastClaim === today;
     const currentStreak  = streakActive ? (rec.streak || 1) : 1;
     const dayInCycle     = ((currentStreak - 1) % 7) + 1;
     const reward         = STREAK_REWARDS.find(r => r.day === dayInCycle) || STREAK_REWARDS[0];
-    const alreadyClaimed = rec.lastClaim === today;
-    const chestClaimed   = rec.lastChest === today;
 
     return Response.json(
       {
@@ -335,6 +385,10 @@ export async function GET(request) {
         chestClaimed,
         canClaim: !alreadyClaimed,
         canChest: !chestClaimed,
+        unlockAt,
+        chestUnlockAt,
+        cooldownRemainingMs: unlockAt > 0 ? Math.max(0, unlockAt - now) : 0,
+        chestCooldownRemainingMs: chestUnlockAt > 0 ? Math.max(0, chestUnlockAt - now) : 0,
         nextReward: STREAK_REWARDS.find(r => r.day === (dayInCycle % 7) + 1),
         schedule:   STREAK_REWARDS,
         chestOdds:  CHEST_REWARDS.map(r => ({ ...r, probability: Math.round((r.weight / 100) * 100) }))
@@ -358,9 +412,13 @@ export async function GET(request) {
 
     const userMissions = (await storeGet(KEY_USER_MISSIONS, {})) || {};
     const userMap      = userMissions[email] || {};
+    const now          = Date.now();
     const today        = todayUTC();
     const wallet       = await getWallet(email);
-    const dailyAdsWatched = wallet.dailyAdsDate === today ? (wallet.dailyAdsWatched || 0) : 0;
+    const cfg          = { ...DEFAULT_CONFIG, ...(await storeGet(KEY_MON_CFG, {})) };
+    const maxRewardedAdsPerDay = Math.max(20, Number(cfg.maxRewardedAdsPerDay) || 20);
+    const adState      = normalizeWalletDailyAds(wallet, maxRewardedAdsPerDay, now);
+    const dailyAdsWatched = adState.dailyAdsWatched;
     const socialMap    = (await storeGet(KEY_SOCIAL_VISITS, {})) || {};
     const socialVisits = socialMap[email] || { whatsapp: false, facebook: false, tiktok: false };
     const allSocialDone = Boolean(socialVisits.whatsapp && socialVisits.facebook && socialVisits.tiktok);
@@ -383,22 +441,35 @@ export async function GET(request) {
 
     const enriched = missions.filter(m => m.active).map(m => {
       const rec        = userMap[m.id] || {};
-      const todayCount = rec.lastDate === today ? (rec.dailyCount || 0) : 0;
-      const totalCount = rec.totalCount || 0;
-      const dailyDone  = m.limitPerDay > 0 && todayCount >= m.limitPerDay;
-      const totalDone  = m.limitTotal > 0  && totalCount >= m.limitTotal;
+      const wCool      = wallet.missionCooldowns?.[m.id] || {};
+      const lastClaimedAt = Math.max(
+        Number(rec.lastClaimedAt || 0),
+        Number(wCool.lastClaimedAt || 0),
+        m.id === "daily_login" ? Number(wallet.dailyLoginLastClaimAt || 0) : 0
+      );
+      const in24hCooldown = m.limitPerDay > 0 && lastClaimedAt > 0 && (now - lastClaimedAt) < COOLDOWN_24H_MS;
+      const totalCount = Math.max(Number(rec.totalCount || 0), Number(wCool.totalCount || 0));
+      const dailyDone  = Boolean(in24hCooldown);
+      const totalDone  = m.limitTotal > 0 && totalCount >= m.limitTotal;
+      const unlockAt   = dailyDone ? (lastClaimedAt + COOLDOWN_24H_MS) : (adState.adUnlockAt && m.id.startsWith("watch_ad_") ? adState.adUnlockAt : 0);
+      const cooldownRemainingMs = unlockAt > 0 ? Math.max(0, unlockAt - now) : 0;
       let targetAds = 0;
       let progress = 0;
       let target = 1;
       let eligible = false;
       if (m.id === "daily_login") {
-        progress = 1; target = 1; eligible = true;
+        progress = 1; target = 1; eligible = !dailyDone;
       } else if (m.id === "watch_ad_1" || m.id === "watch_ad_3" || m.id === "watch_ad_5") {
         targetAds = m.id === "watch_ad_5" ? 5 : (m.id === "watch_ad_3" ? 3 : 1);
-        const missionAdsToday = rec.adProgressDate === today ? Number(rec.adProgress || 0) : 0;
+        const adStartedAt = Math.max(Number(rec.adProgressStartedAt || 0), Number(wCool.adProgressStartedAt || 0));
+        const rawProg = Math.max(Number(rec.adProgress || 0), Number(wCool.adProgress || 0));
+        const progressValid = adStartedAt > 0
+          ? (now - adStartedAt) < COOLDOWN_24H_MS
+          : (rec.adProgressDate === today);
+        const missionAdsToday = dailyDone ? targetAds : (progressValid ? rawProg : 0);
         progress = Math.min(targetAds, missionAdsToday);
         target = targetAds;
-        eligible = missionAdsToday >= targetAds;
+        eligible = !dailyDone && missionAdsToday >= targetAds;
       } else if (m.id === "join_whatsapp" || m.id === "follow_facebook" || m.id === "follow_tiktok") {
         const plat = m.id === "join_whatsapp" ? "whatsapp" : (m.id === "follow_facebook" ? "facebook" : "tiktok");
         const visitedPlat = Boolean(socialVisits[plat]);
@@ -434,12 +505,23 @@ export async function GET(request) {
         target,
         eligible: !dailyDone && !totalDone && eligible,
         adsWatchedToday: m.id.startsWith("watch_ad_") ? progress : dailyAdsWatched,
-        lastClaimedAt: rec.lastClaimedAt || null
+        lastClaimedAt: lastClaimedAt || null,
+        unlockAt: unlockAt || null,
+        cooldownRemainingMs,
+        limitPerDay: m.limitPerDay || 0,
+        limitTotal: m.limitTotal || 0
       };
     });
 
     return Response.json(
-      { missions: enriched, dailyAdsWatched, socialVisits, allSocialDone },
+      {
+        missions: enriched,
+        dailyAdsWatched,
+        maxRewardedAdsPerDay,
+        adUnlockAt: adState.adUnlockAt || null,
+        socialVisits,
+        allSocialDone
+      },
       { headers: { ...cors, "Cache-Control": "no-store" } }
     );
   }
@@ -549,14 +631,22 @@ export async function GET(request) {
       note: t.note || t.description || t.type || "Transaction"
     }));
     const cfg    = { ...DEFAULT_CONFIG, ...(await storeGet(KEY_MON_CFG, {})) };
-    const today  = todayUTC();
-    const dailyAdsWatched = wallet.dailyAdsDate === today ? (wallet.dailyAdsWatched || 0) : 0;
     const maxRewardedAdsPerDay = Math.max(20, Number(cfg.maxRewardedAdsPerDay) || 20);
+    const adState = normalizeWalletDailyAds(wallet, maxRewardedAdsPerDay, Date.now());
+    const dailyAdsWatched = adState.dailyAdsWatched;
     return Response.json(
       {
-        wallet: { ...wallet, dailyAdsWatched, maxRewardedAdsPerDay },
+        wallet: {
+          ...wallet,
+          dailyAdsWatched,
+          maxRewardedAdsPerDay,
+          adUnlockAt: adState.adUnlockAt || null,
+          dailyLoginLastClaimAt: wallet.dailyLoginLastClaimAt || null
+        },
         dailyAdsWatched,
         maxRewardedAdsPerDay,
+        adUnlockAt: adState.adUnlockAt || null,
+        cooldownRemainingMs: adState.cooldownRemainingMs,
         transactions: txns,
         conversionRates: cfg.conversionRates
       },
@@ -597,30 +687,44 @@ export async function POST(request) {
     const session = getSession(request);
     if (!session?.email) return Response.json({ error: "Connexion requise." }, { status: 401, headers: cors });
 
-    const email = String(session.email).toLowerCase();
-    const daily = (await storeGet(KEY_DAILY, {})) || {};
-    const rec   = daily[email] || { streak: 0, lastClaim: "", lastChest: "" };
-    const today = todayUTC();
-    const yest  = yesterdayUTC();
+    const email  = String(session.email).toLowerCase();
+    const daily  = (await storeGet(KEY_DAILY, {})) || {};
+    const rec    = daily[email] || { streak: 0, lastClaim: "", lastChest: "", lastClaimAt: 0, lastChestAt: 0 };
+    const walletBefore = await getWallet(email);
+    const now    = Date.now();
+    const today  = todayUTC();
+    const yest   = yesterdayUTC();
 
     if (action === "claim" || !action) {
-      if (rec.lastClaim === today) {
-        return Response.json({ error: "Bonus quotidien déjà réclamé.", alreadyClaimed: true }, { status: 409, headers: cors });
+      let lastClaimAt = Math.max(Number(rec.lastClaimAt || 0), Number(walletBefore.dailyBonusLastClaimAt || 0));
+      if (!lastClaimAt && rec.lastClaim === today) lastClaimAt = now;
+      if (lastClaimAt > 0 && (now - lastClaimAt) < COOLDOWN_24H_MS) {
+        const unlockAt = lastClaimAt + COOLDOWN_24H_MS;
+        return Response.json(
+          { error: "Bonus quotidien déjà réclamé. Revenez après 24h.", alreadyClaimed: true, unlockAt, cooldownRemainingMs: Math.max(0, unlockAt - now) },
+          { status: 409, headers: cors }
+        );
       }
 
-      const continued  = rec.lastClaim === yest;
+      const continued  = (lastClaimAt > 0 && (now - lastClaimAt) <= 48 * 3600_000) || rec.lastClaim === yest;
       const newStreak  = continued ? (rec.streak || 1) + 1 : 1;
       const dayInCycle = ((newStreak - 1) % 7) + 1;
       const reward     = STREAK_REWARDS.find(r => r.day === dayInCycle) || STREAK_REWARDS[0];
 
-      const txnRef = `daily_${email}_${today}`;
+      const txnRef = `daily_${email}_${Math.floor(now / 60000)}`;
       const txns   = (await storeGet(KEY_TXNS, [])) || [];
-      if (txns.find(t => t.ref === txnRef)) {
-        return Response.json({ error: "Déjà réclamé.", alreadyClaimed: true }, { status: 409, headers: cors });
+      if (txns.some(t => t.email === email && t.type === "daily_bonus" && (now - Number(t.ts || t.date || 0)) < COOLDOWN_24H_MS)) {
+        const lastT = txns.find(t => t.email === email && t.type === "daily_bonus");
+        const unlockAt = Number(lastT?.ts || lastT?.date || now) + COOLDOWN_24H_MS;
+        return Response.json({ error: "Déjà réclamé.", alreadyClaimed: true, unlockAt }, { status: 409, headers: cors });
       }
 
       const newBalance = await creditCoins(email, reward.coins, `Bonus quotidien ${reward.label}`, "daily_bonus", txnRef);
-      daily[email] = { ...rec, streak: newStreak, lastClaim: today };
+      const wSaved = await getWallet(email);
+      wSaved.dailyBonusLastClaimAt = now;
+      await saveWallet(email, wSaved);
+
+      daily[email] = { ...rec, streak: newStreak, lastClaim: today, lastClaimAt: now };
       await storeSet(KEY_DAILY, daily);
 
       return Response.json(
@@ -632,6 +736,7 @@ export async function POST(request) {
           streak:     newStreak,
           dayInCycle,
           reward,
+          unlockAt:   now + COOLDOWN_24H_MS,
           nextReward: STREAK_REWARDS.find(r => r.day === (dayInCycle % 7) + 1)
         },
         { headers: { ...cors, "Cache-Control": "no-store" } }
@@ -639,18 +744,24 @@ export async function POST(request) {
     }
 
     if (action === "chest") {
-      if (rec.lastChest === today) {
-        return Response.json({ error: "Coffre déjà ouvert aujourd'hui.", alreadyClaimed: true }, { status: 409, headers: cors });
+      let lastChestAt = Math.max(Number(rec.lastChestAt || 0), Number(walletBefore.dailyChestLastClaimAt || 0));
+      if (!lastChestAt && rec.lastChest === today) lastChestAt = now;
+      if (lastChestAt > 0 && (now - lastChestAt) < COOLDOWN_24H_MS) {
+        const chestUnlockAt = lastChestAt + COOLDOWN_24H_MS;
+        return Response.json(
+          { error: "Coffre déjà ouvert. Revenez après 24h.", alreadyClaimed: true, chestUnlockAt, cooldownRemainingMs: Math.max(0, chestUnlockAt - now) },
+          { status: 409, headers: cors }
+        );
       }
 
-      const txnRef = `chest_${email}_${today}`;
+      const txnRef = `chest_${email}_${Math.floor(now / 60000)}`;
       const txns   = (await storeGet(KEY_TXNS, [])) || [];
-      if (txns.find(t => t.ref === txnRef)) {
+      if (txns.some(t => t.email === email && t.type === "chest" && (now - Number(t.ts || t.date || 0)) < COOLDOWN_24H_MS)) {
         return Response.json({ error: "Coffre déjà ouvert.", alreadyClaimed: true }, { status: 409, headers: cors });
       }
 
       const prize = pickChestReward();
-      let   newBalance = ((await storeGet(KEY_WALLETS, {})) || {})[email]?.coins || 0;
+      let   newBalance = walletBefore.coins || 0;
 
       if (prize.type === "coins") {
         newBalance = await creditCoins(email, prize.value, `Coffre quotidien : ${prize.label}`, "chest", txnRef);
@@ -658,11 +769,15 @@ export async function POST(request) {
         await creditMinutes(email, prize.value, `Coffre quotidien : ${prize.label}`, txnRef);
       }
 
-      daily[email] = { ...rec, lastChest: today };
+      const wSaved = await getWallet(email);
+      wSaved.dailyChestLastClaimAt = now;
+      await saveWallet(email, wSaved);
+
+      daily[email] = { ...rec, lastChest: today, lastChestAt: now };
       await storeSet(KEY_DAILY, daily);
 
       return Response.json(
-        { ok: true, success: true, prize: { ...prize, amount: prize.value }, newBalance },
+        { ok: true, success: true, prize: { ...prize, amount: prize.value }, newBalance, chestUnlockAt: now + COOLDOWN_24H_MS },
         { headers: { ...cors, "Cache-Control": "no-store" } }
       );
     }
@@ -714,19 +829,34 @@ export async function POST(request) {
 
       const userMissions = (await storeGet(KEY_USER_MISSIONS, {})) || {};
       if (!userMissions[email]) userMissions[email] = {};
-      const rec   = userMissions[email][missionId] || {};
-      const today = todayUTC();
+      const rec    = userMissions[email][missionId] || {};
+      const wallet = await getWallet(email);
+      const wCool  = wallet.missionCooldowns?.[missionId] || {};
+      const now    = Date.now();
+      const today  = todayUTC();
 
-      if (mission.limitTotal > 0 && (rec.totalCount || 0) >= mission.limitTotal) {
+      const totalCount = Math.max(Number(rec.totalCount || 0), Number(wCool.totalCount || 0));
+      if (mission.limitTotal > 0 && totalCount >= mission.limitTotal) {
         return Response.json({ error: "Mission déjà complétée.", alreadyClaimed: true }, { status: 409, headers: cors });
       }
-      const todayCount = rec.lastDate === today ? (rec.dailyCount || 0) : 0;
-      if (mission.limitPerDay > 0 && todayCount >= mission.limitPerDay) {
-        return Response.json({ error: "Mission déjà complétée aujourd'hui.", alreadyClaimed: true }, { status: 409, headers: cors });
+      const lastClaimedAt = Math.max(
+        Number(rec.lastClaimedAt || 0),
+        Number(wCool.lastClaimedAt || 0),
+        missionId === "daily_login" ? Number(wallet.dailyLoginLastClaimAt || 0) : 0
+      );
+      if (mission.limitPerDay > 0 && lastClaimedAt > 0 && (now - lastClaimedAt) < COOLDOWN_24H_MS) {
+        const unlockAt = lastClaimedAt + COOLDOWN_24H_MS;
+        return Response.json(
+          { error: "Mission déjà complétée. Disponible dans 24h.", alreadyClaimed: true, unlockAt, cooldownRemainingMs: Math.max(0, unlockAt - now) },
+          { status: 409, headers: cors }
+        );
       }
 
       if (missionId === "watch_ad_1" || missionId === "watch_ad_3" || missionId === "watch_ad_5") {
-        const watchedForMission = rec.adProgressDate === today ? Number(rec.adProgress || 0) : 0;
+        const adStartedAt = Math.max(Number(rec.adProgressStartedAt || 0), Number(wCool.adProgressStartedAt || 0));
+        const rawProg = Math.max(Number(rec.adProgress || 0), Number(wCool.adProgress || 0));
+        const progressValid = adStartedAt > 0 ? (now - adStartedAt) < COOLDOWN_24H_MS : (rec.adProgressDate === today);
+        const watchedForMission = progressValid ? rawProg : 0;
         const needed = missionId === "watch_ad_5" ? 5 : (missionId === "watch_ad_3" ? 3 : 1);
         if (watchedForMission < needed) {
           return Response.json({ error: `Regardez d'abord ${needed} publicité(s) dans cette mission (${watchedForMission}/${needed}).` }, { status: 400, headers: cors });
@@ -788,23 +918,48 @@ export async function POST(request) {
         }
       }
 
-      const txnRef = `mission_${missionId}_${email}_${today}`;
       const txns   = (await storeGet(KEY_TXNS, [])) || [];
-      if (txns.find(t => t.ref === txnRef)) {
-        return Response.json({ error: "Récompense déjà créditée.", alreadyClaimed: true }, { status: 409, headers: cors });
+      if (mission.limitPerDay > 0 && txns.some(t => t.email === email && t.type === "mission" && (t.missionId === missionId || t.ref?.startsWith(`mission_${missionId}_${email}_`)) && (now - Number(t.ts || t.date || 0)) < COOLDOWN_24H_MS)) {
+        const prevTxn = txns.find(t => t.email === email && t.type === "mission" && (t.missionId === missionId || t.ref?.startsWith(`mission_${missionId}_${email}_`)));
+        const unlockAt = Number(prevTxn?.ts || prevTxn?.date || now) + COOLDOWN_24H_MS;
+        return Response.json({ error: "Récompense déjà créditée.", alreadyClaimed: true, unlockAt }, { status: 409, headers: cors });
       }
+      const txnRef = `mission_${missionId}_${email}_${Math.floor(now / 1000)}`;
 
       const newBalance = await creditCoins(email, mission.coins, `Mission : ${mission.name}`, "mission", txnRef);
+      const wSaved = await getWallet(email);
+      wSaved.missionCooldowns = wSaved.missionCooldowns || {};
+      wSaved.missionCooldowns[missionId] = {
+        lastClaimedAt: now,
+        totalCount: totalCount + 1,
+        adProgress: 0,
+        adProgressStartedAt: 0
+      };
+      if (missionId === "daily_login") {
+        wSaved.dailyLoginLastClaimAt = now;
+      }
+      await saveWallet(email, wSaved);
+
       userMissions[email][missionId] = {
         lastDate:      today,
-        dailyCount:    todayCount + 1,
-        totalCount:    (rec.totalCount || 0) + 1,
-        lastClaimedAt: Date.now()
+        dailyCount:    1,
+        totalCount:    totalCount + 1,
+        lastClaimedAt: now,
+        adProgress:    0,
+        adProgressStartedAt: 0
       };
       await storeSet(KEY_USER_MISSIONS, userMissions);
 
       return Response.json(
-        { ok: true, success: true, coinsEarned: mission.coins, newBalance, mission: mission.name },
+        {
+          ok: true,
+          success: true,
+          coinsEarned: mission.coins,
+          coinsAwarded: mission.coins,
+          newBalance,
+          mission: mission.name,
+          unlockAt: mission.limitPerDay > 0 ? (now + COOLDOWN_24H_MS) : null
+        },
         { headers: { ...cors, "Cache-Control": "no-store" } }
       );
     }
@@ -872,8 +1027,9 @@ export async function POST(request) {
     const cfg        = { ...DEFAULT_CONFIG, ...(await storeGet(KEY_MON_CFG, {})) };
     const maxAdsPerDay = Math.max(20, Number(cfg.maxRewardedAdsPerDay) || 20);
     const wallet     = await getWallet(email);
-    const today      = todayUTC();
-    const dailyCount = wallet.dailyAdsDate === today ? (wallet.dailyAdsWatched || 0) : 0;
+    const now        = Date.now();
+    const adState    = normalizeWalletDailyAds(wallet, maxAdsPerDay, now);
+    const dailyCount = adState.dailyAdsWatched;
 
     const body      = await request.json().catch(() => ({}));
     const adType    = String(body.adType || "rewarded").slice(0, 32);
@@ -881,7 +1037,14 @@ export async function POST(request) {
     const missionId = (missionIdRaw === "watch_ad_1" || missionIdRaw === "watch_ad_3" || missionIdRaw === "watch_ad_5") ? missionIdRaw : "";
     if (!missionId && dailyCount >= maxAdsPerDay) {
       return Response.json(
-        { error: `Limite atteinte : ${maxAdsPerDay} pubs par jour.`, limitReached: true, dailyAdsWatched: dailyCount, maxRewardedAdsPerDay: maxAdsPerDay },
+        {
+          error: `Limite atteinte (${dailyCount}/${maxAdsPerDay}). Revenez après 24h pour débloquer.`,
+          limitReached: true,
+          dailyAdsWatched: dailyCount,
+          maxRewardedAdsPerDay: maxAdsPerDay,
+          adUnlockAt: adState.adUnlockAt,
+          cooldownRemainingMs: adState.cooldownRemainingMs
+        },
         { status: 429, headers: cors }
       );
     }
@@ -891,8 +1054,8 @@ export async function POST(request) {
     const sessions  = await storeGet(KEY_SESSIONS, {});
     sessions[sessionId] = {
       email, adType, missionId, nonce,
-      startedAt: Date.now(),
-      expiresAt: Date.now() + (AD_SESSION_TTL + AD_SESSION_GRACE) * 1000,
+      startedAt: now,
+      expiresAt: now + (AD_SESSION_TTL + AD_SESSION_GRACE) * 1000,
       verified:  false
     };
     await storeSet(KEY_SESSIONS, sessions);
@@ -904,7 +1067,8 @@ export async function POST(request) {
         expiresIn:      AD_SESSION_TTL,
         dailyAdsWatched: dailyCount,
         maxRewardedAdsPerDay: maxAdsPerDay,
-        dailyRemaining: maxAdsPerDay - dailyCount
+        dailyRemaining: maxAdsPerDay - dailyCount,
+        adUnlockAt: adState.adUnlockAt || null
       },
       { headers: { ...cors, "Cache-Control": "no-store" } }
     );
@@ -921,38 +1085,50 @@ export async function POST(request) {
     const cfg = { ...DEFAULT_CONFIG, ...(await storeGet(KEY_MON_CFG, {})) };
     const maxAdsPerDay = Math.max(20, Number(cfg.maxRewardedAdsPerDay) || 20);
     const wallet = await getWallet(email);
+    const now = Date.now();
     const today = todayUTC();
-    const prevCount = wallet.dailyAdsDate === today ? (wallet.dailyAdsWatched || 0) : 0;
+    const adState = normalizeWalletDailyAds(wallet, maxAdsPerDay, now);
+    const prevCount = adState.dailyAdsWatched;
 
     if (prevCount >= maxAdsPerDay) {
       return Response.json(
-        { error: `Limite quotidienne de ${maxAdsPerDay} publicités atteinte.`, limitReached: true, dailyAdsWatched: prevCount, maxRewardedAdsPerDay: maxAdsPerDay },
+        {
+          error: `Limite de ${maxAdsPerDay} publicités atteinte. Revenez après 24h.`,
+          limitReached: true,
+          dailyAdsWatched: prevCount,
+          maxRewardedAdsPerDay: maxAdsPerDay,
+          adUnlockAt: adState.adUnlockAt,
+          cooldownRemainingMs: adState.cooldownRemainingMs
+        },
         { status: 429, headers: cors }
       );
     }
 
     const minutesAdded = Math.max(5, Math.min(30, Number(cfg.adUnlockMinutes) || 10));
     wallet.dailyAdsDate = today;
+    wallet.dailyAdsWindowStartedAt = adState.dailyAdsWindowStartedAt || now;
     wallet.dailyAdsWatched = prevCount + 1;
+    wallet.dailyAdsLimitReachedAt = wallet.dailyAdsWatched >= maxAdsPerDay ? now : 0;
     wallet.viewingMinutes = (wallet.viewingMinutes || 0) + minutesAdded;
     await saveWallet(email, wallet);
 
     const users = (await storeGet(KEY_USERS, {})) || {};
-    let newAdFreeUntil = Date.now() + minutesAdded * 60000;
+    let newAdFreeUntil = now + minutesAdded * 60000;
     if (users[email]) {
-      newAdFreeUntil = Math.max(Date.now(), users[email].adFreeUntil || 0) + minutesAdded * 60000;
+      newAdFreeUntil = Math.max(now, users[email].adFreeUntil || 0) + minutesAdded * 60000;
       users[email].adFreeUntil = newAdFreeUntil;
       await storeSet(KEY_USERS, users);
     }
 
     await appendTxn({
-      id: `adunlock_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`,
+      id: `adunlock_${now}_${crypto.randomBytes(4).toString("hex")}`,
       email, type: "minutes_bonus", coins: 0, minutes: minutesAdded,
       note: `Pub lecteur : +${minutesAdded} min de visionnage`,
       description: `Pub lecteur (+${minutesAdded} min)`,
-      ts: Date.now(), date: Date.now()
+      ts: now, date: now
     });
 
+    const adUnlockAt = wallet.dailyAdsLimitReachedAt ? (wallet.dailyAdsLimitReachedAt + COOLDOWN_24H_MS) : 0;
     return Response.json(
       {
         ok: true,
@@ -960,6 +1136,7 @@ export async function POST(request) {
         newAdFreeUntil,
         dailyAdsWatched: wallet.dailyAdsWatched,
         maxRewardedAdsPerDay: maxAdsPerDay,
+        adUnlockAt: adUnlockAt || null,
         newBalance: wallet.coins
       },
       { headers: { ...cors, "Cache-Control": "no-store" } }
@@ -1001,11 +1178,21 @@ export async function POST(request) {
     await storeSet(KEY_SESSIONS, sessions);
 
     const wallet    = await getWallet(email);
+    const now       = Date.now();
     const today     = todayUTC();
-    const prevCount = wallet.dailyAdsDate === today ? (wallet.dailyAdsWatched || 0) : 0;
+    const adState   = normalizeWalletDailyAds(wallet, maxAdsPerDay, now);
+    const prevCount = adState.dailyAdsWatched;
 
     if (!adSess.missionId && prevCount >= maxAdsPerDay) {
-      return Response.json({ error: "Limite quotidienne atteinte.", limitReached: true }, { status: 429, headers: cors });
+      return Response.json(
+        {
+          error: "Limite quotidienne atteinte. Revenez après 24h.",
+          limitReached: true,
+          adUnlockAt: adState.adUnlockAt,
+          cooldownRemainingMs: adState.cooldownRemainingMs
+        },
+        { status: 429, headers: cors }
+      );
     }
 
     const reward = cfg.coinsPerRewardedAd;
@@ -1017,17 +1204,30 @@ export async function POST(request) {
       const userMissions = (await storeGet(KEY_USER_MISSIONS, {})) || {};
       if (!userMissions[email]) userMissions[email] = {};
       const mRec = userMissions[email][adSess.missionId] || {};
-      const prevM = mRec.adProgressDate === today ? Number(mRec.adProgress || 0) : 0;
+      wallet.missionCooldowns = wallet.missionCooldowns || {};
+      const wCool = wallet.missionCooldowns[adSess.missionId] || {};
+      const adStartedAt = Math.max(Number(mRec.adProgressStartedAt || 0), Number(wCool.adProgressStartedAt || 0));
+      const rawPrev = Math.max(Number(mRec.adProgress || 0), Number(wCool.adProgress || 0));
+      const prevM = (adStartedAt > 0 ? (now - adStartedAt) < COOLDOWN_24H_MS : (mRec.adProgressDate === today)) ? rawPrev : 0;
       missionProgress = prevM + 1;
+      const newStartedAt = prevM > 0 && adStartedAt > 0 ? adStartedAt : now;
+      wallet.missionCooldowns[adSess.missionId] = {
+        ...wCool,
+        adProgress: missionProgress,
+        adProgressStartedAt: newStartedAt
+      };
       userMissions[email][adSess.missionId] = {
         ...mRec,
         adProgressDate: today,
-        adProgress: missionProgress
+        adProgress: missionProgress,
+        adProgressStartedAt: newStartedAt
       };
       await storeSet(KEY_USER_MISSIONS, userMissions);
     } else {
       wallet.dailyAdsDate    = today;
+      wallet.dailyAdsWindowStartedAt = adState.dailyAdsWindowStartedAt || now;
       wallet.dailyAdsWatched = prevCount + 1;
+      wallet.dailyAdsLimitReachedAt = wallet.dailyAdsWatched >= maxAdsPerDay ? now : 0;
     }
     await saveWallet(email, wallet);
 
@@ -1035,9 +1235,10 @@ export async function POST(request) {
       id: `rwd_${sessionId}`, email, type: "rewarded_ad", coins: +reward, amount: +reward,
       note: adSess.missionId ? `Pub mission (${adSess.missionId})` : `Pub récompensée (${adSess.adType || "rewarded"})`,
       description: adSess.missionId ? `Pub mission (${adSess.missionId})` : "Pub récompensée",
-      ts: Date.now(), date: Date.now()
+      ts: now, date: now
     });
 
+    const curAdState = normalizeWalletDailyAds(wallet, maxAdsPerDay, now);
     return Response.json(
       {
         ok: true,
@@ -1047,9 +1248,10 @@ export async function POST(request) {
         coinsEarned:     reward,
         coinsAwarded:    reward,
         newBalance:      wallet.coins,
-        dailyAdsWatched: wallet.dailyAdsDate === today ? (wallet.dailyAdsWatched || 0) : 0,
+        dailyAdsWatched: curAdState.dailyAdsWatched,
         maxRewardedAdsPerDay: maxAdsPerDay,
-        dailyRemaining:  Math.max(0, maxAdsPerDay - (wallet.dailyAdsDate === today ? (wallet.dailyAdsWatched || 0) : 0))
+        dailyRemaining:  Math.max(0, maxAdsPerDay - curAdState.dailyAdsWatched),
+        adUnlockAt:      curAdState.adUnlockAt || null
       },
       { headers: { ...cors, "Cache-Control": "no-store" } }
     );

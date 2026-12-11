@@ -59,6 +59,23 @@ let localIndexSearchMeta = null;
 let activeTokenMem = { value: "", expiresAt: 0 };
 let archiveMemCache = null;
 let archiveMemLoadedAt = 0;
+const recentSubjectCache = new Map();
+const MAX_RECENT_SUBJECTS = 1500;
+
+export function rememberMoviboxSubjects(list) {
+  if (!Array.isArray(list)) return;
+  for (const s of list) {
+    if (!s || !s.subjectId || !s.detailPath) continue;
+    if (recentSubjectCache.size >= MAX_RECENT_SUBJECTS) {
+      const firstKey = recentSubjectCache.keys().next().value;
+      if (firstKey) recentSubjectCache.delete(firstKey);
+    }
+    const sidKey = `sid:${String(s.subjectId)}`;
+    const dpKey = `dp:${String(s.detailPath)}`;
+    recentSubjectCache.set(sidKey, s);
+    recentSubjectCache.set(dpKey, s);
+  }
+}
 
 // Base persistante de secours pour les titres protégés/high-risk dont /detail 404 mais /play fonctionne toujours.
 const STATIC_DUBS_SEED = {
@@ -449,6 +466,7 @@ export async function fetchMoviboxSubjectFilterPage({
     const rawItems = Array.isArray(json?.data?.items)
       ? json.data.items.filter((s) => s && s.subjectId && s.detailPath && s.hasResource !== false)
       : [];
+    rememberMoviboxSubjects(rawItems);
     const hasMore = Boolean(json?.data?.pager?.hasMore) && rawItems.length > 0;
     return { rawItems, hasMore };
   } catch {
@@ -475,6 +493,7 @@ export async function fetchMoviboxRankingListPage({ rankingId, page = 1, perPage
       : Array.isArray(json?.data?.items)
         ? json.data.items.filter((s) => s && s.subjectId && s.detailPath && s.hasResource !== false)
         : [];
+    rememberMoviboxSubjects(rawItems);
     const pager = json?.data?.pager || {};
     const hasMore = Boolean(pager.hasMore) && (rawItems.length > 0 || Number(pager.nextPage || 0) > p);
     return { title: String(json?.data?.title || ""), rawItems, hasMore };
@@ -1095,6 +1114,7 @@ export async function searchMoviboxCatalog(keyword, { subjectType = 0 } = {}) {
     }
     const ranked = rankCatalogSearchItems(merged, rawKeyword);
     if (ranked.length > 0) {
+      rememberMoviboxSubjects(ranked);
       setBoundedCache(searchResultCache, cacheKey, ranked, CATALOG_CACHE_TTL_MS);
     }
     return ranked;
@@ -1390,11 +1410,13 @@ export async function fetchMoviboxDetail(detailPath, fallbackSubjectId = "") {
         const resource = json?.data?.resource;
         if (subject && subject.subjectId) {
           const gotSid = String(subject.subjectId);
-          const sidOk = !sid || gotSid === String(sid) || (Array.isArray(subject.dubs) && subject.dubs.some((d) => String(d?.subjectId) === String(sid)));
+          const gotDp = String(subject.detailPath || "");
+          const sidOk = !sid || gotSid === String(sid) || gotDp === dp || (Array.isArray(subject.dubs) && subject.dubs.some((d) => String(d?.subjectId) === String(sid)));
           if (!sidOk) continue;
           if ((!Array.isArray(subject.dubs) || subject.dubs.length === 0) && Array.isArray(json?.data?.dubs)) {
             subject.dubs = json.data.dubs;
           }
+          rememberMoviboxSubjects([subject]);
           return { subject, resource };
         }
       } catch {}
@@ -1410,15 +1432,23 @@ export async function fetchMoviboxDetail(detailPath, fallbackSubjectId = "") {
 
   let result = await fetchByPath(cleanPath, fallbackSubjectId);
   let isFallbackOnly = false;
-  if (!result && fallbackSubjectId) {
+  if (!result) {
     const localPool = loadLocalMovieboxIndex();
-    const localMatch = localPool.find((c) => String(c.subjectId) === String(fallbackSubjectId));
-    if (localMatch && localMatch.detailPath && localMatch.detailPath !== cleanPath) {
-      result = await fetchByPath(localMatch.detailPath, localMatch.subjectId);
+    const cachedRecent =
+      (fallbackSubjectId ? recentSubjectCache.get(`sid:${fallbackSubjectId}`) : null) ||
+      recentSubjectCache.get(`dp:${cleanPath}`) ||
+      null;
+    const localMatch =
+      (fallbackSubjectId ? localPool.find((c) => String(c.subjectId) === String(fallbackSubjectId)) : null) ||
+      localPool.find((c) => String(c.detailPath || "") === cleanPath) ||
+      null;
+    const knownMatch = localMatch || cachedRecent;
+    if (knownMatch && knownMatch.detailPath && knownMatch.detailPath !== cleanPath) {
+      result = await fetchByPath(knownMatch.detailPath, knownMatch.subjectId);
     }
-    if (!result && localMatch) {
+    if (!result && knownMatch) {
       result = {
-        subject: attachSiblingDubsFromPool(localMatch, localPool, fallbackSubjectId),
+        subject: attachSiblingDubsFromPool(knownMatch, localPool, fallbackSubjectId || knownMatch.subjectId),
         resource: { seasons: [] }
       };
       isFallbackOnly = true;
@@ -1443,8 +1473,14 @@ export async function fetchMoviboxDetail(detailPath, fallbackSubjectId = "") {
           ? candidates.find((c) => String(c.detailPath || "") === cleanPath)
           : null;
         const normSlugQ = normalizeTitle(slugQuery);
-        const byExactTitle = !byId && !byExactPath && !fallbackSubjectId && normSlugQ
-          ? candidates.find((c) => normalizeTitle(c.title) === normSlugQ)
+        const slugTokens = normSlugQ.split(" ").filter((t) => t.length >= 2);
+        const byExactTitle = !byId && !byExactPath && normSlugQ
+          ? candidates.find((c) => {
+              const candT = normalizeTitle(c.title);
+              if (candT === normSlugQ) return true;
+              if (slugTokens.length >= 3 && slugTokens.every((tok) => candT.includes(tok))) return true;
+              return false;
+            })
           : null;
         const picked = byId || byExactPath || byExactTitle || null;
         if (picked?.detailPath && picked.detailPath !== cleanPath) {

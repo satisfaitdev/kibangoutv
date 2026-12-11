@@ -270,7 +270,9 @@ export default {
       p === "/get";
 
     if (isBackendRoute) {
-      const edgeTtl = isPublicCacheableGet(request, p, urlObj.searchParams) ? 120 : 0;
+      const edgeTtl = isPublicCacheableGet(request, p, urlObj.searchParams)
+        ? (p.startsWith("/kibangou-addon/catalog/live/") ? 300 : 180)
+        : 0;
       return forwardUpstream(request, backendOrigin, urlObj.pathname + urlObj.search, edgeTtl);
     }
 

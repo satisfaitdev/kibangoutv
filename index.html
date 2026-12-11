@@ -2351,12 +2351,30 @@
       cursor: not-allowed;
     }
     @media (max-width: 768px) {
-      .kib-vp-title-wrap,
       #kib-vp-play-btn,
       #kib-vp-rew-btn,
       #kib-vp-fwd-btn,
       #kib-mv-dl-btn {
         display: none !important;
+      }
+      .kib-vp-topbar {
+        padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 18px !important;
+        gap: 8px !important;
+      }
+      .kib-vp-title-wrap {
+        display: flex !important;
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        gap: 1px;
+      }
+      .kib-vp-title {
+        font-size: 0.9rem !important;
+        line-height: 1.2 !important;
+      }
+      .kib-vp-subtitle {
+        font-size: 0.72rem !important;
+        line-height: 1.15 !important;
+        color: #E2E8F0 !important;
       }
       .kib-vp-desktop-back {
         background: transparent !important;
@@ -3511,163 +3529,6 @@
       font-size: 12px;
       font-weight: 700;
       color: inherit !important;
-    }
-
-    #kib-detail-seasons-box {
-      padding: 14px 16px 8px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-    .kib-season-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
-    .kib-season-heading {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 1.05rem;
-      font-weight: 800;
-      color: #fff;
-    }
-    .kib-season-count-badge {
-      font-size: 0.74rem;
-      font-weight: 700;
-      color: #CBD5E1;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      padding: 3px 9px;
-      border-radius: 999px;
-    }
-    .kib-season-picker-wrap {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-    }
-    .kib-season-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 9px 15px;
-      border-radius: 10px;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      background: #151C24;
-      color: #FFFFFF;
-      font-size: 0.9rem;
-      font-weight: 800;
-      cursor: pointer;
-      transition: border-color 0.15s ease, background 0.15s ease;
-    }
-    .kib-season-btn:hover,
-    .kib-season-btn[aria-expanded="true"] {
-      border-color: #E50914;
-      background: #1C2530;
-    }
-    .kib-season-menu {
-      position: absolute;
-      right: 0;
-      top: calc(100% + 6px);
-      min-width: 210px;
-      max-height: 290px;
-      overflow-y: auto;
-      z-index: 60;
-      display: none;
-      flex-direction: column;
-      gap: 4px;
-      padding: 6px;
-      border-radius: 12px;
-      background: #151C24;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.75);
-    }
-    .kib-season-menu.open {
-      display: flex;
-    }
-    .kib-season-opt {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      width: 100%;
-      padding: 9px 12px;
-      border-radius: 8px;
-      border: none;
-      background: transparent;
-      color: #E2E8F0;
-      font-size: 0.86rem;
-      font-weight: 700;
-      text-align: left;
-      cursor: pointer;
-    }
-    .kib-season-opt:hover {
-      background: rgba(255, 255, 255, 0.08);
-    }
-    .kib-season-opt.active {
-      background: rgba(229, 9, 20, 0.22);
-      color: #FFFFFF;
-    }
-    .kib-season-opt small {
-      font-size: 0.74rem;
-      color: #94A3B8;
-      font-weight: 600;
-    }
-    .kib-detail-ep-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
-      gap: 10px;
-    }
-    .kib-detail-ep-btn {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 11px 12px;
-      border-radius: 11px;
-      border: 1px solid rgba(255, 255, 255, 0.11);
-      background: #151C24;
-      color: #FFFFFF;
-      text-align: left;
-      cursor: pointer;
-      transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
-    }
-    .kib-detail-ep-btn:hover {
-      border-color: #E50914;
-      background: #1C2530;
-      transform: translateY(-1px);
-    }
-    .kib-detail-ep-num {
-      width: 32px;
-      height: 32px;
-      border-radius: 8px;
-      background: rgba(229, 9, 20, 0.16);
-      color: #F87171;
-      font-size: 0.84rem;
-      font-weight: 800;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-    .kib-detail-ep-meta {
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-    .kib-detail-ep-title {
-      font-size: 0.84rem;
-      font-weight: 700;
-      color: #FFFFFF;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .kib-detail-ep-sub {
-      font-size: 0.71rem;
-      color: #94A3B8;
     }
 
     @media (max-width: 768px) {
@@ -9284,152 +9145,6 @@
       `;
     }
 
-    function renderMoviboxSeriesSeasonsPanel(activeItemView, detail, decodedId, segDp, reqType) {
-      if (!activeItemView || !detail?.subject) return;
-      const seasonsList = Array.isArray(detail.seasons)
-        ? detail.seasons
-            .filter((s) => Number(s?.se) > 0 && Number(s?.maxEp) > 0)
-            .map((s) => ({ se: Number(s.se), maxEp: Number(s.maxEp) }))
-            .sort((a, b) => a.se - b.se)
-        : [];
-      const existingBox = activeItemView.querySelector("#kib-detail-seasons-box");
-      if (seasonsList.length === 0) {
-        if (existingBox) existingBox.remove();
-        return;
-      }
-      if (existingBox && existingBox.dataset.mvDetailPath === segDp && existingBox.dataset.seasonCount === String(seasonsList.length)) {
-        return;
-      }
-      if (existingBox) existingBox.remove();
-
-      // Masquer la liste native partielle si nous affichons toutes les saisons vérifiées
-      activeItemView.querySelectorAll(".episodes-sec, .ep-sec").forEach((el) => {
-        if (!el.closest("#kib-detail-seasons-box")) el.style.display = "none";
-      });
-
-      const subj = detail.subject;
-      const subjIdStr = String(subj.subjectId || "");
-      const subjDpStr = String(subj.detailPath || segDp);
-      const itemIdFull = decodedId || (subjIdStr && subjDpStr ? `movibox:${subjIdStr}:${subjDpStr}` : "");
-      const storageKey = `kib_sel_se_${subjIdStr || segDp}`;
-      let savedSe = 0;
-      try { savedSe = Number(sessionStorage.getItem(storageKey) || 0); } catch {}
-      let activeSeasonObj = seasonsList.find((s) => s.se === savedSe) || seasonsList[0];
-
-      const box = document.createElement("section");
-      box.id = "kib-detail-seasons-box";
-      box.dataset.mvDetailPath = segDp;
-      box.dataset.seasonCount = String(seasonsList.length);
-
-      const renderSeasonContent = () => {
-        const curSe = activeSeasonObj.se;
-        const maxEp = activeSeasonObj.maxEp;
-        const seasonMenuOpts = seasonsList.map((s) => `
-          <button type="button" class="kib-season-opt${s.se === curSe ? " active" : ""}" data-select-se="${s.se}">
-            <span>Saison ${s.se}</span>
-            <small>${s.maxEp} ép.</small>
-          </button>
-        `).join("");
-        const epCards = [];
-        for (let ep = 1; ep <= maxEp; ep++) {
-          epCards.push(`
-            <button type="button" class="kib-detail-ep-btn ep-tile" data-se="${curSe}" data-ep="${ep}">
-              <span class="kib-detail-ep-num">${ep}</span>
-              <span class="kib-detail-ep-meta">
-                <span class="kib-detail-ep-title">Épisode ${ep}</span>
-                <span class="kib-detail-ep-sub">S${String(curSe).padStart(2, "0")}E${String(ep).padStart(2, "0")}</span>
-              </span>
-            </button>
-          `);
-        }
-
-        box.innerHTML = `
-          <div class="kib-season-bar">
-            <div class="kib-season-heading">
-              <span>Épisodes</span>
-              <span class="kib-season-count-badge">${seasonsList.length} saison${seasonsList.length > 1 ? "s" : ""} · ${maxEp} ép.</span>
-            </div>
-            <div class="kib-season-picker-wrap">
-              <button type="button" id="kib-season-btn" class="kib-season-btn" data-active-se="${curSe}" aria-expanded="false" aria-haspopup="listbox">
-                <span>Saison ${curSe}</span>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-              </button>
-              <div id="kib-season-menu" class="kib-season-menu" role="listbox">${seasonMenuOpts}</div>
-            </div>
-          </div>
-          <div class="kib-detail-ep-grid">${epCards.join("")}</div>
-        `;
-
-        const btn = box.querySelector("#kib-season-btn");
-        const menu = box.querySelector("#kib-season-menu");
-        if (btn && menu) {
-          btn.addEventListener("click", (ev) => {
-            ev.preventDefault();
-            ev.stopPropagation();
-            const isOpen = menu.classList.toggle("open");
-            btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
-          });
-          menu.querySelectorAll(".kib-season-opt").forEach((opt) => {
-            opt.addEventListener("click", (ev) => {
-              ev.preventDefault();
-              ev.stopPropagation();
-              const nextSe = Number(opt.getAttribute("data-select-se")) || 1;
-              const found = seasonsList.find((s) => s.se === nextSe);
-              if (found) {
-                activeSeasonObj = found;
-                try { sessionStorage.setItem(storageKey, String(nextSe)); } catch {}
-                renderSeasonContent();
-              }
-            });
-          });
-        }
-
-        box.querySelectorAll(".kib-detail-ep-btn").forEach((epBtn) => {
-          epBtn.addEventListener("click", (ev) => {
-            ev.preventDefault();
-            ev.stopPropagation();
-            if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
-            const seNum = Number(epBtn.getAttribute("data-se")) || curSe;
-            const epNum = Number(epBtn.getAttribute("data-ep")) || 1;
-            if (typeof window.__kibOpenUnifiedVodPlayer === "function") {
-              window.__kibOpenUnifiedVodPlayer({
-                itemId: itemIdFull,
-                type: "series",
-                title: subj.title || subj.name || "Série",
-                poster: subj.poster || subj.cover || "",
-                season: seNum,
-                episode: epNum,
-                fromPlayHash: false
-              });
-            }
-          });
-        });
-      };
-
-      renderSeasonContent();
-      const closeOnOutside = (ev) => {
-        if (!document.contains(box)) {
-          document.removeEventListener("click", closeOnOutside);
-          return;
-        }
-        const menu = box.querySelector("#kib-season-menu");
-        const btn = box.querySelector("#kib-season-btn");
-        if (menu?.classList.contains("open") && !box.querySelector(".kib-season-picker-wrap")?.contains(ev.target)) {
-          menu.classList.remove("open");
-          btn?.setAttribute("aria-expanded", "false");
-        }
-      };
-      document.addEventListener("click", closeOnOutside);
-
-      const railsEl = activeItemView.querySelector("#kib-mv-detail-rails");
-      if (railsEl) activeItemView.insertBefore(box, railsEl);
-      else {
-        const heroSection = activeItemView.querySelector(".item-hero, .hero-wrap, .hero");
-        if (heroSection && heroSection.nextSibling) activeItemView.insertBefore(box, heroSection.nextSibling);
-        else activeItemView.appendChild(box);
-      }
-    }
-
     async function enhanceMoviboxDetailRails(activeItemView) {
       const m = (location.hash || "").match(/^#\/item\/[^/]+\/(video|series)\/(movibox:[^?]+)/i);
       if (!m || !activeItemView) return;
@@ -9441,10 +9156,9 @@
         : parts.slice(2).join(":");
       if (!segDp) return;
 
-      const existingSeasons = activeItemView.querySelector("#kib-detail-seasons-box");
-      if (existingSeasons && existingSeasons.dataset.mvDetailPath !== segDp) existingSeasons.remove();
+      activeItemView.querySelector("#kib-detail-seasons-box")?.remove();
       const existing = activeItemView.querySelector("#kib-mv-detail-rails");
-      if (existing && existing.dataset.mvDetailPath === segDp && (m[1].toLowerCase() !== "series" || existingSeasons)) return;
+      if (existing && existing.dataset.mvDetailPath === segDp) return;
       if (existing && existing.dataset.mvDetailPath !== segDp) existing.remove();
       if (activeItemView.dataset.kibMvDetailLoading === segDp) return;
       activeItemView.dataset.kibMvDetailLoading = segDp;
@@ -9474,8 +9188,6 @@
             seasons: detail.seasons || []
           };
         }
-
-        renderMoviboxSeriesSeasonsPanel(activeItemView, detail, decodedId, segDp, m[1].toLowerCase());
 
         const curTitleKey = normalizeVodKeyGlobal(detail?.subject?.title || getActiveItemTitle());
         const isKids = typeof window.__kibIsKidsProfile === "function" && window.__kibIsKidsProfile();
@@ -14882,15 +14594,30 @@
         const coins = w.coins ?? uObj._coins ?? 0;
         const dailyWatched = Number(walRes?.dailyAdsWatched ?? w.dailyAdsWatched ?? 0);
         const maxAdsDay = Math.max(20, Number(walRes?.maxRewardedAdsPerDay ?? w.maxRewardedAdsPerDay ?? 20));
+        const adUnlockAt = Number(walRes?.adUnlockAt || w.adUnlockAt || 0);
+        window.__kibLastAdUnlockAt = adUnlockAt;
         page.querySelector("#wp-balance").textContent = `${coins.toLocaleString("fr-FR")} coins`;
         page.querySelector("#wp-earned").textContent = `${(w.earned ?? 0).toLocaleString("fr-FR")}`;
         const adCountBadge = page.querySelector("#wp-ads-counter");
-        if (adCountBadge) adCountBadge.textContent = `${dailyWatched} / ${maxAdsDay} aujourd'hui`;
+        if (adCountBadge) adCountBadge.textContent = `${dailyWatched} / ${maxAdsDay} (24h)`;
         const adBtnLbl = page.querySelector("#wp-watch-ad-label");
-        if (adBtnLbl) adBtnLbl.textContent = dailyWatched >= maxAdsDay ? `Limite atteinte (${dailyWatched}/${maxAdsDay})` : `Regarder 1 pub (+10 coins · ${dailyWatched}/${maxAdsDay})`;
         const adWatchBtn = page.querySelector("#wp-btn-watch-ad");
+        const isAdLocked = dailyWatched >= maxAdsDay && adUnlockAt > Date.now();
+        if (adBtnLbl) {
+          if (isAdLocked) {
+            adBtnLbl.setAttribute("data-kib-countdown-until", String(adUnlockAt));
+            adBtnLbl.setAttribute("data-kib-countdown-prefix", `Limite atteinte (${dailyWatched}/${maxAdsDay}) · Déblocage dans `);
+            adBtnLbl.textContent = `Limite atteinte (${dailyWatched}/${maxAdsDay}) · Déblocage dans --:--:--`;
+          } else {
+            adBtnLbl.removeAttribute("data-kib-countdown-until");
+            adBtnLbl.textContent = dailyWatched >= maxAdsDay
+              ? `Limite atteinte (${dailyWatched}/${maxAdsDay})`
+              : `Regarder 1 pub (+10 coins · ${dailyWatched}/${maxAdsDay})`;
+          }
+        }
         if (adWatchBtn && dailyWatched >= maxAdsDay) adWatchBtn.disabled = true;
-        window.__kibSyncCoinsUi?.(coins, w.earned, dailyWatched, maxAdsDay);
+        window.__kibSyncCoinsUi?.(coins, w.earned, dailyWatched, maxAdsDay, adUnlockAt);
+        window.__kibEnsureCountdownTicker?.();
 
         // Conversion grid
         const rates = cfgRes?.conversionRates || cfgRes?.config?.conversionRates || [
@@ -16373,8 +16100,24 @@
       font-size: 1.3rem; flex-shrink: 0;
     }
     .kib-mission-info { flex: 1; min-width: 0; }
-    .kib-mission-name { font-weight: 600; font-size: 0.88rem; color: #fff; }
+    .kib-mission-name { font-weight: 600; font-size: 0.88rem; color: #fff; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .kib-mission-desc { font-size: 0.72rem; color: #8E99A4; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kib-mission-timer {
+      display: inline-flex; align-items: center; gap: 4px;
+      margin-top: 4px; padding: 2px 8px; border-radius: 999px;
+      font-size: 0.68rem; font-weight: 700; font-variant-numeric: tabular-nums;
+      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #CBD5E1;
+      width: fit-content;
+    }
+    .kib-mission-timer.locked {
+      background: rgba(229,9,20,0.14); border-color: rgba(229,9,20,0.4); color: #FCA5A5;
+    }
+    .kib-mission-timer.ready {
+      background: rgba(250,204,21,0.1); border-color: rgba(250,204,21,0.3); color: #FDE68A;
+    }
+    .kib-mission-timer.done {
+      background: rgba(34,197,94,0.12); border-color: rgba(34,197,94,0.35); color: #86EFAC;
+    }
     .kib-mission-coins { font-weight: 800; font-size: 0.9rem; color: #FACC15; white-space: nowrap; }
     .kib-claim-btn {
       padding: 7px 14px; border-radius: 999px;
@@ -16673,8 +16416,8 @@
       </div>
       <!-- Auto-claim Connexion du jour info pill -->
       <div id="kib-daily-auto-pill" style="margin:12px 20px 0;padding:9px 12px;border-radius:10px;background:rgba(250,204,21,0.08);border:1px solid rgba(250,204,21,0.28);display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:0.76rem;color:#CBD5E1;">
-        <span>Connexion quotidienne automatique</span>
-        <strong style="color:#FACC15;white-space:nowrap;">+10 coins crédités ✓</strong>
+        <span>Bonus connexion 24h</span>
+        <strong id="kib-daily-auto-pill-status" style="color:#FACC15;white-space:nowrap;">Vérification…</strong>
       </div>
       <!-- Streak 7 jours -->
       <div class="kib-convert-title" style="padding-top:12px;display:flex;align-items:center;gap:6px;">
@@ -17135,7 +16878,7 @@
     }
 
     /* ---- Live Coin UI Synchronization ---- */
-    window.__kibSyncCoinsUi = function(coins, earned, dailyWatched, maxAds) {
+    window.__kibSyncCoinsUi = function(coins, earned, dailyWatched, maxAds, adUnlockAt = 0) {
       const cNum = coins != null ? Number(coins) : null;
       if (cNum !== null && Number.isFinite(cNum)) {
         const kidsOnNow = typeof window.__kibIsKidsActiveSync === 'function' && window.__kibIsKidsActiveSync();
@@ -17181,12 +16924,24 @@
       }
       if (dailyWatched != null) {
         const maxD = Math.max(20, Number(maxAds) || 20);
+        const effUnlock = Number(adUnlockAt || window.__kibLastAdUnlockAt || 0);
+        if (effUnlock > 0) window.__kibLastAdUnlockAt = effUnlock;
         const adCounter = document.getElementById('wp-ads-counter');
-        if (adCounter) adCounter.textContent = `${dailyWatched} / ${maxD} aujourd'hui`;
+        if (adCounter) adCounter.textContent = `${dailyWatched} / ${maxD} (24h)`;
         const adLbl = document.getElementById('wp-watch-ad-label');
-        if (adLbl) adLbl.textContent = dailyWatched >= maxD ? `Limite atteinte (${dailyWatched}/${maxD})` : `Regarder 1 pub (+10 coins · ${dailyWatched}/${maxD})`;
+        if (adLbl) {
+          if (dailyWatched >= maxD && effUnlock > Date.now()) {
+            adLbl.setAttribute('data-kib-countdown-until', String(effUnlock));
+            adLbl.setAttribute('data-kib-countdown-prefix', `Limite atteinte (${dailyWatched}/${maxD}) · Déblocage dans `);
+            adLbl.textContent = `Limite atteinte (${dailyWatched}/${maxD}) · Déblocage dans ${formatKibCountdown(effUnlock - Date.now())}`;
+          } else {
+            adLbl.removeAttribute('data-kib-countdown-until');
+            adLbl.textContent = dailyWatched >= maxD ? `Limite atteinte (${dailyWatched}/${maxD})` : `Regarder 1 pub (+10 coins · ${dailyWatched}/${maxD})`;
+          }
+        }
         const gateCount = document.getElementById('kib-gate-ad-count');
-        if (gateCount) gateCount.textContent = `${dailyWatched} / ${maxD} pubs aujourd'hui`;
+        if (gateCount) gateCount.textContent = `${dailyWatched} / ${maxD} pubs (24h)`;
+        window.__kibEnsureCountdownTicker?.();
       }
     };
 
@@ -17479,15 +17234,66 @@
       document.getElementById('kib-rewarded-ad-backdrop')?.classList.remove('open');
     });
 
+    function formatKibCountdown(ms) {
+      const totalSec = Math.max(0, Math.floor(Number(ms || 0) / 1000));
+      const h = Math.floor(totalSec / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      const s = totalSec % 60;
+      const pad = (n) => (n < 10 ? '0' + n : String(n));
+      return `${pad(h)}:${pad(m)}:${pad(s)}`;
+    }
+
+    let __kibCountdownTickerId = null;
+    function tickKibCountdowns() {
+      const nodes = document.querySelectorAll('[data-kib-countdown-until]');
+      if (!nodes.length) return;
+      const now = Date.now();
+      let needReloadMissions = false;
+      let needReloadDaily = false;
+      nodes.forEach((el) => {
+        const until = Number(el.getAttribute('data-kib-countdown-until') || 0);
+        if (!until) return;
+        const rem = until - now;
+        const prefix = el.getAttribute('data-kib-countdown-prefix') || '';
+        const suffix = el.getAttribute('data-kib-countdown-suffix') || '';
+        if (rem <= 0) {
+          el.removeAttribute('data-kib-countdown-until');
+          el.textContent = `${prefix}00:00:00${suffix}`;
+          if (el.closest('#kib-missions-list')) needReloadMissions = true;
+          if (el.closest('#kib-daily-modal')) needReloadDaily = true;
+          return;
+        }
+        el.textContent = `${prefix}${formatKibCountdown(rem)}${suffix}`;
+      });
+      if (needReloadMissions && document.getElementById('kib-missions-modal')?.classList.contains('open')) {
+        loadMissions();
+      }
+      if (needReloadDaily && document.getElementById('kib-daily-modal')?.classList.contains('open')) {
+        loadDailyBonus();
+      }
+    }
+    window.__kibEnsureCountdownTicker = function() {
+      tickKibCountdowns();
+      if (__kibCountdownTickerId) return;
+      __kibCountdownTickerId = setInterval(() => {
+        if (document.hidden) return;
+        if (!document.querySelector('[data-kib-countdown-until]')) return;
+        tickKibCountdowns();
+      }, 1000);
+    };
+
     async function claimMissionSilent(missionId) {
-      if (!isLoggedIn()) return;
+      if (!isLoggedIn()) return null;
       try {
-        await apiFetch(`${API.missions}?action=claim`, {
+        const res = await apiFetch(`${API.missions}?action=claim`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ missionId }),
         });
         await refreshCoinsBadge();
-      } catch {}
+        return res;
+      } catch {
+        return null;
+      }
     }
 
     /* ===================== MISSIONS ===================== */
@@ -17534,27 +17340,48 @@
         referral_invite: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
       };
 
+      const buildMissionTimerBadge = (m) => {
+        const unlockAt = Number(m.unlockAt || 0);
+        const now = Date.now();
+        if (unlockAt > now) {
+          const remTxt = formatKibCountdown(unlockAt - now);
+          return `<div class="kib-mission-timer locked" data-kib-countdown-until="${unlockAt}" data-kib-countdown-prefix="Déblocage dans ">Déblocage dans ${remTxt}</div>`;
+        }
+        if (m.claimedTotal) {
+          return `<div class="kib-mission-timer done">Accomplie ✓</div>`;
+        }
+        if (Number(m.limitPerDay || 0) > 0) {
+          return `<div class="kib-mission-timer ready">Cycle 24h · Prête</div>`;
+        }
+        return `<div class="kib-mission-timer">Permanent · Disponible</div>`;
+      };
+
       list.innerHTML = missions.map(m => {
         const icon = ICONS[m.id] || '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg>';
         const claimed = Boolean(m.claimedToday || m.claimedTotal || m.alreadyClaimed);
         const mDesc = m.desc ?? m.description ?? '';
         const mCoins = m.coins ?? m.reward ?? 0;
+        const timerBadge = buildMissionTimerBadge(m);
 
         // Ad count missions: watch_ad_1 / 3 / 5 — chaque mission est 100% indépendante
         if (m.id === 'watch_ad_1' || m.id === 'watch_ad_3' || m.id === 'watch_ad_5') {
           const needed = Number(m.targetAds || (m.id === 'watch_ad_5' ? 5 : (m.id === 'watch_ad_3' ? 3 : 1)));
           const progress = Math.min(needed, Number(m.progress || 0));
           const readyToClaim = progress >= needed;
+          const isAdLocked = Number(m.unlockAt || 0) > Date.now() && !readyToClaim;
           const actionHtml = claimed
             ? `<button type="button" class="kib-claim-btn claimed" disabled>Fait</button>`
-            : readyToClaim
-              ? `<button type="button" class="kib-claim-btn" data-mid="${m.id}" style="background:#E50914;border-color:#E50914;">Réclamer</button>`
-              : `<button type="button" class="kib-claim-btn kib-mission-watch-ad-btn" data-mid="${m.id}" data-target="${needed}">Regarder (${progress}/${needed})</button>`;
+            : isAdLocked
+              ? `<button type="button" class="kib-claim-btn claimed" disabled>24h</button>`
+              : readyToClaim
+                ? `<button type="button" class="kib-claim-btn" data-mid="${m.id}" style="background:#E50914;border-color:#E50914;">Réclamer</button>`
+                : `<button type="button" class="kib-claim-btn kib-mission-watch-ad-btn" data-mid="${m.id}" data-target="${needed}">Regarder (${progress}/${needed})</button>`;
           return `<div class="kib-mission-row">
             <div class="kib-mission-icon" style="background:rgba(229,9,20,0.12);border-color:rgba(229,9,20,0.3);">${icon}</div>
             <div class="kib-mission-info">
               <div class="kib-mission-name">${m.name}</div>
               <div class="kib-mission-desc">${mDesc} · ${progress}/${needed}</div>
+              ${timerBadge}
             </div>
             <span class="kib-mission-coins">+${mCoins} coins</span>
             ${actionHtml}
@@ -17575,6 +17402,7 @@
             <div class="kib-mission-info">
               <div class="kib-mission-name">${m.name}</div>
               <div class="kib-mission-desc">${visitedThis ? 'Visité ✓ · Cliquez sur Réclamer' : mDesc}</div>
+              ${timerBadge}
             </div>
             <span class="kib-mission-coins">+${mCoins} coins</span>
             ${actionHtml}
@@ -17600,11 +17428,13 @@
           <div class="kib-mission-info">
             <div class="kib-mission-name">${m.name}</div>
             <div class="kib-mission-desc">${mDesc}</div>
+            ${timerBadge}
           </div>
           <span class="kib-mission-coins">+${mCoins} coins</span>
           ${otherBtnHtml}
         </div>`;
       }).join('');
+      window.__kibEnsureCountdownTicker?.();
 
       list.querySelectorAll('.kib-mission-nav-btn').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -17679,13 +17509,32 @@
         return;
       }
 
-      const data = await apiFetch(`${API.daily}?action=status`);
+      const [data, mData] = await Promise.all([
+        apiFetch(`${API.daily}?action=status`),
+        apiFetch(`${API.missions}?action=list`).catch(() => ({}))
+      ]);
       if (Array.isArray(data?.schedule) && data.schedule.length === 7) {
         STREAK_REWARDS = data.schedule.map(x => Number(x.coins || 10));
       }
       const streak = data?.streak ?? 0;
       const canClaim = data?.canClaim ?? (data?.alreadyClaimed === false);
       const canChest = data?.canChest ?? (data?.chestClaimed === false);
+      const dailyUnlockAt = Number(data?.unlockAt || 0);
+      const chestUnlockAt = Number(data?.chestUnlockAt || 0);
+
+      const autoPillStatus = document.getElementById('kib-daily-auto-pill-status');
+      const loginMission = (mData?.missions || []).find(m => m.id === 'daily_login');
+      if (autoPillStatus) {
+        const loginUnlockAt = Number(loginMission?.unlockAt || 0);
+        if (loginUnlockAt > Date.now()) {
+          autoPillStatus.setAttribute('data-kib-countdown-until', String(loginUnlockAt));
+          autoPillStatus.setAttribute('data-kib-countdown-prefix', '+10 coins ✓ · ');
+          autoPillStatus.textContent = `+10 coins ✓ · ${formatKibCountdown(loginUnlockAt - Date.now())}`;
+        } else {
+          autoPillStatus.removeAttribute('data-kib-countdown-until');
+          autoPillStatus.textContent = loginMission?.claimedToday ? '+10 coins crédités ✓' : '+10 coins toutes les 24h';
+        }
+      }
 
       grid.innerHTML = STREAK_REWARDS.map((coins, i) => {
         const day = i + 1;
@@ -17700,19 +17549,38 @@
 
       if (canClaim) {
         const nextReward = STREAK_REWARDS[Math.min(streak, 6)];
+        status.removeAttribute('data-kib-countdown-until');
         status.textContent = `Bonus Série Jour ${streak + 1} disponible : +${nextReward} coins`;
         claimBtn.disabled = false;
         claimBtn.textContent = `Réclamer Série +${nextReward} coins`;
       } else {
-        status.textContent = `Série validée (${streak} jour${streak > 1 ? 's' : ''}) · Revenez demain pour le palier suivant.`;
+        if (dailyUnlockAt > Date.now()) {
+          status.setAttribute('data-kib-countdown-until', String(dailyUnlockAt));
+          status.setAttribute('data-kib-countdown-prefix', `Série validée (${streak}j) · Prochain bonus dans `);
+          status.textContent = `Série validée (${streak}j) · Prochain bonus dans ${formatKibCountdown(dailyUnlockAt - Date.now())}`;
+        } else {
+          status.removeAttribute('data-kib-countdown-until');
+          status.textContent = `Série validée (${streak} jour${streak > 1 ? 's' : ''}) · Revenez dans 24h.`;
+        }
         claimBtn.disabled = true;
-        claimBtn.textContent = 'Bonus Série déjà réclamé aujourd\'hui ✓';
+        claimBtn.textContent = 'Bonus Série verrouillé (24h) ✓';
       }
 
       const chestBtn = document.getElementById('kib-chest-btn');
-      if (chestBtn) chestBtn.disabled = !canChest;
+      if (chestBtn) {
+        chestBtn.disabled = !canChest;
+        if (!canChest && chestUnlockAt > Date.now()) {
+          chestBtn.setAttribute('data-kib-countdown-until', String(chestUnlockAt));
+          chestBtn.setAttribute('data-kib-countdown-prefix', 'Coffre disponible dans ');
+          chestBtn.textContent = `Coffre disponible dans ${formatKibCountdown(chestUnlockAt - Date.now())}`;
+        } else {
+          chestBtn.removeAttribute('data-kib-countdown-until');
+          chestBtn.textContent = 'Ouvrir le coffre';
+        }
+      }
 
       document.getElementById('kib-chest-result')?.setAttribute('style', 'display:none;');
+      window.__kibEnsureCountdownTicker?.();
     }
 
     document.getElementById('kib-claim-daily-btn')?.addEventListener('click', async () => {
@@ -17867,16 +17735,32 @@
     /* ===================== AUTO-CLAIM DAILY LOGIN MISSION ===================== */
     async function autoClaimLoginMission() {
       if (!isLoggedIn()) return;
-      await claimMissionSilent('daily_login');
-      const todayKey = new Date().toISOString().slice(0, 10);
-      try {
-        if (localStorage.getItem('kib_daily_toast_day') === todayKey) return;
-      } catch {}
+      let userEmail = '';
+      try { userEmail = String(JSON.parse(localStorage.getItem('kibangoutv_user') || '{}')?.email || '').toLowerCase(); } catch {}
+      const loginKey = userEmail ? `kib_login_claim_until_${userEmail}` : 'kib_login_claim_until';
+      let cachedUntil = 0;
+      try { cachedUntil = Number(localStorage.getItem(loginKey) || 0); } catch {}
+
+      if (!cachedUntil || Date.now() >= cachedUntil) {
+        const claimRes = await claimMissionSilent('daily_login');
+        if (claimRes?.unlockAt) {
+          try { localStorage.setItem(loginKey, String(claimRes.unlockAt)); } catch {}
+        }
+        if (claimRes?.ok || claimRes?.success) {
+          showToastKib(`+${claimRes.coinsEarned ?? 10} coins de connexion 24h crédités !`);
+        }
+      }
+
       const dailyData = await apiFetch(`${API.daily}?action=status`);
       const canClaimDaily = dailyData?.canClaim ?? (dailyData?.alreadyClaimed === false);
+      const toastKey = userEmail ? `kib_daily_toast_${userEmail}` : 'kib_daily_toast_day';
+      const nowDay = new Date().toISOString().slice(0, 10);
+      try {
+        if (localStorage.getItem(toastKey) === nowDay) return;
+      } catch {}
       if (canClaimDaily) {
         const nextReward = STREAK_REWARDS[Math.min(dailyData.streak ?? 0, 6)];
-        try { localStorage.setItem('kib_daily_toast_day', todayKey); } catch {}
+        try { localStorage.setItem(toastKey, nowDay); } catch {}
         setTimeout(() => showToastKib(`Bonus quotidien disponible : +${nextReward} coins`), 2000);
       }
     }
@@ -20194,8 +20078,21 @@
           const cur = Number.isFinite(video.currentTime) ? video.currentTime : 0;
           return Math.max(resumeTime || 0, vpState.lastValidTime || 0, cur > 2 ? cur : 0);
         };
+        const syncAutoUnmuteOnTap = () => {
+          if (!stage || stage.dataset.kibUnmuteTapBound === '1') return;
+          stage.dataset.kibUnmuteTapBound = '1';
+          const unmuteHandler = () => {
+            delete stage.dataset.kibUnmuteTapBound;
+            if (video && video.muted && vpState.autoMutedPending) {
+              vpState.autoMutedPending = false;
+              video.muted = false;
+              syncVolumeUi();
+            }
+          };
+          stage.addEventListener('pointerdown', unmuteHandler, { once: true, capture: true });
+        };
         const safePlay = () => {
-          if (vpState.isPlayingIntro) return;
+          if (vpState.isPlayingIntro || vpState.userPaused) return;
           if (vpState.playbackRate && Math.abs(video.playbackRate - vpState.playbackRate) > 0.01) {
             try { video.playbackRate = vpState.playbackRate; } catch {}
           }
@@ -20204,26 +20101,39 @@
             p.catch((err) => {
               if (mySeq !== vpState.requestSeq) return;
               if (settled || video.error) return;
+              if (err && err.name === 'AbortError') return;
               if (vpState.watchdogTimer) { clearTimeout(vpState.watchdogTimer); vpState.watchdogTimer = null; }
               if (err && err.name === 'NotAllowedError' && !video.muted) {
                 video.muted = true;
+                vpState.autoMutedPending = true;
                 syncVolumeUi();
+                syncMobPlayGlyph();
+                syncAutoUnmuteOnTap();
                 video.play().then(() => {
+                  syncMobPlayGlyph();
                   showToastKib('Son coupé automatiquement par le navigateur — appuyez pour réactiver le son.');
-                }).catch(() => {
+                }).catch((err2) => {
+                  if (err2 && err2.name === 'AbortError') return;
+                  syncMobPlayGlyph();
+                  if (video.readyState >= 2) {
+                    setStatus('Appuyez sur Lecture pour démarrer', false);
+                    showHud(false, true);
+                  }
+                });
+              } else if (err && err.name === 'NotAllowedError') {
+                syncMobPlayGlyph();
+                if (video.readyState >= 2) {
                   setStatus('Appuyez sur Lecture pour démarrer', false);
                   showHud(false, true);
-                });
-              } else {
-                setStatus('Appuyez sur Lecture pour démarrer', false);
-                showHud(false, true);
+                }
               }
             });
           }
         };
 
+        const isTouchMobileDevice = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
         const mediaBootKey = `${vpState.itemId}:${vpState.season}:${vpState.episode}`;
-        const shouldRunVodIntroNow = (vpState.mode === 'live' || (resumeTime <= 2 && !vpState.userSeeked && (vpState.lastValidTime || 0) <= 2)) && vpState.bootPlayedKey !== mediaBootKey;
+        const shouldRunVodIntroNow = !isTouchMobileDevice && (vpState.mode === 'live' || (resumeTime <= 2 && !vpState.userSeeked && (vpState.lastValidTime || 0) <= 2)) && vpState.bootPlayedKey !== mediaBootKey;
         if (shouldRunVodIntroNow) {
           vpState.bootPlayedKey = mediaBootKey;
           vpState.isPlayingIntro = true;
@@ -20289,8 +20199,10 @@
         const onCanPlay = () => {
           if (mySeq !== vpState.requestSeq) return;
           if (vpState.watchdogTimer) { clearTimeout(vpState.watchdogTimer); vpState.watchdogTimer = null; }
-          setStatus('');
-          if (!video.paused && !vpState.isPlayingIntro && video.readyState >= 3) {
+          if (!video.paused) setStatus('');
+          if (video.paused && !vpState.userPaused && !vpState.isPlayingIntro) {
+            safePlay();
+          } else if (!video.paused && !vpState.isPlayingIntro && video.readyState >= 3) {
             video.play().catch(() => {});
           }
         };
@@ -21328,6 +21240,8 @@
         vpState.introPlayed = false;
         vpState.introSkipped = false;
         vpState.isPlayingIntro = false;
+        vpState.userPaused = false;
+        vpState.autoMutedPending = false;
         vpState.bootPlayedKey = '';
         vpState.openedAt = Date.now();
         restoreVideoToMainStage();
@@ -21345,6 +21259,9 @@
         }
 
         if (video) {
+          video.playsInline = true;
+          video.setAttribute('playsinline', '');
+          video.setAttribute('webkit-playsinline', '');
           video.pause();
           video.removeAttribute('src');
           for (const old of video.querySelectorAll('track')) old.remove();
@@ -21948,7 +21865,9 @@
       };
       if (video) {
         video.addEventListener('play', syncMobPlayGlyph);
+        video.addEventListener('playing', syncMobPlayGlyph);
         video.addEventListener('pause', syncMobPlayGlyph);
+        video.addEventListener('ended', syncMobPlayGlyph);
       }
 
       const seekStepWithBadge = (delta) => {
@@ -22063,8 +21982,14 @@
       const togglePlayPause = (e) => {
         e?.stopPropagation();
         if (!video) return;
-        if (video.paused) video.play().catch(() => {});
-        else video.pause();
+        if (video.paused) {
+          vpState.userPaused = false;
+          setStatus('');
+          video.play().catch(() => {});
+        } else {
+          vpState.userPaused = true;
+          video.pause();
+        }
         syncMobPlayGlyph();
         showHud(true);
       };
@@ -22506,19 +22431,11 @@
         let se = 1;
         let ep = 1;
         if (activeView) {
-          const customSe = activeView.querySelector('.kib-season-btn[data-active-se]')?.getAttribute('data-active-se');
-          if (customSe && Number(customSe) > 0) {
-            se = Number(customSe);
-          } else {
-            const seText = activeView.querySelector('.ep-pill.active, .season-pill.active, select option:checked')?.textContent || '';
-            const sm = seText.match(/(\d+)/);
-            if (sm) se = Number(sm[1]) || 1;
-          }
+          const seText = activeView.querySelector('.ep-pill.active, .season-pill.active, select option:checked')?.textContent || '';
+          const sm = seText.match(/(\d+)/);
+          if (sm) se = Number(sm[1]) || 1;
         }
         if (clickedTile) {
-          const dataSe = Number(clickedTile.getAttribute?.('data-se') || 0);
-          const dataEp = Number(clickedTile.getAttribute?.('data-ep') || 0);
-          if (dataSe > 0 && dataEp > 0) return { se: dataSe, ep: dataEp };
           const href = clickedTile.getAttribute?.('href') || '';
           const hm = href.match(/:(\d+):(\d+)$/);
           if (hm) return { se: Number(hm[1]), ep: Number(hm[2]) };
@@ -22657,13 +22574,10 @@
           ? [
               { id: 'jeunesse', title: 'Chaînes Jeunesse & Éveil', icon: KIB_RAIL_ICONS.tv },
               { id: 'canal_congo', title: 'Canal+ Jeunesse & Découverte', icon: KIB_RAIL_ICONS.canal },
-              { id: 'easyplay_live', title: 'TV Direct Jeunesse', icon: KIB_RAIL_ICONS.tv },
               { id: 'local_channels', title: 'Chaînes Locales Afrique', icon: KIB_RAIL_ICONS.africa }
             ]
           : [
-              { id: 'easyplay_sports', title: 'Sport Direct HD', icon: KIB_RAIL_ICONS.sport },
               { id: 'bein', title: 'beIN Sports & DAZN', icon: KIB_RAIL_ICONS.sport },
-              { id: 'easyplay_live', title: 'TV Direct HD', icon: KIB_RAIL_ICONS.tv },
               { id: 'canal_congo', title: 'Chaînes Canal+', icon: KIB_RAIL_ICONS.canal },
               { id: 'local_channels', title: 'Chaînes Locales Afrique', icon: KIB_RAIL_ICONS.africa }
             ];
@@ -23034,14 +22948,40 @@
       const needLive = !activeView.querySelector('#kib-live-home-rails') && !activeView.querySelector('#kib-home-interleaved-host [data-kib-rail-kind="live"]');
       const needMv = !activeView.querySelector('#kib-movibox-home-rails') && !activeView.querySelector('#kib-home-interleaved-host [data-kib-rail-kind="movibox"]');
 
+      const kidsHomeFlag = typeof window.__kibIsKidsActiveSync === 'function' && window.__kibIsKidsActiveSync() ? '1' : '0';
+      const homeSwrKey = `kib_home_swr_v2_${kidsHomeFlag}`;
+      if (!__kibMoviboxHomeCache) {
+        try {
+          const saved = JSON.parse(localStorage.getItem(homeSwrKey) || 'null');
+          if (saved && saved.ts && Date.now() - saved.ts < 30 * 60_000 && Array.isArray(saved.data?.rails) && saved.data.rails.length > 0) {
+            __kibMoviboxHomeCache = saved.data;
+            window.__kibMoviboxHomeCacheRef = __kibMoviboxHomeCache;
+            // Rafraîchir en arrière-plan sans bloquer le rendu initial
+            fetch('/api/movibox?action=home' + (kidsHomeFlag === '1' ? '&kids=1' : ''))
+              .then((r) => (r.ok ? r.json() : null))
+              .then((fresh) => {
+                if (fresh && Array.isArray(fresh.rails) && fresh.rails.length > 0) {
+                  __kibMoviboxHomeCache = fresh;
+                  window.__kibMoviboxHomeCacheRef = fresh;
+                  try { localStorage.setItem(homeSwrKey, JSON.stringify({ ts: Date.now(), data: fresh })); } catch {}
+                }
+              }).catch(() => {});
+          }
+        } catch {}
+      }
       const livePromise = needLive ? loadLiveHomeRailsData().catch(() => null) : Promise.resolve(null);
       const mvPromise = (async () => {
         if (__kibMoviboxHomeCache) return __kibMoviboxHomeCache;
         if (__kibMoviboxHomeLoading) return null;
         __kibMoviboxHomeLoading = true;
         try {
-          const r = await fetch('/api/movibox?action=home');
-          if (r.ok) __kibMoviboxHomeCache = await r.json();
+          const r = await fetch('/api/movibox?action=home' + (kidsHomeFlag === '1' ? '&kids=1' : ''));
+          if (r.ok) {
+            __kibMoviboxHomeCache = await r.json();
+            if (__kibMoviboxHomeCache?.rails?.length) {
+              try { localStorage.setItem(homeSwrKey, JSON.stringify({ ts: Date.now(), data: __kibMoviboxHomeCache })); } catch {}
+            }
+          }
         } catch {}
         __kibMoviboxHomeLoading = false;
         return __kibMoviboxHomeCache;

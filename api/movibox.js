@@ -15,6 +15,7 @@ import {
   getLocalMovieboxPool,
   isAdultSubject,
   loadLocalMovieboxIndex,
+  rememberMoviboxSubjects,
   resizeMoviboxImageUrl,
   resolveSeriesSeasonsFallback,
   searchLocalMovieboxIndex,
@@ -62,8 +63,8 @@ function srtToVtt(srtText) {
   return normalized;
 }
 
-function mapSubjectCard(s) {
-  if (!s || !s.subjectId || !s.detailPath) return null;
+function mapSubjectCard(s, { compact = false } = {}) {
+  if (!s || !s.subjectId || !s.detailPath || s.hasResource === false) return null;
   const rawCover = s.cover?.url || "";
   const coverUrl = resizeMoviboxImageUrl(rawCover, 260);
   const backdropUrl = s.stills?.[0]?.url || rawCover || "";
@@ -74,12 +75,12 @@ function mapSubjectCard(s) {
     subjectId: s.subjectId,
     subjectType: Number(s.subjectType) || 1,
     title: s.title || "",
-    description: s.description || "",
+    description: compact ? "" : (s.description || ""),
     releaseDate: s.releaseDate || "",
     genre: s.genre || "",
     cover: coverUrl,
-    backdrop: backdropUrl,
-    images: { poster: coverUrl, backdrops: backdropUrl ? [backdropUrl] : [] },
+    backdrop: compact ? "" : backdropUrl,
+    images: compact ? { poster: coverUrl } : { poster: coverUrl, backdrops: backdropUrl ? [backdropUrl] : [] },
     rating: s.imdbRatingValue || "",
     corner: s.corner || "",
     detailPath: s.detailPath,
@@ -217,7 +218,16 @@ async function computeMoviboxHomePayload(isKidsMode) {
     const key = clean.toLowerCase();
     if (!clean || !Array.isArray(items) || items.length === 0 || seenRailTitles.has(key)) return;
     seenRailTitles.add(key);
-    const railObj = { title: clean, catalogKey, items: sortMoviboxVodItems(items) };
+    rememberMoviboxSubjects(items);
+    const compactItems = sortMoviboxVodItems(items)
+      .slice(0, 20)
+      .map((it) => ({
+        ...it,
+        description: "",
+        backdrop: "",
+        images: { poster: it.cover || it.images?.poster || "" }
+      }));
+    const railObj = { title: clean, catalogKey, items: compactItems };
     if (toFront) rails.unshift(railObj);
     else rails.push(railObj);
   };
@@ -366,7 +376,7 @@ async function computeMoviboxHomePayload(isKidsMode) {
           } catch {}
         })
       ),
-      new Promise((resolve) => setTimeout(resolve, 2200))
+      new Promise((resolve) => setTimeout(resolve, 900))
     ]);
   }
 
@@ -457,7 +467,7 @@ export default async function handler(req, res) {
 
     if (action === "home") {
       const payload = await getMoviboxHomeCached(isKidsMode);
-      res.setHeader("Cache-Control", "public, max-age=120");
+      res.setHeader("Cache-Control", "public, max-age=180, stale-while-revalidate=600");
       return res.status(200).json(payload);
     }
 
