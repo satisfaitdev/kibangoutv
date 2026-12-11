@@ -13,6 +13,7 @@ apps/windows/wv2/
 .vercel
 .env*
 !.env.example
+supabase/.temp/
 
 .playwright-mcp/
 
