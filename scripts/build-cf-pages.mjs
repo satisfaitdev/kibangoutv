@@ -130,14 +130,13 @@ const routesJson = {
     "/get",
     "/live2/*",
     "/downloads",
-    "/download",
+    "/apps/*",
     "/kibangoumboungoujustesatisfait0647307010002"
   ],
   exclude: [
     "/assets/*",
     "/downloads/*",
     "/operators/*",
-    "/apps/*",
     "/sw.js",
     "/manifest.webmanifest",
     "/manifest.json",
@@ -249,8 +248,11 @@ export default {
     const urlObj = new URL(request.url);
     const p = urlObj.pathname.replace(/\\/+$/, "") || "/";
 
-    if (p === "/downloads" || p === "/download") {
-      return env.ASSETS.fetch(new Request(new URL("/download.html", urlObj.origin), request));
+    if (p === "/downloads") {
+      return Response.redirect(new URL("/download", urlObj.origin).toString(), 302);
+    }
+    if (p.startsWith("/apps/") || p.endsWith(".keystore") || p.endsWith(".env")) {
+      return new Response("Forbidden", { status: 403 });
     }
     if (p === "/kibangoumboungoujustesatisfait0647307010002") {
       return env.ASSETS.fetch(new Request(new URL("/admin-kibangou.html", urlObj.origin), request));
