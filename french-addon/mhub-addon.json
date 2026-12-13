@@ -8,7 +8,8 @@
   "resources": [
     "catalog",
     "item",
-    "source"
+    "source",
+    "resolve"
   ],
   "types": [
     "video",
@@ -17,7 +18,10 @@
   "idPrefixes": [
     "tmdb",
     "imdb",
-    "movibox"
+    "movibox",
+    "iptv-vod",
+    "iptv-ser",
+    "iptv-ep"
   ],
   "catalogs": [
     {

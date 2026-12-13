@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <title>KibangouTV Console — Administration Sécurisée</title>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- ECRAN CONNEXION RENFORCEE (RBAC + MFA TOTP + TURNSTILE) -->
+  <section id="auth-shell" class="auth-shell" style="display:none;">
+    <div class="auth-card">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <img src="/logo.webp" alt="KibangouTV" width="38" height="38" style="border-radius:9px;">
+        <div>
+          <h1 style="font-family:'Space Grotesk',sans-serif;font-size:1.25rem;">Kibangou<span style="color:#E50914;">TV</span> Console</h1>
+          <p style="font-size:0.8rem;color:var(--muted);">Administration isolée · Accès Zero-Trust &amp; MFA</p>
+        </div>
+      </div>
+
+      <div class="auth-mode-tabs">
+        <button type="button" class="auth-mode-btn active" data-auth-mode="key">Clé Super Admin</button>
+        <button type="button" class="auth-mode-btn" data-auth-mode="account">Compte Équipe (RBAC)</button>
+      </div>
+
+      <form id="login-form" style="display:flex;flex-direction:column;gap:13px;">
+        <div id="login-account-fields" style="display:none;flex-direction:column;gap:12px;">
+          <label class="field">
+            E-mail Administrateur
+            <input type="email" id="login-email" autocomplete="username" placeholder="nom@kibangoutv.online">
+          </label>
+          <label class="field">
+            Mot de passe
+            <input type="password" id="login-password" autocomplete="current-password" placeholder="••••••••••••">
+          </label>
+        </div>
+
+        <div id="login-key-field">
+          <label class="field">
+            Clé Racine Super Administrateur
+            <input type="password" id="login-key" autocomplete="current-password" placeholder="Saisissez votre clé administrateur">
+          </label>
+        </div>
+
+        <label class="field" id="login-totp-wrap">
+          Code MFA Authenticator (6 chiffres)
+          <input type="text" id="login-totp" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000">
+        </label>
+
+        <div id="admin-turnstile-slot"></div>
+        <div id="login-error" role="alert" style="color:#F87171;font-size:0.83rem;min-height:18px;"></div>
+
+        <button type="submit" class="btn btn-primary" id="login-submit-btn" style="padding:11px;">Déverrouiller la Console</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- CONSOLE PRINCIPALE MODERNE & RESPONSIVE -->
+  <div id="app-shell" class="app-shell" style="display:none;">
+    <div id="sidebar-overlay" class="sidebar-overlay"></div>
+
+    <aside id="sidebar" class="sidebar" aria-label="Navigation administration">
+      <div class="sidebar-brand">
+        <div class="brand-title">
+          <img src="/logo.webp" alt="" width="28" height="28" style="border-radius:7px;">
+          <div>Kibangou<span>TV</span></div>
+        </div>
+        <span class="badge badge-neutral mono">v3.0</span>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebar-nav">
+        <div class="nav-group-label">Pilotage</div>
+        <button type="button" class="nav-item active" data-route="dashboard">
+          <span class="nav-item-left">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+            <span>Vue d'ensemble</span>
+          </span>
+        </button>
+
+        <div class="nav-group-label">Flux TV &amp; Contenus</div>
+        <button type="button" class="nav-item" data-route="providers" data-perm="providers:read">
+          <span class="nav-item-left">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v6m0 8v6M4.93 4.93l4.24 4.24m5.66 5.66l4.24 4.24M2 12h6m8 0h6M4.93 19.07l4.24-4.24m5.66-5.66l4.24-4.24"/></svg>
+            <span>Fournisseurs &amp; IPTV</span>
+          </span>
+        </button>
+        <button type="button" class="nav-item" data-route="catalog" data-perm="catalog:read">
+          <span class="nav-item-left">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>
+            <span>Chaînes &amp; Catégories</span>
+          </span>
+          <span class="nav-badge" id="nav-dead-badge" style="display:none;">0</span>
+        </button>
+        <button type="button" class="nav-item" data-route="radar" data-perm="radar:read">
+          <span class="nav-item-left">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12h4l3-9 5 18 3-9h5"/></svg>
+            <span>Radar Actu &amp; Notifs</span>
+          </span>
+        </button>
+
+        <div class="nav-group-label">Clients &amp; Business</div>
+        <button type="button" class="nav-item" data-route="users" data-perm="users:read">
+          <span class="nav-item-left">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span>Utilisateurs</span>
+          </span>
+        </button>
+        <button type="button" class="nav-item" data-route="finance" data-perm="finance:read">
+          <span class="nav-item-left">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+            <span>Formules &amp; Revenus</span>
+          </span>
+        </button>
+        <button type="button" class="nav-item" data-route="ads" data-perm="ads:read">
+          <span class="nav-item-left">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+            <span>Publicités</span>
+          </span>
+        </button>
+
+        <div class="nav-group-label">Gouvernance</div>
+        <button type="button" class="nav-item" data-route="security" data-perm="security:read">
+          <span class="nav-item-left">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span>Sécurité &amp; RBAC</span>
+          </span>
+          <span class="nav-badge" id="nav-fraud-badge" style="display:none;">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="admin-profile-chip">
+          <span class="admin-profile-name" id="admin-user-name">Administrateur</span>
+          <span class="admin-profile-role" id="admin-user-role">super_admin</span>
+        </div>
+        <button type="button" class="btn btn-danger btn-sm" id="logout-btn" style="width:100%;">Révoquer &amp; Verrouiller</button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Ouvrir le menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F8FAFC" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div>
+            <h2 class="page-heading" id="topbar-title">Vue d'ensemble</h2>
+            <p class="page-sub" id="topbar-sub">Supervision temps réel de KibangouTV</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <div id="topbar-primary-slot"></div>
+          <button type="button" class="btn btn-sm" id="global-refresh-btn">Actualiser</button>
+        </div>
+      </header>
+
+      <main class="content-wrap" id="view-root" aria-live="polite"></main>
+    </div>
+  </div>
+
+  <!-- MODALE GENERIQUE PROPRE (Formulaires sans encombrer la page) -->
+  <div id="modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="panel-head">
+        <strong class="panel-title" id="modal-title">Action</strong>
+        <button type="button" class="btn btn-sm" id="modal-close-btn">Fermer</button>
+      </div>
+      <div class="panel-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- MODALE LECTEUR VIDEO APERCU DIRECT HLS -->
+  <div id="player-backdrop" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width:680px;">
+      <div class="panel-head">
+        <strong class="panel-title" id="player-title">Aperçu Direct</strong>
+        <button type="button" class="btn btn-danger btn-sm" id="player-close-btn">Fermer</button>
+      </div>
+      <div style="background:#000;aspect-ratio:16/9;">
+        <video id="admin-video" controls playsinline style="width:100%;height:100%;background:#000;"></video>
+      </div>
+      <div id="player-status" style="padding:10px 16px;font-size:0.82rem;color:var(--muted);">Prêt</div>
+    </div>
+  </div>
+
+  <div id="toast-stack" class="toast-stack" role="status" aria-atomic="true"></div>
+  <script src="./app.js" defer></script>
+</body>
+</html>

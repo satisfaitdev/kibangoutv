@@ -18,3 +18,4 @@ supabase/.temp/
 .playwright-mcp/
 
 dist-pages/
+dist-admin/

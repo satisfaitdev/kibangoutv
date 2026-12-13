@@ -1,6 +1,9 @@
 import { isExcludedVodHost, sortAndLabelSources } from "./_sources.js";
 import { fetchMoviboxAllDubSources, findMoviboxSubject } from "./_movibox.js";
 import { findFrenchStreamSourcesForTitle } from "./_frenchstream.js";
+import { parseCustomIptvMediaId, resolveCustomIptvMediaSources } from "./_iptv_sources.js";
+import { isProviderEnabled } from "./_providers.js";
+import { checkRateLimitAsync } from "./_security.js";
 
 const CHROME_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
@@ -72,7 +75,19 @@ export default async function handler(req, res) {
   }
 
   try {
+    const rl = await checkRateLimitAsync(req, "source_lookup", 90, 60_000);
+    if (!rl.ok) {
+      return res.status(429).json({ error: "Trop de requêtes.", sources: [] });
+    }
+
     const rawUrl = req.url || "";
+    if (rawUrl.includes("/adult-addon/") && !(await isProviderEnabled("adult_addon"))) {
+      return res.status(200).json({ sources: [] });
+    }
+    const [vumaOn, moviboxOn] = await Promise.all([
+      isProviderEnabled("vuma_vavoo"),
+      isProviderEnabled("movibox")
+    ]);
     let subPath = "";
 
     if (rawUrl.includes("/kibangou-addon/source/")) {
@@ -100,8 +115,21 @@ export default async function handler(req, res) {
     const reqStart = Date.now();
     const metrics = { tmdbMs: 0, moviboxMs: 0, vavooMs: 0, timeouts: 0, vavooErrors: 0 };
 
+    // 0. Direct Custom IPTV / Xtream VOD Movie & Series Episode resolution (Zero credential leak)
+    const iptvMedia = parseCustomIptvMediaId(rawId);
+    if (iptvMedia) {
+      if (iptvMedia.isAdult && !(await isProviderEnabled("adult_addon"))) {
+        return res.status(200).json({ sources: [] });
+      }
+      const iptvRes = await resolveCustomIptvMediaSources(rawId);
+      res.setHeader("X-Kibangou-Source-Provider", "iptv-direct");
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(200).json({ sources: iptvRes.sources || [] });
+    }
+
     // 1. Direct MoviBox subject resolution
     if (segments[0] === "movibox" && segments[1] && segments[2]) {
+      if (!moviboxOn) return res.status(200).json({ sources: [] });
       const subjectId = segments[1];
       const detailPath = segments[2];
       const isSeries = type === "series" || segments.length >= 5;
@@ -165,7 +193,9 @@ export default async function handler(req, res) {
     const metaPromise = resolveTmdbMetadata(prefix, mainId, isEpisode || type === "series", metrics);
 
     let vavooPromise;
-    if (imdbId) {
+    if (!vumaOn) {
+      vavooPromise = Promise.resolve([]);
+    } else if (imdbId) {
       const imdbCandidates = [...new Set(buildKindCandidates("imdb", `tt${imdbId}`))];
       vavooPromise = Promise.all(imdbCandidates.map((u) => fetchVavooSources(u, metrics))).then(
         (lists) => lists.find((l) => l.length > 0) || []
@@ -178,7 +208,7 @@ export default async function handler(req, res) {
     let vavooSources = (await vavooPromise) || [];
     let meta = null;
 
-    if (vavooSources.length === 0) {
+    if (vavooSources.length === 0 && vumaOn) {
       meta = await metaPromise;
       if (meta?.imdb && !imdbId) {
         try {
@@ -192,7 +222,7 @@ export default async function handler(req, res) {
     const labeledVavoo = sortAndLabelSources(vavooSources);
 
     let moviboxSources = [];
-    if (labeledVavoo.length === 0) {
+    if (labeledVavoo.length === 0 && moviboxOn) {
       if (!meta) meta = await metaPromise;
       if (meta && meta.titles && meta.titles.length > 0) {
         try {

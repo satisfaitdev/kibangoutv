@@ -29,6 +29,11 @@ import {
   signHmacToken,
   verifyHmacToken
 } from "./_security.js";
+import {
+  KEY_REVOKED_TOKENS,
+  evaluateBehavioralRisk,
+  verifyTurnstileServerSide
+} from "./_antibot_fraud.js";
 
 const COOKIE_NAME = "kibangou_session";
 const SESSION_TTL_SEC = 60 * 60 * 24 * 30; // 30 jours
@@ -299,7 +304,8 @@ export async function GET(request) {
     return Response.json(
       {
         googleEnabled: Boolean(googleClientId && googleClientSecret),
-        redirectUri
+        redirectUri,
+        turnstileSiteKey: String(process.env.TURNSTILE_SITE_KEY || "").trim()
       },
       { headers: cors }
     );
@@ -431,6 +437,13 @@ export async function GET(request) {
     const uRec = users[email] || {};
     if (uRec.banned) {
       return Response.json({ authenticated: false, banned: true }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
+    }
+    const revokedMap = (await storeGet(KEY_REVOKED_TOKENS, {})) || {};
+    if (session.sid && revokedMap[session.sid]) {
+      return Response.json(
+        { authenticated: false, revoked: true },
+        { status: 200, headers: { ...cors, "Set-Cookie": buildClearCookie(isHttps), "Cache-Control": "no-store" } }
+      );
     }
     if (isPersistentStoreConfigured() && session.sid && Array.isArray(uRec.activeSessions) && !uRec.activeSessions.includes(session.sid)) {
       return Response.json(
@@ -629,7 +642,13 @@ export async function POST(request) {
 
   if (action === "logout") {
     const cookies = parseCookies(request.headers.get("cookie") || "");
-    const session = verifyToken(cookies[COOKIE_NAME]);
+    const bearer = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+    const session = verifyToken(cookies[COOKIE_NAME] || bearer);
+    if (session?.sid) {
+      const revokedMap = (await storeGet(KEY_REVOKED_TOKENS, {})) || {};
+      revokedMap[session.sid] = Date.now() + 30 * 86400_000;
+      await storeSet(KEY_REVOKED_TOKENS, revokedMap);
+    }
     if (session?.email && session?.sid) {
       const users = await loadUsers();
       const rec = users[String(session.email).toLowerCase()];
@@ -677,6 +696,20 @@ export async function POST(request) {
   const body = await request.json().catch(() => null);
 
   if (action === "forgot_password") {
+    const rlForgot = await checkRateLimitAsync(request, "auth_forgot_pwd", 5, 300_000);
+    if (!rlForgot.ok) {
+      return Response.json({ error: "Trop de demandes de récupération. Réessayez plus tard." }, { status: 429, headers: cors });
+    }
+    if (process.env.TURNSTILE_SECRET) {
+      const tsRes = await verifyTurnstileServerSide({
+        token: body?.["cf-turnstile-response"] || body?.turnstileToken || "",
+        expectedAction: "forgot_password",
+        clientIp: getClientIp(request)
+      });
+      if (!tsRes.ok) {
+        return Response.json({ error: tsRes.error, turnstileRequired: true }, { status: 403, headers: cors });
+      }
+    }
     const emailReq = String(body?.email || "").trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailReq)) {
       return Response.json({ error: "Adresse e-mail invalide." }, { status: 400, headers: cors });
@@ -1157,6 +1190,41 @@ export async function POST(request) {
 
   const users = await loadUsers();
   let newReferredBy = null;
+
+  if (action === "register" || action === "login") {
+    const rlAuth = await checkRateLimitAsync(request, `auth_${action}`, action === "register" ? 10 : 20, 60_000);
+    if (!rlAuth.ok) {
+      return Response.json(
+        { error: "Trop de tentatives rapprochées. Veuillez patienter une minute." },
+        { status: 429, headers: { ...cors, "Retry-After": String(rlAuth.retryAfterSec) } }
+      );
+    }
+    const risk = await evaluateBehavioralRisk(request, {
+      surface: `auth_${action}`,
+      actorId: email,
+      isMutation: true,
+      extraSignals: { accountCreation: action === "register" }
+    });
+    if (risk.level >= 4) {
+      return Response.json(
+        { error: "Activité automatisée suspecte détectée. Accès temporairement restreint." },
+        { status: 429, headers: { ...cors, "Retry-After": String(risk.retryAfterSec || 60) } }
+      );
+    }
+    if (process.env.TURNSTILE_SECRET || risk.turnstileRequired) {
+      const tsToken = body?.["cf-turnstile-response"] || body?.turnstileToken || request.headers.get("cf-turnstile-response") || "";
+      if (process.env.TURNSTILE_SECRET) {
+        const tsCheck = await verifyTurnstileServerSide({
+          token: tsToken,
+          expectedAction: action === "register" ? "signup" : "login",
+          clientIp: getClientIp(request)
+        });
+        if (!tsCheck.ok) {
+          return Response.json({ error: tsCheck.error, turnstileRequired: true }, { status: 403, headers: cors });
+        }
+      }
+    }
+  }
 
   if (action === "register") {
     if (users[email]) {

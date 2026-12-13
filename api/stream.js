@@ -7,7 +7,13 @@ import {
   mergeHeadersCaseInsensitive,
   validatePublicUrlAsync
 } from "./_streamUtils.js";
-import { buildCorsHeaders, checkRateLimitAsync, isTrustedAppRequest } from "./_security.js";
+import {
+  buildCorsHeaders,
+  checkRateLimitAsync,
+  isTrustedAppRequest,
+  sealOpaqueStreamUrl,
+  unsealOpaqueStreamUrl
+} from "./_security.js";
 
 const CHROME_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
@@ -96,7 +102,15 @@ async function handleStreamRequest(request, method) {
   }
   try {
     const parsed = new URL(request.url, "https://kibangoutv.online");
-    const rawTarget = parsed.searchParams.get("u") || parsed.searchParams.get("url") || "";
+    const itokParam = parsed.searchParams.get("itok") || "";
+    const unsealed = itokParam ? unsealOpaqueStreamUrl(itokParam) : null;
+    if (itokParam && !unsealed) {
+      return Response.json(
+        { error: "Jeton de flux expiré ou invalide." },
+        { status: 403, headers: corsHeaders }
+      );
+    }
+    const rawTarget = unsealed ? unsealed.url : (parsed.searchParams.get("u") || parsed.searchParams.get("url") || "");
     const targetUrl = await validatePublicUrlAsync(rawTarget);
 
     if (!targetUrl) {
@@ -111,7 +125,10 @@ async function handleStreamRequest(request, method) {
     const requestedFilename = parsed.searchParams.get("filename") || "";
 
     const isIptvLive = /85\.137\.55\.250|stariptv\.me|fhvpnw\.com|c\d+s\.cc|t\d+m\.cc|s\d+s\.cc|j\d+m\.cc|m\d+vn\.cc|w\d+s\.cc|\/live\//i.test(targetUrl);
-    const customHeaders = decodeHeaderToken(parsed);
+    const customHeaders = { ...decodeHeaderToken(parsed), ...(unsealed?.headers || {}) };
+    const childSealFn = unsealed
+      ? (childUrl) => sealOpaqueStreamUrl(childUrl, { headers: unsealed.headers })
+      : null;
     const isHakunaCdn = /hakunaymatata\.com|aoneroom\.com|themoviebox\.xyz/i.test(targetUrl);
     const defaultHeaders = {
       "User-Agent": targetUrl.includes("vavoo")
@@ -175,7 +192,7 @@ async function handleStreamRequest(request, method) {
       const cachedM3u8 = m3u8Cache.get(headerCacheKey);
       if (cachedM3u8 && Date.now() - cachedM3u8.ts < M3U8_BURST_TTL_MS) {
         const fullStreamBase = buildStreamBaseUrl(request, parsed);
-        const rewritten = buildAdaptiveM3u8(cachedM3u8.text, cachedM3u8.finalUrl, fullStreamBase, "", false);
+        const rewritten = buildAdaptiveM3u8(cachedM3u8.text, cachedM3u8.finalUrl, fullStreamBase, "", false, childSealFn);
         return new Response(rewritten, {
           status: cachedM3u8.status,
           headers: {
@@ -208,9 +225,7 @@ async function handleStreamRequest(request, method) {
 
     const finalUrl = upstreamRes.url || targetUrl;
     const rawContentType = (upstreamRes.headers.get("content-type") || "application/octet-stream").toLowerCase();
-    const contentType = isDownload
-      ? resolveDownloadContentType(rawContentType, finalUrl, requestedFilename)
-      : rawContentType;
+    const contentType = resolveDownloadContentType(rawContentType, finalUrl, requestedFilename);
     const isHtmlResponse = rawContentType.includes("text/html") || rawContentType.includes("application/xhtml");
 
     if (isDownload && isHtmlResponse) {
@@ -266,7 +281,7 @@ async function handleStreamRequest(request, method) {
         }
 
         const fullStreamBase = buildStreamBaseUrl(request, parsed);
-        const rewritten = buildAdaptiveM3u8(text, finalUrl, fullStreamBase, "", false);
+        const rewritten = buildAdaptiveM3u8(text, finalUrl, fullStreamBase, "", false, childSealFn);
         return new Response(rewritten, {
           status: upstreamRes.status,
           headers: {

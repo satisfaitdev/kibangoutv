@@ -216,18 +216,18 @@ export function getSessionFromRequest(req, cookieName = "kibangou_session") {
   return verifyHmacToken(raw, { expectedAud: "kibangoutv-app", allowLegacyNoAud: true });
 }
 
-export function isAdminRequest(req, { allowSessionEmail = true } = {}) {
+export function isAdminRequest(req, { allowSessionEmail = false } = {}) {
   const cookies = parseCookies(req);
   const adminTok = verifyHmacToken(cookies["kibangou_admin"], {
     expectedAud: "kibangoutv-admin",
     allowLegacyNoAud: false
   });
-  if (adminTok && (adminTok.role === "admin" || adminTok.role === "superadmin")) {
+  if (adminTok && adminTok.role) {
     return true;
   }
 
   const adminEmail = String(process.env.ADMIN_EMAIL || "").trim().toLowerCase();
-  if (allowSessionEmail && adminEmail) {
+  if (allowSessionEmail && adminEmail && !isProductionEnv()) {
     const sess = getSessionFromRequest(req);
     if (sess && String(sess.email || "").toLowerCase() === adminEmail) {
       return true;
@@ -391,6 +391,32 @@ export function getTrustedOrigin(req) {
   return configured;
 }
 
+export function isAllowedAdminOriginValue(originStr, hostHeader = "") {
+  if (!originStr) return false;
+  try {
+    const u = new URL(originStr);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return false;
+    const h = u.hostname.toLowerCase();
+    const customHosts = String(process.env.ADMIN_ALLOWED_HOSTS || "")
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    if (customHosts.includes(h)) return true;
+    if (
+      h === "admin.kibangoutv.online" ||
+      h === "kibangoumboungoujustesatisfait0647307010002.kibangoutv.online"
+    ) {
+      return true;
+    }
+    if (h.endsWith(".pages.dev") && h.includes("kibangou-admin")) return true;
+    if ((h === "localhost" || h === "127.0.0.1") && !isProductionEnv()) return true;
+    if (h === "127.0.0.1" && hostHeader && hostHeader.startsWith("127.0.0.1:")) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export function buildCorsHeaders(req, methods = "GET, POST, OPTIONS") {
   const origin = getHeader(req, "origin");
   const host = getHeader(req, "host");
@@ -399,9 +425,34 @@ export function buildCorsHeaders(req, methods = "GET, POST, OPTIONS") {
     "Access-Control-Allow-Origin": allowed,
     "Vary": "Origin",
     "Access-Control-Allow-Methods": methods,
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Proxy-Headers, X-Requested-With, X-Installation-Token, X-Device-Id, X-Internal-Key, X-Admin-Totp",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Proxy-Headers, X-Requested-With, X-Installation-Token, X-Device-Id, X-Internal-Key, X-Admin-Totp, X-CSRF-Token, X-Confirm-Critical, CF-Turnstile-Response",
     "Access-Control-Allow-Credentials": "true"
   };
+}
+
+export function buildAdminCorsHeaders(req, methods = "GET, POST, DELETE, OPTIONS") {
+  const origin = getHeader(req, "origin");
+  const host = getHeader(req, "host");
+  const defaultAdminOrigin = String(
+    process.env.ADMIN_APP_URL || "https://kibangoumboungoujustesatisfait0647307010002.kibangoutv.online"
+  ).replace(/\/+$/, "");
+  const allowed = isAllowedAdminOriginValue(origin, host)
+    ? origin
+    : (!isProductionEnv() && isAllowedOriginValue(origin, host) ? origin : defaultAdminOrigin);
+  return {
+    "Access-Control-Allow-Origin": allowed,
+    "Vary": "Origin",
+    "Access-Control-Allow-Methods": methods,
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Requested-With, X-Internal-Key, X-Admin-Totp, X-CSRF-Token, X-Confirm-Critical, CF-Turnstile-Response",
+    "Access-Control-Allow-Credentials": "true"
+  };
+}
+
+export function sanitizeErrorForClient(err, fallbackMsg = "Une erreur interne est survenue.") {
+  if (isProductionEnv()) {
+    return fallbackMsg;
+  }
+  return String(err?.message || err || fallbackMsg).slice(0, 180);
 }
 
 /**
@@ -577,3 +628,47 @@ export async function safePublicFetch(rawUrl, init = {}, maxRedirects = 4) {
   }
   throw new Error("Trop de redirections.");
 }
+
+function getStreamCipherKey() {
+  return crypto.createHash("sha256").update(`stream-seal:${getAuthSecret()}`).digest();
+}
+
+export function sealOpaqueStreamUrl(targetUrl, { headers = null, ttlSec = 18000 } = {}) {
+  const cleanUrl = String(targetUrl || "").trim();
+  if (!cleanUrl) return "";
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", getStreamCipherKey(), iv);
+  const payload = JSON.stringify({
+    u: cleanUrl,
+    ...(headers && typeof headers === "object" ? { h: headers } : {}),
+    e: Math.floor(Date.now() / 1000) + Math.max(60, Number(ttlSec) || 18000)
+  });
+  const enc = Buffer.concat([cipher.update(payload, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return Buffer.concat([iv, tag, enc]).toString("base64url");
+}
+
+export function unsealOpaqueStreamUrl(token) {
+  const raw = String(token || "").trim();
+  if (!raw || raw.length < 38) return null;
+  try {
+    const buf = Buffer.from(raw, "base64url");
+    if (buf.length <= 28) return null;
+    const iv = buf.subarray(0, 12);
+    const tag = buf.subarray(12, 28);
+    const enc = buf.subarray(28);
+    const decipher = crypto.createDecipheriv("aes-256-gcm", getStreamCipherKey(), iv);
+    decipher.setAuthTag(tag);
+    const json = Buffer.concat([decipher.update(enc), decipher.final()]).toString("utf8");
+    const parsed = JSON.parse(json);
+    if (!parsed?.u || typeof parsed.u !== "string") return null;
+    if (parsed.e && Math.floor(Date.now() / 1000) > Number(parsed.e)) return null;
+    return {
+      url: parsed.u,
+      headers: parsed.h && typeof parsed.h === "object" ? parsed.h : {}
+    };
+  } catch {
+    return null;
+  }
+}
+

@@ -2,10 +2,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseEasyplayPlayUrl, resolveEasyplayStream } from "./easyplay.js";
+import { getActiveCustomIptvCatalogItems, parseCustomIptvPlayToken, resolveCustomIptvChannel } from "./_iptv_sources.js";
 import { normalizeResolvedPlayback, resolveVavooWithCache } from "./_sources.js";
 import { resolveMobikoraStream } from "./_mobikora.js";
 import { resolveMoviboxLiveChannel } from "./_movibox.js";
-import { buildCorsHeaders, checkRateLimitAsync, isTrustedAppRequest } from "./_security.js";
+import { isProviderEnabled } from "./_providers.js";
+import { buildCorsHeaders, checkRateLimitAsync, isTrustedAppRequest, sanitizeErrorForClient } from "./_security.js";
 
 const CHROME_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
@@ -62,6 +64,9 @@ export default async function handler(req, res) {
     }
 
     if (String(playUrl).startsWith("movibox-live:")) {
+      if (!(await isProviderEnabled("adult_addon"))) {
+        return res.status(403).json({ error: "Catalogue +18 désactivé par l'administrateur." });
+      }
       const rankKey = String(playUrl).slice("movibox-live:".length).trim();
       const resolvedMv = await resolveMoviboxLiveChannel(rankKey);
       res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -73,6 +78,9 @@ export default async function handler(req, res) {
     }
 
     if (String(playUrl).startsWith("mobikora:")) {
+      if (!(await isProviderEnabled("mobikora"))) {
+        return res.status(503).json({ error: "Fournisseur Mobikora désactivé." });
+      }
       const mkId = String(playUrl).slice("mobikora:".length).replace(/\D+/g, "");
       const resolvedMk = await resolveMobikoraStream(mkId);
       res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -83,14 +91,39 @@ export default async function handler(req, res) {
       return res.status(200).json(resolvedMk);
     }
 
+    const customIptvMeta = parseCustomIptvPlayToken(playUrl);
+    if (customIptvMeta) {
+      if (customIptvMeta.isAdult && !(await isProviderEnabled("adult_addon"))) {
+        return res.status(403).json({ error: "Catalogue +18 désactivé par l'administrateur." });
+      }
+      const resolvedIptv = await resolveCustomIptvChannel(customIptvMeta.sourceId, customIptvMeta.channelKey);
+      if (resolvedIptv?.isAdult && !(await isProviderEnabled("adult_addon"))) {
+        return res.status(403).json({ error: "Catalogue +18 désactivé par l'administrateur." });
+      }
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store");
+      if (!resolvedIptv?.ok || !resolvedIptv?.url) {
+        return res.status(resolvedIptv?.status || 502).json({ error: resolvedIptv?.error || "Chaîne IPTV indisponible" });
+      }
+      return res.status(200).json({
+        url: resolvedIptv.url,
+        headers: resolvedIptv.headers,
+        proxy: false,
+        streamFormat: resolvedIptv.streamFormat || "hls"
+      });
+    }
+
     const easyMeta = parseEasyplayPlayUrl(playUrl);
     if (easyMeta) {
-      const resolved = await resolveEasyplayStream({
-        xtreamId: easyMeta.xtreamId,
-        name: easyMeta.name,
-        group: easyMeta.group,
-        allowFallback: true
-      });
+      const easyOn = await isProviderEnabled("easyplay");
+      const resolved = easyOn
+        ? await resolveEasyplayStream({
+            xtreamId: easyMeta.xtreamId,
+            name: easyMeta.name,
+            group: easyMeta.group,
+            allowFallback: true
+          })
+        : { ok: false, error: "Fournisseur EasyPlay désactivé." };
       res.setHeader("Content-Type", "application/json; charset=utf-8");
       res.setHeader("Cache-Control", "no-store");
       if (resolved.ok && resolved.rawStreamUrl) {
@@ -101,7 +134,7 @@ export default async function handler(req, res) {
           streamFormat: resolved.streamFormat || "hls"
         });
       }
-      // Backup Vavoo resolution if EasyPlay upstream is down (503/504)
+      // Backup active custom IPTV sources first, then Vavoo resolution if EasyPlay upstream is down
       try {
         const cleanEasyName = String(easyMeta.name || "")
           .toLowerCase()
@@ -112,6 +145,30 @@ export default async function handler(req, res) {
           .trim();
         const tokens = cleanEasyName.split(" ").filter((t) => t.length >= 2);
         if (tokens.length > 0) {
+          const customPool = await getActiveCustomIptvCatalogItems("all").catch(() => []);
+          if (customPool.length > 0) {
+            const scoreCustom = (it) => {
+              const nm = String(it?.name || "").toLowerCase();
+              let s = 0;
+              for (const t of tokens) if (nm.includes(t)) s += 3;
+              return s;
+            };
+            const topCustom = customPool
+              .map((it) => ({ it, s: scoreCustom(it) }))
+              .filter((x) => x.s >= Math.min(6, tokens.length * 3))
+              .sort((a, b) => b.s - a.s)[0];
+            if (topCustom?.it?.iptvSourceId && topCustom?.it?.iptvChannelKey) {
+              const fbRes = await resolveCustomIptvChannel(topCustom.it.iptvSourceId, topCustom.it.iptvChannelKey);
+              if (fbRes?.ok && fbRes?.url) {
+                return res.status(200).json({
+                  url: fbRes.url,
+                  headers: fbRes.headers,
+                  proxy: false,
+                  streamFormat: fbRes.streamFormat || "hls"
+                });
+              }
+            }
+          }
           let vJson = null;
           const vCachePath = path.join(os.tmpdir(), "kibangou_vavoo_live_cat_v1.json");
           try {
@@ -158,6 +215,9 @@ export default async function handler(req, res) {
       return res.status(502).json({ error: resolved.error || "Chaîne EasyPlay indisponible" });
     }
 
+    if (!(await isProviderEnabled("vuma_vavoo"))) {
+      return res.status(503).json({ error: "Fournisseur Vuma/Vavoo désactivé par l'administrateur." });
+    }
     const isLive = playUrl.includes("/live/play/") || playUrl.includes("vavoo");
     const vavooResolveUrl = isLive
       ? `https://vavoo.top/live/resolve?url=${encodeURIComponent(playUrl)}`
@@ -182,7 +242,6 @@ export default async function handler(req, res) {
     }
     return res.status(status).send(rawText || "");
   } catch (err) {
-    console.error("Kibangou Resolve Error:", err);
-    return res.status(502).json({ error: String(err.message || err) });
+    return res.status(502).json({ error: sanitizeErrorForClient(err, "Erreur de résolution du flux.") });
   }
 }

@@ -1,15 +1,26 @@
 import fs from "node:fs";
 import path from "node:path";
+import {
+  minifyHtmlProduction,
+  minifyJsSafe,
+  obfuscateProprietaryJs,
+  stripSourceMapDirectives
+} from "./_prod_minify.mjs";
 
 const ROOT = process.cwd();
 const OUT_DIR = path.join(ROOT, "dist-pages");
 const MAX_CF_FILE_BYTES = 24 * 1024 * 1024;
 
-const ROOT_FILES = [
-  "index.html",
-  "download.html",
-  "admin-kibangou.html",
-  "sw.js",
+// Strict Client-Only Root Files: ZERO admin HTML/JS in the client bundle!
+const HTML_FILES = ["index.html", "download.html"];
+const PROPRIETARY_JS_FILES = [
+  "kibangou-abr-hls.js",
+  "kibangou-dramaj.js",
+  "kibangou-profile-referral.js"
+];
+const SERVICE_WORKER_FILES = ["sw.js"];
+const VENDOR_JS_FILES = ["hls-core.js"];
+const STATIC_ASSET_FILES = [
   "manifest.json",
   "manifest.webmanifest",
   "logo.webp",
@@ -19,16 +30,12 @@ const ROOT_FILES = [
   "icon-512.png",
   "icon-maskable-192.png",
   "icon-maskable-512.png",
-  "apple-touch-icon.png",
-  "hls-core.js",
-  "kibangou-abr-hls.js",
-  "kibangou-dramaj.js",
-  "kibangou-profile-referral.js"
+  "apple-touch-icon.png"
 ];
 
 const STATIC_DIRS = ["assets", "downloads", "operators"];
 const ADDON_DIRS = ["kibangou-addon", "french-addon", "adult-addon"];
-const FORBIDDEN_FILE_PATTERNS = [/\.keystore$/i, /\.pem$/i, /\.key$/i, /\.env/i, /\.idsig$/i];
+const FORBIDDEN_FILE_PATTERNS = [/\.map$/i, /\.keystore$/i, /\.pem$/i, /\.key$/i, /\.env/i, /\.idsig$/i, /^admin/i];
 
 function copyDirFiltered(src, dest) {
   if (!fs.existsSync(src)) return;
@@ -37,7 +44,7 @@ function copyDirFiltered(src, dest) {
     const srcPath = path.join(src, entry.name);
     const destPath = path.join(dest, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name === "wv2" || entry.name === "node_modules" || entry.name.startsWith(".")) continue;
+      if (entry.name === "wv2" || entry.name === "node_modules" || entry.name === "admin-app" || entry.name.startsWith(".")) continue;
       copyDirFiltered(srcPath, destPath);
     } else if (entry.isFile()) {
       if (FORBIDDEN_FILE_PATTERNS.some((rx) => rx.test(entry.name))) continue;
@@ -52,7 +59,39 @@ function copyDirFiltered(src, dest) {
 fs.rmSync(OUT_DIR, { recursive: true, force: true });
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
-for (const file of ROOT_FILES) {
+for (const file of HTML_FILES) {
+  const src = path.join(ROOT, file);
+  if (fs.existsSync(src)) {
+    const raw = fs.readFileSync(src, "utf8");
+    fs.writeFileSync(path.join(OUT_DIR, file), minifyHtmlProduction(raw, { injectProdGuard: true }), "utf8");
+  }
+}
+
+for (const file of PROPRIETARY_JS_FILES) {
+  const src = path.join(ROOT, file);
+  if (fs.existsSync(src)) {
+    const raw = fs.readFileSync(src, "utf8");
+    fs.writeFileSync(path.join(OUT_DIR, file), obfuscateProprietaryJs(raw), "utf8");
+  }
+}
+
+for (const file of SERVICE_WORKER_FILES) {
+  const src = path.join(ROOT, file);
+  if (fs.existsSync(src)) {
+    const raw = fs.readFileSync(src, "utf8");
+    fs.writeFileSync(path.join(OUT_DIR, file), minifyJsSafe(raw, { verifySyntax: true }), "utf8");
+  }
+}
+
+for (const file of VENDOR_JS_FILES) {
+  const src = path.join(ROOT, file);
+  if (fs.existsSync(src)) {
+    const clean = stripSourceMapDirectives(fs.readFileSync(src, "utf8"));
+    fs.writeFileSync(path.join(OUT_DIR, file), clean, "utf8");
+  }
+}
+
+for (const file of STATIC_ASSET_FILES) {
   const src = path.join(ROOT, file);
   if (fs.existsSync(src)) {
     fs.copyFileSync(src, path.join(OUT_DIR, file));
@@ -76,9 +115,6 @@ const headersTxt = `/
   Cache-Control: no-cache, no-store, must-revalidate
 /index.html
   Cache-Control: no-cache, no-store, must-revalidate
-/admin-kibangou.html
-  Cache-Control: no-cache, no-store, must-revalidate
-  X-Robots-Tag: noindex, nofollow
 /sw.js
   Cache-Control: no-cache, no-store, must-revalidate
   Service-Worker-Allowed: /
@@ -131,7 +167,8 @@ const routesJson = {
     "/live2/*",
     "/downloads",
     "/apps/*",
-    "/kibangoumboungoujustesatisfait0647307010002"
+    "/admin*",
+    "/kibangoumboungoujustesatisfait0647307010002*"
   ],
   exclude: [
     "/assets/*",
@@ -159,6 +196,8 @@ fs.writeFileSync(path.join(OUT_DIR, "_routes.json"), JSON.stringify(routesJson, 
 const pagesWorkerJs = `const DEFAULT_BACKEND_ORIGIN = "https://kibangoutv.onrender.com";
 const DEFAULT_STREAM_ORIGIN = "https://kibangou-stream.satisfait-dev.workers.dev";
 const DEFAULT_VOD_STREAM_ORIGIN = "https://kibangoutv-nine.vercel.app";
+
+const CLIENT_ALLOWED_PUBLIC_ADMIN_ACTIONS = new Set(["public_ads", "ads_global", "public_plans", "ad_event"]);
 
 function isBlockedCfVodStream(urlObj) {
   try {
@@ -251,12 +290,37 @@ export default {
     if (p === "/downloads") {
       return Response.redirect(new URL("/download", urlObj.origin).toString(), 302);
     }
-    if (p.startsWith("/apps/") || p.endsWith(".keystore") || p.endsWith(".env")) {
-      return new Response("Forbidden", { status: 403 });
+    // Strict Client/Admin Cloisonnement: Admin UI & source maps never served on Client domain
+    if (
+      p.startsWith("/apps/") ||
+      p.startsWith("/admin") ||
+      p.startsWith("/kibangoumboungoujustesatisfait0647307010002") ||
+      p.endsWith(".map") ||
+      p.endsWith(".keystore") ||
+      p.endsWith(".env")
+    ) {
+      return new Response("Not Found", { status: 404 });
     }
-    if (p === "/kibangoumboungoujustesatisfait0647307010002") {
-      return env.ASSETS.fetch(new Request(new URL("/admin-kibangou.html", urlObj.origin), request));
+    // Block private admin management API actions on the public client domain
+    if (p === "/api/admin") {
+      const act = urlObj.searchParams.get("action") || "public_ads";
+      if (!CLIENT_ALLOWED_PUBLIC_ADMIN_ACTIONS.has(act)) {
+        return new Response(JSON.stringify({ error: "Endpoint réservé au domaine administrateur isolé." }), {
+          status: 403,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
     }
+    if (p === "/api/telemetry") {
+      const act = urlObj.searchParams.get("action") || "";
+      if (act === "unlock" || act === "lock" || act === "admin_session" || request.method === "GET") {
+        return new Response(JSON.stringify({ error: "Endpoint réservé au domaine administrateur isolé." }), {
+          status: 403,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+    }
+
     if (p === "/kibangou-addon" || p === "/french-addon" || p === "/adult-addon") {
       return env.ASSETS.fetch(new Request(new URL(p + "/mhub-addon.json", urlObj.origin), request));
     }
@@ -306,4 +370,4 @@ export default {
 };
 `;
 fs.writeFileSync(path.join(OUT_DIR, "_worker.js"), pagesWorkerJs, "utf8");
-console.log("dist-pages built cleanly.");
+console.log("dist-pages built cleanly (isolated Client application, minified & obfuscated).");

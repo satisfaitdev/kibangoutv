@@ -1,24 +1,23 @@
 import {
+  buildAdminCorsHeaders,
   buildCorsHeaders,
   checkRateLimitAsync,
   getClientIp,
-  isAdminMfaRequired,
-  isAdminRequest,
-  signHmacToken,
-  verifyAdminCredentials
+  isAdminMfaRequired
 } from "./_security.js";
+import {
+  ADMIN_ROLES_MATRIX,
+  authenticateAdminLogin,
+  buildAdminHostOnlyCookie,
+  createAdminSession,
+  resolveAdminContext,
+  revokeAdminSession,
+  verifyTurnstileServerSide
+} from "./_antibot_fraud.js";
 import { appendAuditLog, getAuditLogs } from "./_store.js";
 
 const MAX_EVENTS = 1000;
 const telemetryEvents = [];
-const ADMIN_COOKIE = "kibangou_admin";
-
-function signAdminToken(role = "superadmin") {
-  return signHmacToken(
-    { role, exp: Math.floor(Date.now() / 1000) + 86400 * 7 },
-    { aud: "kibangoutv-admin" }
-  );
-}
 
 function percentile(sorted, p) {
   if (!sorted.length) return null;
@@ -55,14 +54,24 @@ function topCounts(filterFn, keyFn, limit = 10) {
 }
 
 export async function OPTIONS(request) {
-  return new Response(null, { status: 204, headers: buildCorsHeaders(request, "GET, POST, OPTIONS") });
+  const url = new URL(request.url, "https://kibangoutv.online");
+  const act = url.searchParams.get("action") || "";
+  const isAdm = act === "unlock" || act === "lock" || act === "admin_session" || act === "auth_meta";
+  return new Response(null, {
+    status: 204,
+    headers: isAdm ? buildAdminCorsHeaders(request, "GET, POST, OPTIONS") : buildCorsHeaders(request, "GET, POST, OPTIONS")
+  });
 }
 
 export async function POST(request) {
-  const cors = buildCorsHeaders(request, "GET, POST, OPTIONS");
+  const url = new URL(request.url, "https://kibangoutv.online");
+  const action = url.searchParams.get("action") || "";
+  const isAdmAction = action === "unlock" || action === "lock";
+  const cors = isAdmAction
+    ? buildAdminCorsHeaders(request, "GET, POST, OPTIONS")
+    : buildCorsHeaders(request, "GET, POST, OPTIONS");
+
   try {
-    const url = new URL(request.url, "https://kibangoutv.online");
-    const action = url.searchParams.get("action") || "";
     const body = await request.json().catch(() => null);
 
     if (action === "unlock") {
@@ -79,7 +88,24 @@ export async function POST(request) {
         );
       }
 
-      const authRes = verifyAdminCredentials({
+      const tsToken = body?.["cf-turnstile-response"] || body?.turnstileToken || request.headers.get("cf-turnstile-response") || "";
+      if (process.env.TURNSTILE_SECRET) {
+        const tsCheck = await verifyTurnstileServerSide({
+          token: tsToken,
+          expectedAction: "admin_login",
+          clientIp: getClientIp(request)
+        });
+        if (!tsCheck.ok) {
+          return Response.json(
+            { error: tsCheck.error || "Vérification anti-bot refusée.", turnstileRequired: true },
+            { status: 403, headers: { ...cors, "Cache-Control": "no-store" } }
+          );
+        }
+      }
+
+      const authRes = await authenticateAdminLogin({
+        email: String(body?.email || ""),
+        password: String(body?.password || ""),
         key: String(body?.key || ""),
         totpCode: String(body?.totp || body?.totpCode || "")
       });
@@ -87,7 +113,8 @@ export async function POST(request) {
         await appendAuditLog({
           action: "admin_unlock_failed",
           actor: getClientIp(request),
-          detail: authRes.mfaRequired ? "MFA requis/invalide" : "Clé invalide",
+          target: String(body?.email || "root"),
+          detail: authRes.mfaRequired ? "MFA requis/invalide" : "Identifiants invalides",
           severity: "warn"
         }).catch(() => {});
         return Response.json(
@@ -96,22 +123,53 @@ export async function POST(request) {
         );
       }
 
-      const token = signAdminToken("superadmin");
+      const sess = await createAdminSession({
+        adminId: authRes.adminId,
+        email: authRes.email,
+        name: authRes.name,
+        role: authRes.role,
+        req: request,
+        ttlSec: 8 * 3600
+      });
       const fwdProto = request.headers.get("x-forwarded-proto") || "";
       const isHttps = fwdProto ? fwdProto.split(",")[0].trim() === "https" : url.protocol === "https:";
-      const cookie = `${ADMIN_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${86400 * 7}${isHttps ? "; Secure" : ""}`;
+      const cookie = buildAdminHostOnlyCookie(sess.token, isHttps, 8 * 3600);
       await appendAuditLog({
         action: "admin_unlock_success",
-        actor: getClientIp(request),
+        actor: `${authRes.email} (${getClientIp(request)})`,
+        target: sess.role,
+        detail: `jti=${sess.jti}`,
         severity: "info"
       }).catch(() => {});
       return Response.json(
-        { ok: true, mfaEnabled: isAdminMfaRequired() },
+        {
+          ok: true,
+          mfaEnabled: isAdminMfaRequired(),
+          role: sess.role,
+          permissions: sess.permissions,
+          csrfToken: sess.csrfToken,
+          admin: {
+            id: authRes.adminId,
+            email: authRes.email,
+            name: authRes.name,
+            role: sess.role
+          }
+        },
         { status: 200, headers: { ...cors, "Set-Cookie": cookie, "Cache-Control": "no-store" } }
       );
     }
 
     if (action === "lock") {
+      const ctx = await resolveAdminContext(request, { requireCsrf: false });
+      if (ctx.ok && ctx.jti) {
+        await revokeAdminSession(ctx.jti).catch(() => {});
+        await appendAuditLog({
+          action: "admin_session_logout",
+          actor: `${ctx.email || ctx.adminId} (${getClientIp(request)})`,
+          detail: `jti=${ctx.jti}`,
+          severity: "info"
+        }).catch(() => {});
+      }
       const fwdProto = request.headers.get("x-forwarded-proto") || "";
       const isHttps = fwdProto ? fwdProto.split(",")[0].trim() === "https" : url.protocol === "https:";
       return Response.json(
@@ -120,7 +178,7 @@ export async function POST(request) {
           status: 200,
           headers: {
             ...cors,
-            "Set-Cookie": `${ADMIN_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isHttps ? "; Secure" : ""}`,
+            "Set-Cookie": buildAdminHostOnlyCookie("", isHttps, 0),
             "Cache-Control": "no-store"
           }
         }
@@ -158,17 +216,55 @@ export async function POST(request) {
 }
 
 export async function GET(request) {
-  const cors = buildCorsHeaders(request, "GET, POST, OPTIONS");
+  const cors = buildAdminCorsHeaders(request, "GET, POST, OPTIONS");
   const url = new URL(request.url, "https://kibangoutv.online");
-  if (url.searchParams.get("action") === "auth_meta") {
+  const action = url.searchParams.get("action") || "";
+
+  if (action === "auth_meta") {
     return Response.json(
-      { ok: true, mfaRequired: isAdminMfaRequired() },
+      {
+        ok: true,
+        mfaRequired: isAdminMfaRequired(),
+        turnstileSiteKey: String(process.env.TURNSTILE_SITE_KEY || "").trim()
+      },
       { status: 200, headers: { ...cors, "Cache-Control": "no-store" } }
     );
   }
 
-  if (!isAdminRequest(request)) {
-    return Response.json({ error: "Accès réservé à l'administrateur." }, { status: 401, headers: { ...cors, "Cache-Control": "no-store" } });
+  const ctx = await resolveAdminContext(request, { requireCsrf: false });
+  if (action === "admin_session") {
+    if (!ctx.ok) {
+      return Response.json(
+        {
+          ok: true,
+          authenticated: false,
+          mfaRequired: isAdminMfaRequired(),
+          turnstileSiteKey: String(process.env.TURNSTILE_SITE_KEY || "").trim()
+        },
+        { status: 200, headers: { ...cors, "Cache-Control": "no-store" } }
+      );
+    }
+    return Response.json(
+      {
+        ok: true,
+        authenticated: true,
+        role: ctx.role,
+        permissions: ctx.permissions,
+        csrfToken: ctx.csrfToken,
+        rolesCatalog: Object.keys(ADMIN_ROLES_MATRIX),
+        admin: {
+          id: ctx.adminId,
+          email: ctx.email,
+          name: ctx.name,
+          role: ctx.role
+        }
+      },
+      { status: 200, headers: { ...cors, "Cache-Control": "no-store" } }
+    );
+  }
+
+  if (!ctx.ok) {
+    return Response.json({ error: ctx.error || "Accès réservé à l'administrateur." }, { status: ctx.status || 401, headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
   const metrics = ["LCP", "FCP", "CLS", "INP", "TTFB", "BUFFER_STALL", "STREAM_ERROR"];
@@ -186,6 +282,7 @@ export async function GET(request) {
   return Response.json(
     {
       ok: true,
+      admin: { name: ctx.name, email: ctx.email, role: ctx.role, csrfToken: ctx.csrfToken, permissions: ctx.permissions },
       totalEvents: telemetryEvents.length,
       activity: { totalClicks, totalMoves, totalPlays, totalDownloads },
       topClicks: topCounts((e) => e.metric === "CLICK", (e) => e.label || e.path, 12),

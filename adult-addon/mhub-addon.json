@@ -12,6 +12,7 @@
     "resolve"
   ],
   "urlPatterns": [
+    "*/live/play/*",
     "*//dood.*/*",
     "*//filemoon.*/*",
     "*//mixdrop.*/*",
@@ -26,7 +27,11 @@
   ],
   "idPrefixes": [
     "tmdb",
-    "imdb"
+    "imdb",
+    "movibox",
+    "iptv-avod",
+    "iptv-aser",
+    "iptv-aep"
   ],
   "catalogs": [
     {
@@ -65,6 +70,10 @@
     }
   ],
   "dashboard": [
+    {
+      "name": "🔞 Chaînes TV Direct +18",
+      "catalog": "adult-channels"
+    },
     {
       "name": "🔞 Films Adultes +18",
       "catalog": "adult-vod"

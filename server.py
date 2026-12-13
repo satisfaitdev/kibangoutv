@@ -1703,10 +1703,28 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         if clean_path == "/api/branded-download" or clean_path.startswith("/api/branded-download/"):
             self.handle_branded_download()
             return
-        if clean_path in ("/downloads", "/download"):
+        req_host = (self.headers.get("Host") or "").split(":", 1)[0].lower()
+        is_admin_subdomain = req_host.startswith("admin.") or req_host.startswith("kibangoumboungoujustesatisfait0647307010002.")
+        is_local_dev = req_host in ("localhost", "127.0.0.1")
+
+        if clean_path in ("/downloads", "/download") and not is_admin_subdomain:
             self.path = "/download.html"
+        elif is_admin_subdomain and clean_path in ("", "/", "/index.html", "/styles.css", "/app.js"):
+            target_sub = "/index.html" if clean_path in ("", "/") else clean_path
+            self.path = f"/admin-app{target_sub}"
+        elif clean_path.startswith("/admin-app") and not (is_admin_subdomain or is_local_dev):
+            self.send_error(404, "Not Found")
+            return
+        elif clean_path == "/admin-app" and is_local_dev:
+            self.path = "/admin-app/index.html"
         elif clean_path == "/kibangoumboungoujustesatisfait0647307010002":
-            self.path = "/admin-kibangou.html"
+            if is_local_dev:
+                self.send_response(302)
+                self.send_header("Location", "/admin-app/")
+                self.end_headers()
+                return
+            self.send_error(404, "Not Found")
+            return
 
         web_api_map = {
             "/api/admin": "api/admin.js",

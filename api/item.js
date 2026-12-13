@@ -1,6 +1,8 @@
 import fs from "fs";
 import path from "path";
 import { fetchMoviboxDetail, fetchMoviboxRecommendations, mapMoviboxSubjectToVumaItem, resolveSeriesSeasonsFallback } from "./_movibox.js";
+import { fetchCustomIptvSeriesDetail, fetchCustomIptvVodDetail, parseCustomIptvMediaId } from "./_iptv_sources.js";
+import { isProviderEnabled } from "./_providers.js";
 
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -56,6 +58,20 @@ export default async function handler(req, res) {
       const parts = cleanSub.split("/");
       reqType = parts[0];
       reqId = parts.slice(1).join("/");
+    }
+
+    const iptvMedia = parseCustomIptvMediaId(reqId);
+    if (iptvMedia) {
+      if (iptvMedia.isAdult && !(await isProviderEnabled("adult_addon"))) {
+        return res.status(403).json({ error: "Catalogue +18 désactivé." });
+      }
+      const itemObj = iptvMedia.kind === "series"
+        ? await fetchCustomIptvSeriesDetail(reqId)
+        : await fetchCustomIptvVodDetail(reqId);
+      if (!itemObj) {
+        return res.status(404).json({ error: "Contenu IPTV introuvable." });
+      }
+      return res.status(200).json(itemObj);
     }
 
     if (reqId.startsWith("movibox:")) {

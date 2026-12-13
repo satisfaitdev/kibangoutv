@@ -193,27 +193,32 @@ export function normalizeQualityId(rawQ) {
  * Construit un Master Playlist Multi-Débit (#EXT-X-STREAM-INF) pour tout flux HLS
  * afin d'offrir de véritables variantes compressées 720p/480p/360p/240p sur 2G/3G.
  */
-export function buildAdaptiveM3u8(playlistText, finalUrl, fullStreamBase, requestedQuality, canTranscode) {
+export function buildAdaptiveM3u8(playlistText, finalUrl, fullStreamBase, requestedQuality, canTranscode, sealUrlFn = null) {
   const isMaster = playlistText.includes("#EXT-X-STREAM-INF");
   const hasFmp4Map = playlistText.includes("#EXT-X-MAP");
   const isEncrypted = playlistText.includes("#EXT-X-KEY") && !playlistText.includes("METHOD=NONE");
   const allowTranscode = canTranscode && !hasFmp4Map && !isEncrypted;
   const lines = playlistText.split(/\r?\n/);
+  const wrapChildUrl = (absUri, extraQs = "") => {
+    if (typeof sealUrlFn === "function") {
+      return `${fullStreamBase}?itok=${sealUrlFn(absUri)}${extraQs}`;
+    }
+    return `${fullStreamBase}?u=${encodeURIComponent(absUri)}${extraQs}`;
+  };
 
   if (!isMaster) {
     if (!requestedQuality && allowTranscode && playlistText.includes("#EXTINF:")) {
-      const encodedSrc = encodeURIComponent(finalUrl);
       const masterLines = [
         "#EXTM3U",
         "#EXT-X-VERSION:3",
         "#EXT-X-INDEPENDENT-SEGMENTS",
         `#EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1920x1080,NAME="Original HD"`,
-        `${fullStreamBase}?u=${encodedSrc}&q=orig`
+        wrapChildUrl(finalUrl, "&q=orig")
       ];
       for (const pid of ORDERED_DOWNSCALE_IDS) {
         const p = TRANSCODE_PROFILES[pid];
         masterLines.push(`#EXT-X-STREAM-INF:BANDWIDTH=${p.bandwidth},RESOLUTION=${p.resolution},NAME="${p.name}"`);
-        masterLines.push(`${fullStreamBase}?u=${encodedSrc}&q=${pid}`);
+        masterLines.push(wrapChildUrl(finalUrl, `&q=${pid}`));
       }
       return masterLines.join("\n");
     }
@@ -228,7 +233,7 @@ export function buildAdaptiveM3u8(playlistText, finalUrl, fullStreamBase, reques
             return sline.replace(/URI="([^"]+)"/g, (match, rawUri) => {
               try {
                 const absUri = new URL(rawUri, finalUrl).href;
-                return `URI="${fullStreamBase}?u=${encodeURIComponent(absUri)}"`;
+                return `URI="${wrapChildUrl(absUri)}"`;
               } catch {
                 return match;
               }
@@ -238,7 +243,7 @@ export function buildAdaptiveM3u8(playlistText, finalUrl, fullStreamBase, reques
         }
         try {
           const absUri = new URL(sline, finalUrl).href;
-          return `${fullStreamBase}?u=${encodeURIComponent(absUri)}${qSuffix}`;
+          return wrapChildUrl(absUri, qSuffix);
         } catch {
           return sline;
         }
@@ -277,7 +282,7 @@ export function buildAdaptiveM3u8(playlistText, finalUrl, fullStreamBase, reques
           sline.replace(/URI="([^"]+)"/g, (match, rawUri) => {
             try {
               const absUri = new URL(rawUri, finalUrl).href;
-              return `URI="${fullStreamBase}?u=${encodeURIComponent(absUri)}"`;
+              return `URI="${wrapChildUrl(absUri)}"`;
             } catch {
               return match;
             }
@@ -291,19 +296,18 @@ export function buildAdaptiveM3u8(playlistText, finalUrl, fullStreamBase, reques
 
     try {
       const absUri = new URL(sline, finalUrl).href;
-      rewritten.push(`${fullStreamBase}?u=${encodeURIComponent(absUri)}&q=orig`);
+      rewritten.push(wrapChildUrl(absUri, "&q=orig"));
     } catch {
       rewritten.push(sline);
     }
   }
 
   if (allowTranscode && lowestVariantUrl && lowestBandwidth > 650000) {
-    const encodedLowest = encodeURIComponent(lowestVariantUrl);
     for (const pid of ["480p", "360p", "240p"]) {
       const p = TRANSCODE_PROFILES[pid];
       if (p.bandwidth < lowestBandwidth) {
         rewritten.push(`#EXT-X-STREAM-INF:BANDWIDTH=${p.bandwidth},RESOLUTION=${p.resolution},NAME="${p.name}"`);
-        rewritten.push(`${fullStreamBase}?u=${encodedLowest}&q=${pid}`);
+        rewritten.push(wrapChildUrl(lowestVariantUrl, `&q=${pid}`));
       }
     }
   }

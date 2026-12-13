@@ -1,11 +1,25 @@
 import fs from "fs";
 import path from "path";
 import { fetchEasyplayLiveCatalog } from "./easyplay.js";
-import { enrichLiveItemsWithRealEpg } from "./_epg.js";
+import { enrichLiveItemsWithRealEpg, getCombinedRealEpgMap, matchChannelsViaRealEpg } from "./_epg.js";
+import {
+  KEY_CHANNEL_HEALTH,
+  KEY_DISABLED_CHANNELS,
+  fetchCustomIptvSeasonEpisodes,
+  fetchCustomIptvSeriesDetail,
+  fetchCustomIptvVodDetail,
+  getActiveCustomIptvCatalogItems,
+  getPlatformIptvTotals,
+  parseCustomIptvMediaId,
+  queryActiveCustomIptvVodCatalog
+} from "./_iptv_sources.js";
 import { fetchMobikoraFixtures, findMobikoraMatchForEvent } from "./_mobikora.js";
+import { buildTrendingRadar } from "./_trending_radar.js";
 import { archiveMoviboxMetadata, buildAdultLiveChannelsCatalog, fetchMoviboxAdultCatalogPage, fetchMoviboxCatalog, fetchMoviboxDetail, fetchMoviboxRecommendations, fetchMoviboxSubjectFilterPage, getLocalMovieboxPool, isAdultSubject, loadLocalMovieboxIndex, mapMoviboxSubjectToVumaItem, rankCatalogSearchItems, resolveSeriesSeasonsFallback, searchLocalMovieboxIndex, searchMoviboxCatalog } from "./_movibox.js";
 import { KEY_BET_TICKETS, KEY_WALLETS, creditWalletCoinsIdempotent, storeGet, storeSet } from "./_store.js";
-import { verifyHmacToken } from "./_security.js";
+import { buildCorsHeaders, checkRateLimitAsync, sanitizeErrorForClient, verifyHmacToken } from "./_security.js";
+import { evaluateBehavioralRisk } from "./_antibot_fraud.js";
+import { applyCategoryRulesToItems, getCategoriesConfig, getProvidersConfigMap } from "./_providers.js";
 
 const CATALOG_RESPONSE_CACHE = new Map();
 const CATALOG_RESPONSE_INFLIGHT = new Map();
@@ -37,18 +51,33 @@ async function fetchEasyplaySportChannels() {
 }
 
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS, HEAD");
-  res.setHeader("Access-Control-Allow-Headers", "*");
+  const cors = buildCorsHeaders(req, "GET, OPTIONS, HEAD");
+  for (const [k, v] of Object.entries(cors)) res.setHeader(k, v);
 
   if (req.method === "OPTIONS") {
     return res.status(200).end();
   }
 
   try {
+    const rl = await checkRateLimitAsync(req, "catalog_api", 100, 60_000);
+    if (!rl.ok) {
+      res.setHeader("Retry-After", String(rl.retryAfterSec));
+      return res.status(429).json({ error: "Limite de débit atteinte. Réessayez dans quelques secondes.", items: [] });
+    }
+    const risk = await evaluateBehavioralRisk(req, { surface: "catalog_scrape", isMutation: false });
+    if (risk.level >= 4) {
+      res.setHeader("Retry-After", String(risk.retryAfterSec || 60));
+      return res.status(429).json({ error: "Activité automatisée excessive détectée. Accès temporairement limité.", items: [] });
+    }
+
     const q = req.query || {};
     const parsedUrl = new URL(req.url || "/", "https://kibangoutv.online");
     const sp = parsedUrl.searchParams;
+    const providersCfg = await getProvidersConfigMap();
+
+    if ((req.url || "").includes("/adult-addon/") && providersCfg.adult_addon?.enabled === false) {
+      return res.status(200).json({ items: [] });
+    }
 
     // Support des routes /item/
     if (q.mode === "item" || sp.get("mode") === "item" || parsedUrl.pathname.includes("/item/")) {
@@ -85,6 +114,20 @@ export default async function handler(req, res) {
         const parts = cleanSub.split("/");
         reqType = parts[0];
         reqId = parts.slice(1).join("/");
+      }
+
+      const iptvMedia = parseCustomIptvMediaId(reqId);
+      if (iptvMedia) {
+        if (iptvMedia.isAdult && (providersCfg.adult_addon?.enabled === false || q.kids === "1" || sp.get("kids") === "1")) {
+          return res.status(403).json({ error: "Catalogue +18 désactivé ou non autorisé." });
+        }
+        const itemObj = iptvMedia.kind === "series"
+          ? await fetchCustomIptvSeriesDetail(reqId)
+          : await fetchCustomIptvVodDetail(reqId);
+        if (!itemObj) {
+          return res.status(404).json({ error: "Contenu IPTV introuvable." });
+        }
+        return res.status(200).json(itemObj);
       }
 
       if (reqId.startsWith("movibox:")) {
@@ -191,6 +234,13 @@ export default async function handler(req, res) {
       return res.status(404).json({ error: "Item not found" });
     }
 
+    if (q.trending === "1" || sp.get("trending") === "1") {
+      const force = q.refresh === "1" || sp.get("refresh") === "1";
+      const radar = await buildTrendingRadar({ forceRefresh: force });
+      res.setHeader("Cache-Control", "public, max-age=180");
+      return res.status(200).json(radar);
+    }
+
     if (q.football === "1" || sp.get("football") === "1") {
       const translateStatus = (s) => {
         const rawS = String(s || "").trim();
@@ -258,7 +308,7 @@ export default async function handler(req, res) {
       const isDefaultToday = requestedDate === new Date().toISOString().slice(0, 10);
       const espnDateParam = requestedDate.replace(/-/g, "");
 
-      const [espnRes, popflixRes, sportRes, mobikoraRes] = await Promise.allSettled([
+      const [espnRes, popflixRes, sportRes, customIptvRes, epgMapRes, mobikoraRes] = await Promise.allSettled([
         fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=${encodeURIComponent(espnDateParam)}`, {
           headers: { "Accept": "application/json", "User-Agent": "Mozilla/5.0" },
           signal: AbortSignal.timeout(7000)
@@ -270,25 +320,87 @@ export default async function handler(req, res) {
             signal: AbortSignal.timeout(7500)
           }
         ),
+        providersCfg.easyplay?.enabled !== false
+          ? Promise.race([
+              fetchEasyplaySportChannels(),
+              new Promise((resolve) => setTimeout(() => resolve([]), 5500))
+            ])
+          : Promise.resolve([]),
         Promise.race([
-          fetchEasyplaySportChannels(),
-          new Promise((resolve) => setTimeout(() => resolve([]), 5500))
+          getActiveCustomIptvCatalogItems("all"),
+          new Promise((resolve) => setTimeout(() => resolve([]), 4500))
         ]),
-        isDefaultToday
+        Promise.race([
+          getCombinedRealEpgMap(true),
+          new Promise((resolve) => setTimeout(() => resolve({}), 4200))
+        ]),
+        isDefaultToday && providersCfg.mobikora?.enabled !== false
           ? Promise.race([
               fetchMobikoraFixtures(),
               new Promise((resolve) => setTimeout(() => resolve([]), 4500))
             ])
           : Promise.resolve([])
       ]);
-      const adminDisabled = (await storeGet("kibangou_disabled_channels", {})) || {};
-      const isChannelDisabled = (ch) => {
+      const [adminDisabledRaw, healthReportRaw] = await Promise.all([
+        storeGet(KEY_DISABLED_CHANNELS, {}),
+        storeGet(KEY_CHANNEL_HEALTH, { channels: [] })
+      ]);
+      const adminDisabled = adminDisabledRaw || {};
+      const deadChannelIds = new Set();
+      const onlineChannelIds = new Set();
+      for (const hc of Array.isArray(healthReportRaw?.channels) ? healthReportRaw.channels : []) {
+        if (!hc?.id) continue;
+        if (hc.status === "dead" && !hc.kept) deadChannelIds.add(hc.id);
+        else if (hc.status === "online") onlineChannelIds.add(hc.id);
+      }
+
+      const isChannelDisabledOrDead = (ch) => {
         if (!ch) return true;
-        return Boolean(adminDisabled[ch.id] || adminDisabled[ch.key] || (ch.xtreamId && adminDisabled[`xtream:${ch.xtreamId}`]) || (ch.group && ch.name && adminDisabled[`${ch.group}\n${ch.name}`]));
+        const cid = ch.id || ch.key || "";
+        const xKey = ch.xtreamId ? `xtream:${ch.xtreamId}` : "";
+        if (adminDisabled[cid] || (xKey && adminDisabled[xKey]) || (ch.group && ch.name && adminDisabled[`${ch.group}\n${ch.name}`])) {
+          return true;
+        }
+        if ((cid && deadChannelIds.has(cid)) || (xKey && deadChannelIds.has(xKey))) {
+          return true;
+        }
+        return false;
       };
-      const easySportPool = (sportRes.status === "fulfilled" && Array.isArray(sportRes.value)
+
+      const customIptvPool = (customIptvRes.status === "fulfilled" && Array.isArray(customIptvRes.value)
+        ? customIptvRes.value
+        : []).filter((ch) => !isChannelDisabledOrDead(ch));
+
+      const rawEasySports = (sportRes.status === "fulfilled" && Array.isArray(sportRes.value)
         ? sportRes.value
-        : []).filter((ch) => !isChannelDisabled(ch));
+        : []).filter((ch) => !isChannelDisabledOrDead(ch));
+
+      const localBouquetChannels = [];
+      for (const rel of ["kibangou-addon/catalog/live/bein.json", "kibangou-addon/catalog/live/canal_congo.json"]) {
+        try {
+          const p = path.join(process.cwd(), rel);
+          if (fs.existsSync(p)) {
+            const parsed = JSON.parse(fs.readFileSync(p, "utf8"));
+            for (const it of Array.isArray(parsed?.items) ? parsed.items : []) {
+              if (it && it.id && !isChannelDisabledOrDead(it)) {
+                localBouquetChannels.push({
+                  ...it,
+                  src: rel.includes("bein") ? "bein" : "canal_congo",
+                  logo: it.images?.logo || "/logo.webp",
+                  _healthOnline: onlineChannelIds.has(it.id)
+                });
+              }
+            }
+          }
+        } catch {}
+      }
+
+      const easySportPool = [
+        ...customIptvPool.filter((c) => /\b(sport|sports|foot|bein|dazn|rmc|canal|espn|eurosport|ufc|mma|boxe|nba|nfl)\b/i.test(`${c.name} ${c.group}`)),
+        ...rawEasySports.map((c) => ({ ...c, _healthOnline: onlineChannelIds.has(c.id) }))
+      ];
+      const fullEpgMatchingPool = [...customIptvPool, ...easySportPool, ...localBouquetChannels];
+      const realEpgMap = epgMapRes.status === "fulfilled" && epgMapRes.value ? epgMapRes.value : {};
       const mobikoraList = mobikoraRes.status === "fulfilled" && Array.isArray(mobikoraRes.value)
         ? mobikoraRes.value
         : [];
@@ -321,15 +433,32 @@ export default async function handler(req, res) {
               if (!isValidFootballName(hName) || !isValidFootballName(aName)) return null;
               const rawStatus = String(ev.status || "").trim().toLowerCase();
               const detail = String(ev.detail || ev.clock || ev.status || "").trim();
-              const isFt = rawStatus === "final" || /^ft$/i.test(detail) || /^final/i.test(detail);
-              const isLive = rawStatus === "live" || rawStatus === "in" || /\d+'/.test(String(ev.clock || "")) || /^ht$/i.test(detail) || /^live$/i.test(detail);
+              const clockRaw = String(ev.clock || "").trim();
+              const clockMinute = /^\d+'/.test(clockRaw) ? parseInt(clockRaw, 10) : 0;
+              const periodNum = Number(ev.period || 0);
+              const evStartSec = Number(ev.start || 0);
+              const isFutureKickoff = evStartSec > 0 && evStartSec * 1000 > Date.now() + 5 * 60_000;
+              const isExplicitUpcoming =
+                ["upcoming", "scheduled", "pre", "postponed", "canceled", "cancelled", "tbd", "not_started"].includes(rawStatus) ||
+                /^(scheduled|upcoming|tbd|postponed|cancel)/i.test(detail);
+              const isFt = !isExplicitUpcoming && (rawStatus === "final" || rawStatus === "post" || /^ft$/i.test(detail) || /^final/i.test(detail));
+              const isLive =
+                !isFt &&
+                !isExplicitUpcoming &&
+                !isFutureKickoff &&
+                (rawStatus === "live" ||
+                  rawStatus === "in" ||
+                  clockMinute > 0 ||
+                  (periodNum > 0 && rawStatus !== "upcoming") ||
+                  /^ht$/i.test(detail) ||
+                  /^live$/i.test(detail));
               const state = isFt ? "post" : isLive ? "in" : "pre";
               const sportId = String(ev.sport || "football").trim().toLowerCase();
               const sportMeta = sportsById.get(sportId);
               const sportName = String(ev.sport_name || sportMeta?.name || ev.sport || "Sport").trim();
-              const easyChannels = extractEasyplayChannels(ev.channels);
-              const evStartIso = Number(ev.start) > 0
-                ? new Date(Number(ev.start) * 1000).toISOString()
+              const easyChannels = extractEasyplayChannels(ev.channels).filter((ch) => !isChannelDisabledOrDead(ch));
+              const evStartIso = evStartSec > 0
+                ? new Date(evStartSec * 1000).toISOString()
                 : (pData.date || requestedDate);
               return {
                 id: String(ev.id || `popflix-${ev.home?.id || idx}-${ev.away?.id || idx}`),
@@ -342,16 +471,16 @@ export default async function handler(req, res) {
                 awayFull: ev.away?.name || aName,
                 homeLogo: ev.home?.logo || "",
                 awayLogo: ev.away?.logo || "",
-                homeScore: ev.home?.score ?? "0",
-                awayScore: ev.away?.score ?? "0",
-                showScore: ev.show_score !== false,
+                homeScore: state === "pre" ? null : (ev.home?.score ?? "0"),
+                awayScore: state === "pre" ? null : (ev.away?.score ?? "0"),
+                showScore: state !== "pre" && ev.show_score !== false,
                 scoreFormat: String(ev.score_format || sportMeta?.score_format || "score"),
                 stale: Boolean(ev.stale),
                 league: sportName,
                 state,
                 rawStatus: rawStatus || state,
                 date: evStartIso,
-                status: isFt ? "Terminé" : (state === "in" ? (ev.clock || detail || "En direct") : (detail && !/^scheduled$/i.test(detail) ? detail : "À venir")),
+                status: isFt ? "Terminé" : (state === "in" ? ((clockMinute > 0 ? clockRaw : "") || detail || "En direct") : (detail && !/^(scheduled|upcoming|0')$/i.test(detail) ? detail : "À venir")),
                 channels: easyChannels
               };
             })
@@ -394,6 +523,7 @@ export default async function handler(req, res) {
                   _matchedPopflixId: pMatch.id
                 };
               }
+              const espnState = ev.status?.type?.state || "pre";
               return {
                 id: ev.id,
                 title: `${homeName} vs ${awayName}`,
@@ -401,16 +531,18 @@ export default async function handler(req, res) {
                 sportName: league,
                 home: homeName,
                 away: awayName,
+                homeFull: home.team?.displayName || home.team?.name || homeName,
+                awayFull: away.team?.displayName || away.team?.name || awayName,
                 homeLogo: home.team?.logo || "",
                 awayLogo: away.team?.logo || "",
-                homeScore: home.score ?? "0",
-                awayScore: away.score ?? "0",
-                showScore: true,
+                homeScore: espnState === "pre" ? null : (home.score ?? "0"),
+                awayScore: espnState === "pre" ? null : (away.score ?? "0"),
+                showScore: espnState !== "pre",
                 scoreFormat: "score",
                 stale: false,
                 league,
                 venue: comp.venue?.fullName || "",
-                state: ev.status?.type?.state || "pre",
+                state: espnState,
                 date: ev.date || "",
                 status: translateStatus(ev.status?.type?.shortDetail || ev.status?.type?.description || ""),
                 channels: [],
@@ -451,6 +583,8 @@ export default async function handler(req, res) {
               if (n.includes(kw) || g.includes(kw)) score += pts;
             }
             if (/\b(sport|foot|bein|dazn|rmc|nba|nhl|nfl|espn)\b/i.test(n)) score += 12;
+            if (ch.iptvSourceId) score += 18;
+            if (ch._healthOnline) score += 14;
             if (g.includes("france") || g.includes("canal+")) score += 8;
             if (/fhd|hd|1080/i.test(n)) score += 3;
             if (/\[bk|backup/i.test(n)) score -= 5;
@@ -459,7 +593,8 @@ export default async function handler(req, res) {
 
         const picked = [];
         const seenNorm = new Set();
-        for (const { ch } of ranked) {
+        for (const { ch, score } of ranked) {
+          if (score < 28) continue;
           const base = String(ch.name || "")
             .toLowerCase()
             .replace(/\[[^\]]*\]/g, " ")
@@ -471,21 +606,36 @@ export default async function handler(req, res) {
           picked.push({
             id: ch.id,
             key: ch.id,
-            xtreamId: ch.xtreamId || String(ch.id || "").replace(/^xtream:/i, ""),
+            xtreamId: ch.xtreamId || (!ch.iptvSourceId ? String(ch.id || "").replace(/^xtream:/i, "") : ""),
+            iptvSourceId: ch.iptvSourceId || "",
+            url: ch.url || "",
             name: ch.name,
             group: ch.group || "Sports",
-            src: "easyplay_live",
+            src: ch.src || "easyplay_live",
             isReference: true,
             suggested: true,
             logo: ch.logo || "/logo.webp"
           });
-          if (picked.length >= 6) break;
+          if (picked.length >= 4) break;
         }
         return picked;
       };
 
       const matches = [...extraPopflix, ...cleanEspn]
         .map((m) => {
+          let mergedChannels = Array.isArray(m.channels)
+            ? m.channels.filter((c) => !isChannelDisabledOrDead(c))
+            : [];
+
+          // 1. Real EPG Broadcast Matching (XMLTV FR + Vavoo EPG + Custom IPTV EPG + PPV Event channel names)
+          const epgMatchedChs = matchChannelsViaRealEpg(m, fullEpgMatchingPool, realEpgMap);
+          for (const epgCh of epgMatchedChs) {
+            if (!mergedChannels.some((c) => String(c.id || "") === String(epgCh.id))) {
+              mergedChannels.unshift(epgCh);
+            }
+          }
+
+          // 2. Mobikora Live Match Stream Matcher
           const mkHit = mobikoraList.length ? findMobikoraMatchForEvent(m, mobikoraList) : null;
           if (mkHit) {
             const mkChannel = {
@@ -498,12 +648,16 @@ export default async function handler(req, res) {
               isReference: true,
               logo: "/logo.webp"
             };
-            const existingChs = Array.isArray(m.channels) ? m.channels : [];
-            if (!existingChs.some((c) => String(c.id || "") === mkChannel.id)) {
-              m = { ...m, channels: [mkChannel, ...existingChs] };
+            if (!mergedChannels.some((c) => String(c.id || "") === mkChannel.id)) {
+              mergedChannels = [mkChannel, ...mergedChannels];
             }
           }
-          return m;
+
+          return {
+            ...m,
+            epgMatched: epgMatchedChs.length > 0,
+            channels: mergedChannels
+          };
         })
         .sort((a, b) => {
           const hasChDiff = (b.channels?.length > 0 ? 1 : 0) - (a.channels?.length > 0 ? 1 : 0);
@@ -625,23 +779,34 @@ export default async function handler(req, res) {
           return 0;
         }
       };
+      const iptvTotals = await getPlatformIptvTotals().catch(() => ({ live: 0, vod: 0, series: 0, adultLive: 0, adultVod: 0 }));
       const live =
+        iptvTotals.live +
         readCount("kibangou-addon/catalog/live/canal_congo.json") +
         readCount("kibangou-addon/catalog/live/local_channels.json") +
         readCount("kibangou-addon/catalog/live/bein.json") +
         readCount("kibangou-addon/catalog/live/tnt.json") +
         readCount("adult-addon/catalog/live/adult-channels.json");
       const movies =
+        iptvTotals.vod +
         readCount("kibangou-addon/catalog/video/movie.json") +
         readCount("french-addon/catalog/video/films-vf.json") +
         readCount("french-addon/catalog/video/boxoffice-fr.json") +
         readCount("french-addon/catalog/video/comedies-fr.json") +
         readCount("adult-addon/catalog/video/adult-vod.json");
       const series =
+        iptvTotals.series +
         readCount("kibangou-addon/catalog/series/series.json") +
         readCount("french-addon/catalog/series/series-vf.json") +
         readCount("adult-addon/catalog/series/adult-series.json");
-      return res.status(200).json({ live, movies, series, total: live + movies + series });
+      return res.status(200).json({
+        live,
+        movies,
+        series,
+        adultLive: iptvTotals.adultLive,
+        adultVod: iptvTotals.adultVod,
+        total: live + movies + series
+      });
     }
 
     const addon = q.addon || sp.get("addon") || "kibangou-addon";
@@ -659,6 +824,16 @@ export default async function handler(req, res) {
     }
 
     id = String(id).replace(/\.json$/i, "");
+
+    if (id.startsWith("iptv_se__")) {
+      const isAdultSe = id.endsWith("__18");
+      if (isAdultSe && (providersCfg.adult_addon?.enabled === false || q.kids === "1" || sp.get("kids") === "1")) {
+        return res.status(200).json({ items: [] });
+      }
+      const epItems = await fetchCustomIptvSeasonEpisodes(id);
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      return res.status(200).json({ items: epItems });
+    }
 
     if (id.startsWith("movibox_se__")) {
       const parts = id.split("__");
@@ -712,7 +887,15 @@ export default async function handler(req, res) {
     }
 
     const computeCatalogPayload = async () => {
-    const isVodAddon = (addon === "kibangou-addon" || addon === "french-addon") && (type === "video" || type === "series");
+    if (addon === "adult-addon" && providersCfg.adult_addon?.enabled === false) {
+      return { items: [] };
+    }
+    const moviboxEnabled = providersCfg.movibox?.enabled !== false;
+    const easyplayEnabled = providersCfg.easyplay?.enabled !== false;
+    const localBouquetsEnabled = providersCfg.local_bouquets?.enabled !== false;
+    const catCfg = await getCategoriesConfig();
+    const isDedicatedIptvVod = addon === "kibangou-addon" && (id === "iptv_vod" || id === "iptv_series");
+    const isVodAddon = !isDedicatedIptvVod && (addon === "kibangou-addon" || addon === "french-addon") && (type === "video" || type === "series");
     const isAdultVodAddon = addon === "adult-addon" && (type === "video" || type === "series");
     const normVodTitle = (s) =>
       String(s || "")
@@ -737,24 +920,87 @@ export default async function handler(req, res) {
     }
 
     let moviboxItems = [];
+    let iptvVodItems = [];
     let nextCursor = "";
     const isFrenchAddon = addon === "french-addon";
     if (isAdultVodAddon && isKidsReq) {
       return { items: [] };
     }
-    if (isAdultVodAddon) {
+    if (isDedicatedIptvVod) {
+      if (isKidsReq) {
+        return { items: [] };
+      }
+      const iptvOffset = cursor.startsWith("iptv:") ? Math.max(0, parseInt(cursor.slice(5), 10) || 0) : 0;
+      const resIptv = await queryActiveCustomIptvVodCatalog({
+        kind: type === "series" ? "series" : "vod",
+        frenchOnly: false,
+        adultOnly: false,
+        categoryFilter: rawCatFilter,
+        query: query ? String(query) : "",
+        offset: iptvOffset,
+        limit: 120
+      });
+      iptvVodItems = resIptv.items || [];
+      if (resIptv.nextOffset !== null) {
+        nextCursor = `iptv:${resIptv.nextOffset}`;
+      }
+    } else if (isAdultVodAddon) {
       try {
-        const resAdult = await fetchMoviboxAdultCatalogPage({
-          type,
-          cursor,
-          query: query ? String(query) : ""
-        });
-        moviboxItems = resAdult.items || [];
-        nextCursor = resAdult.nextCursor || "";
+        if (cursor.startsWith("iptv:")) {
+          const iptvOffset = Math.max(0, parseInt(cursor.slice(5), 10) || 0);
+          const resIptvAdult = await queryActiveCustomIptvVodCatalog({
+            kind: type === "series" ? "series" : "vod",
+            adultOnly: true,
+            categoryFilter: rawCatFilter,
+            query: query ? String(query) : "",
+            offset: iptvOffset,
+            limit: 120
+          });
+          iptvVodItems = resIptvAdult.items || [];
+          if (resIptvAdult.nextOffset !== null) {
+            nextCursor = `iptv:${resIptvAdult.nextOffset}`;
+          }
+        } else {
+          const [resAdultMb, resIptvAdult] = await Promise.all([
+            moviboxEnabled
+              ? fetchMoviboxAdultCatalogPage({
+                  type,
+                  cursor,
+                  query: query ? String(query) : ""
+                }).catch(() => ({ items: [], nextCursor: "" }))
+              : Promise.resolve({ items: [], nextCursor: "" }),
+            !cursor
+              ? queryActiveCustomIptvVodCatalog({
+                  kind: type === "series" ? "series" : "vod",
+                  adultOnly: true,
+                  categoryFilter: rawCatFilter,
+                  query: query ? String(query) : "",
+                  offset: 0,
+                  limit: 110
+                }).catch(() => ({ items: [], nextOffset: null }))
+              : Promise.resolve({ items: [], nextOffset: null })
+          ]);
+          moviboxItems = resAdultMb.items || [];
+          iptvVodItems = resIptvAdult.items || [];
+          nextCursor = resAdultMb.nextCursor || (resIptvAdult.nextOffset !== null ? `iptv:${resIptvAdult.nextOffset}` : "");
+        }
       } catch (err) {
-        console.warn("Adult MoviBox catalog error:", err.message);
+        console.warn("Adult catalog error:", err.message);
       }
     } else if (isVodAddon) {
+      if (!isKidsReq && !cursor) {
+        const resIptvFr = await queryActiveCustomIptvVodCatalog({
+          kind: type === "series" ? "series" : "vod",
+          frenchOnly: isFrenchAddon || !query,
+          adultOnly: false,
+          categoryFilter: rawCatFilter,
+          query: query ? String(query) : "",
+          offset: 0,
+          limit: query ? 60 : 36
+        }).catch(() => ({ items: [] }));
+        iptvVodItems = resIptvFr.items || [];
+      }
+      if (moviboxEnabled) {
       try {
         const targetSubjectType = type === "series" ? 2 : 1;
         if (query) {
@@ -857,26 +1103,68 @@ export default async function handler(req, res) {
       } catch (err) {
         console.warn("VOD catalog primary source error:", err.message);
       }
+      }
     }
 
     let items = [];
-    if (addon === "kibangou-addon" && type === "live" && (id === "easyplay_sports" || id === "easyplay_live")) {
-      items = await fetchEasyplayLiveCatalog(id === "easyplay_sports" ? "sports" : "live");
+    if (isDedicatedIptvVod) {
+      items = iptvVodItems;
+    } else if (addon === "kibangou-addon" && type === "live" && (id === "easyplay_sports" || id === "easyplay_live")) {
+      const [customItems, easyItems, disabledRaw, healthRaw] = await Promise.all([
+        getActiveCustomIptvCatalogItems(id, { categoryFilter: rawCatFilter || rawCountryFilter }).catch(() => []),
+        easyplayEnabled ? fetchEasyplayLiveCatalog(id === "easyplay_sports" ? "sports" : "live").catch(() => []) : Promise.resolve([]),
+        storeGet(KEY_DISABLED_CHANNELS, {}).catch(() => ({})),
+        storeGet(KEY_CHANNEL_HEALTH, { channels: [] }).catch(() => ({ channels: [] }))
+      ]);
+      const dis = disabledRaw || {};
+      const deadSet = new Set(
+        (Array.isArray(healthRaw?.channels) ? healthRaw.channels : [])
+          .filter((c) => c && c.status === "dead" && !c.kept)
+          .map((c) => c.id)
+      );
+      items = [
+        ...customItems,
+        ...(easyItems || []).filter((c) => c && !dis[c.id] && !deadSet.has(c.id))
+      ];
+    } else if (addon === "kibangou-addon" && type === "live") {
+      const [customItems, disabledRaw, healthRaw] = await Promise.all([
+        getActiveCustomIptvCatalogItems(id, { categoryFilter: rawCatFilter || rawCountryFilter }).catch(() => []),
+        storeGet(KEY_DISABLED_CHANNELS, {}).catch(() => ({})),
+        storeGet(KEY_CHANNEL_HEALTH, { channels: [] }).catch(() => ({ channels: [] }))
+      ]);
+      const dis = disabledRaw || {};
+      const deadSet = new Set(
+        (Array.isArray(healthRaw?.channels) ? healthRaw.channels : [])
+          .filter((c) => c && c.status === "dead" && !c.kept)
+          .map((c) => c.id)
+      );
+      const filteredLocal = localBouquetsEnabled ? localItems.filter((c) => c && !dis[c.id] && !deadSet.has(c.id)) : [];
+      if (customItems.length === 0 && filteredLocal.length === 0 && id !== "iptv_all" && !fs.existsSync(filePath)) {
+        return { __httpStatus: 404, error: "Catalogue introuvable." };
+      }
+      items = [...customItems, ...filteredLocal];
     } else if (addon === "adult-addon" && type === "live") {
       if (isKidsReq) {
         items = [];
       } else {
-        const [rawAdultChs, adminDisabled] = await Promise.all([
-          buildAdultLiveChannelsCatalog(),
+        const [rawAdultChs, iptvAdultChs, adminDisabled] = await Promise.all([
+          buildAdultLiveChannelsCatalog().catch(() => []),
+          getActiveCustomIptvCatalogItems("adult-channels", { categoryFilter: rawCatFilter }).catch(() => []),
           storeGet("kibangou_disabled_channels", {}).catch(() => ({}))
         ]);
         const dis = adminDisabled || {};
-        items = (rawAdultChs || []).filter((c) => c && !dis[c.id]);
+        items = [...(iptvAdultChs || []), ...(rawAdultChs || [])].filter((c) => c && !dis[c.id]);
       }
     } else if (isAdultVodAddon) {
       const seenTitles = new Set();
+      for (const iv of iptvVodItems) {
+        const key = normVodTitle(iv.name);
+        if (key) seenTitles.add(key);
+        items.push(iv);
+      }
       for (const mv of moviboxItems) {
         const key = normVodTitle(mv.name);
+        if (key && seenTitles.has(key)) continue;
         if (key) seenTitles.add(key);
         items.push(mv);
       }
@@ -904,6 +1192,12 @@ export default async function handler(req, res) {
         const key = normVodTitle(mv.name);
         if (key) seenTitles.add(key);
         items.push(mv);
+      }
+      for (const iv of iptvVodItems) {
+        const key = normVodTitle(iv.name);
+        if (key && seenTitles.has(key)) continue;
+        if (key) seenTitles.add(key);
+        items.push(iv);
       }
       // Conserver uniquement les VODs MoviBox (aucun VOD Vuma/TMDB), sauf pages de curseur suivantes
       if (!cursor) {
@@ -979,7 +1273,7 @@ export default async function handler(req, res) {
       });
     }
 
-    if (query && moviboxItems.length === 0) {
+    if (query && moviboxItems.length === 0 && iptvVodItems.length === 0) {
       const qLower = String(query).toLowerCase().trim();
       items = items.filter((it) => {
         const name = (it.name || "").toLowerCase();
@@ -995,6 +1289,22 @@ export default async function handler(req, res) {
       items = [...items].sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "fr"));
     } else if (query && items.length > 1) {
       items = rankCatalogSearchItems(items, query);
+    }
+
+    if (type === "live" && items.length > 0) {
+      items = applyCategoryRulesToItems(items, catCfg);
+    }
+
+    // Anti-scraping pagination cap (max 150 items per page, with cursor continuation)
+    const maxPerPage = Math.max(10, Math.min(150, Number(q.limit || sp.get("limit")) || 150));
+    const pageOffset = cursor.startsWith("page:") ? Math.max(0, parseInt(cursor.slice(5), 10) || 0) : 0;
+    if (pageOffset > 0 || items.length > maxPerPage) {
+      const nextSliceOffset = pageOffset + maxPerPage;
+      const hasMoreSlice = nextSliceOffset < items.length;
+      items = items.slice(pageOffset, nextSliceOffset);
+      if (hasMoreSlice && !nextCursor) {
+        nextCursor = `page:${nextSliceOffset}`;
+      }
     }
 
     if (type === "live" && items.length > 0) {
@@ -1028,7 +1338,6 @@ export default async function handler(req, res) {
     res.setHeader("Cache-Control", "public, max-age=120");
     return res.status(200).json(outPayload);
   } catch (err) {
-    console.error("Catalog API Error:", err);
-    return res.status(500).json({ error: String(err.message || err) });
+    return res.status(500).json({ error: sanitizeErrorForClient(err, "Erreur catalogue.") });
   }
 }
