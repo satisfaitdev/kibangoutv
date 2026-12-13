@@ -161,6 +161,13 @@ const routesJson = {
     "/source/*",
     "/tmdb:*",
     "/imdb:*",
+    "/movibox:*",
+    "/iptv-vod:*",
+    "/iptv-avod:*",
+    "/iptv-ser:*",
+    "/iptv-aser:*",
+    "/iptv-ep:*",
+    "/iptv-aep:*",
     "/resolve",
     "/client-fetch",
     "/get",
@@ -330,6 +337,9 @@ export default {
     const backendOrigin = (env && env.BACKEND_ORIGIN) || DEFAULT_BACKEND_ORIGIN;
 
     if (p.startsWith("/api/stream")) {
+      if (urlObj.searchParams.has("itok")) {
+        return forwardUpstream(request, backendOrigin, urlObj.pathname + urlObj.search);
+      }
       if (isBlockedCfVodStream(urlObj)) {
         return forwardUpstream(request, vodStreamOrigin, urlObj.pathname + urlObj.search);
       }
@@ -354,6 +364,8 @@ export default {
       p.startsWith("/source/") ||
       p.startsWith("/tmdb:") ||
       p.startsWith("/imdb:") ||
+      p.startsWith("/movibox:") ||
+      p.startsWith("/iptv-") ||
       p === "/resolve" ||
       p === "/client-fetch" ||
       p === "/get";

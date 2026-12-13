@@ -123,6 +123,30 @@ const server = http.createServer(async (req, res) => {
   }
   try {
     const payload = await readJsonBody(req);
+    if (payload.mode === "unseal_itok") {
+      const secMod = await loadHandlerModule("api/_security.js");
+      const unsealed = secMod.unsealOpaqueStreamUrl(payload.token || "");
+      const body = unsealed ? JSON.stringify({ ok: true, ...unsealed }) : JSON.stringify({ ok: false });
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ status: unsealed ? 200 : 403, headers: {}, setCookies: [], body }));
+      return;
+    }
+    if (payload.mode === "seal_m3u8") {
+      const secMod = await loadHandlerModule("api/_security.js");
+      const utilsMod = await loadHandlerModule("api/_streamUtils.js");
+      const hdrs = payload.headers && typeof payload.headers === "object" ? payload.headers : {};
+      const rewritten = utilsMod.buildAdaptiveM3u8(
+        String(payload.text || ""),
+        String(payload.finalUrl || ""),
+        String(payload.fullStreamBase || "/api/stream"),
+        String(payload.reqQuality || ""),
+        Boolean(payload.canTranscode),
+        (childUrl) => secMod.sealOpaqueStreamUrl(childUrl, { headers: hdrs })
+      );
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ status: 200, headers: {}, setCookies: [], body: rewritten }));
+      return;
+    }
     const mod = await loadHandlerModule(payload.modulePath);
     const result =
       payload.mode === "web"

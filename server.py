@@ -44,6 +44,8 @@ M3U8_CACHE_TTL = 2.5
 MAX_M3U8_CACHE = 100
 
 CACHE_LOCK = threading.Lock()
+ITOK_CACHE = {}
+MAX_ITOK_CACHE = 400
 LAST_STREAM_BASE = None
 
 LIVE_TS_SESSIONS = {}
@@ -978,11 +980,53 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.send_response(500)
             self.end_headers()
 
+    def _unseal_itok_cached(self, itok_val):
+        if not itok_val:
+            return None
+        with CACHE_LOCK:
+            hit = ITOK_CACHE.get(itok_val)
+            if hit and (time.time() - hit["ts"]) < 600.0:
+                return hit
+        raw_req = json.dumps({"mode": "unseal_itok", "token": itok_val}).encode("utf-8")
+        bridge_url = f"http://127.0.0.1:{NODE_BRIDGE_PORT}/__invoke"
+        _ensure_node_bridge()
+        req = urllib.request.Request(
+            bridge_url,
+            data=raw_req,
+            headers={"Content-Type": "application/json; charset=utf-8", "X-Bridge-Secret": NODE_BRIDGE_SECRET},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=6) as r:
+            res_obj = json.loads(r.read().decode("utf-8"))
+        info = json.loads(res_obj.get("body") or "{}")
+        if not info.get("ok") or not info.get("url"):
+            return None
+        entry = {"url": info["url"], "headers": info.get("headers") or {}, "ts": time.time()}
+        with CACHE_LOCK:
+            if len(ITOK_CACHE) >= MAX_ITOK_CACHE:
+                ITOK_CACHE.clear()
+            ITOK_CACHE[itok_val] = entry
+        return entry
+
     def handle_stream(self, method="GET"):
         import base64
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
+        itok_val = (qs.get("itok") or [""])[0].strip()
+        unsealed_hdrs = {}
         raw_target = (qs.get("u") or qs.get("url") or [""])[0]
+        if itok_val:
+            try:
+                unsealed = self._unseal_itok_cached(itok_val)
+            except Exception:
+                unsealed = None
+            if not unsealed:
+                self.send_response(403)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            raw_target = unsealed["url"]
+            unsealed_hdrs = unsealed.get("headers") or {}
         target_url = validate_public_stream_url(raw_target)
         if not target_url:
             self.send_response(400)
@@ -1011,6 +1055,8 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             except Exception:
                 pass
 
+        if unsealed_hdrs:
+            custom_hdrs.update(unsealed_hdrs)
         allowed_fwd = {"referer", "origin", "user-agent", "cookie", "x-requested-with", "accept", "accept-language"}
         is_iptv_live = any(k in target_url.lower() for k in ("85.137.55.250", "stariptv.me", "fhvpnw.com", "s04s.cc", "j02m.cc", "c24s.cc", "t07m.cc", "w19s.cc", "m10vn.cc", "s10s.cc", ".cc/live/", "/live/"))
         default_ua = "VAVOO/2.6" if "vavoo" in target_url else ("EasyPlay-LiveTV/1.0" if is_iptv_live else CHROME_UA)
@@ -1167,7 +1213,27 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                         proto = (self.headers.get("X-Forwarded-Proto") or "http").split(",")[0].strip()
                         host_hdr = self.headers.get("Host", f"localhost:{PORT}")
                         full_stream_base = f"{proto}://{host_hdr}{stream_base}"
-                        out_text = build_adaptive_m3u8(text, final_url, full_stream_base, req_quality, bool(FFMPEG_BIN and (want_abr or (req_quality and req_quality != "orig"))))
+                        can_tc = bool(FFMPEG_BIN and (want_abr or (req_quality and req_quality != "orig")))
+                        if itok_val:
+                            _ensure_node_bridge()
+                            seal_req = urllib.request.Request(
+                                f"http://127.0.0.1:{NODE_BRIDGE_PORT}/__invoke",
+                                data=json.dumps({
+                                    "mode": "seal_m3u8",
+                                    "text": text,
+                                    "finalUrl": final_url,
+                                    "fullStreamBase": full_stream_base,
+                                    "reqQuality": req_quality or "",
+                                    "canTranscode": can_tc,
+                                    "headers": unsealed_hdrs,
+                                }).encode("utf-8"),
+                                headers={"Content-Type": "application/json; charset=utf-8", "X-Bridge-Secret": NODE_BRIDGE_SECRET},
+                                method="POST",
+                            )
+                            with urllib.request.urlopen(seal_req, timeout=8) as sr:
+                                out_text = json.loads(sr.read().decode("utf-8")).get("body") or ""
+                        else:
+                            out_text = build_adaptive_m3u8(text, final_url, full_stream_base, req_quality, can_tc)
                         out = out_text.encode("utf-8")
                         self.send_response(resp.status)
                         self.send_header("Content-Type", "application/vnd.apple.mpegurl; charset=utf-8")
@@ -1780,6 +1846,27 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.path = re.sub(r"\?v=[^/]+/?", "", self.path)
 
         clean_path = self.path.split("?", 1)[0].rstrip("/")
+        if clean_path == "/api/catalog":
+            try:
+                hdrs_dict = {k.lower(): v for k, v in self.headers.items()}
+                payload = invoke_node_bridge("express", "./api/catalog.js", method="GET", url=self.path, headers=hdrs_dict, timeout=30)
+                out_bytes = str(payload.get("body", "{}")).encode("utf-8")
+                self.send_response(int(payload.get("status", 200)))
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Content-Length", str(len(out_bytes)))
+                self.end_headers()
+                self.wfile.write(out_bytes)
+                return
+            except Exception as e:
+                err_bytes = json.dumps({"ok": False, "error": str(e)}).encode("utf-8")
+                self.send_response(500)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(err_bytes)))
+                self.end_headers()
+                self.wfile.write(err_bytes)
+                return
+
         if clean_path == "/api/football":
             try:
                 qs_part = self.path.split("?", 1)[1] if "?" in self.path else ""
@@ -1990,7 +2077,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 return
             bypass = (qs.get("nocache") or [""])[0] == "1"
             try:
-                if "easyapi.sh/live/play/" in play_url or "easyapi.sh/easyplay/" in play_url or play_url.startswith("mobikora:") or play_url.startswith("movibox-live:"):
+                if "easyapi.sh/live/play/" in play_url or "easyapi.sh/easyplay/" in play_url or "iptv-src:" in play_url or "iptv-adult-src:" in play_url or play_url.startswith("mobikora:") or play_url.startswith("movibox-live:"):
                     payload = invoke_node_bridge(
                         "express",
                         "./api/resolve.js",
@@ -2008,7 +2095,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                     is_easyplay_req = "easyapi.sh/live/play/" in play_url or "easyapi.sh/easyplay/" in play_url
                     is_ts_resolved = (
                         isinstance(data, dict)
-                        and data.get("url")
+                        and str(data.get("url") or "").startswith("http")
                         and (
                             data.get("streamFormat") == "ts"
                             or data.get("format") == "ts"
@@ -2132,7 +2219,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 parts = clean_sub.split("/", 1)
                 req_type = parts[0]
                 req_id = parts[1]
-            if req_id.startswith("movibox:"):
+            if req_id.startswith(("movibox:", "iptv-vod:", "iptv-avod:", "iptv-ser:", "iptv-aser:", "iptv-ep:", "iptv-aep:")):
                 try:
                     payload = invoke_node_bridge("express", "./api/item.js", method="GET", url=self.path, timeout=30)
                     out_bytes = (str(payload.get("body") or "{}")).encode("utf-8")
