@@ -1,5 +1,17 @@
-import { isExcludedVodHost, sortAndLabelSources } from "./_sources.js";
-import { fetchMoviboxAllDubSources, findMoviboxSubject } from "./_movibox.js";
+import {
+  findAlternativeVodPlaySources,
+  isExcludedVodHost,
+  isMoviboxCdnBlockedUrl,
+  sortAndLabelSources
+} from "./_sources.js";
+import {
+  fetchMoviboxAllDubSources,
+  fetchMoviboxDetail,
+  findMoviboxSubject,
+  getCachedMoviboxSubject,
+  isAdultSubject,
+  slugToTitleFallback
+} from "./_movibox.js";
 import { findFrenchStreamSourcesForTitle } from "./_frenchstream.js";
 import { parseCustomIptvMediaId, resolveCustomIptvMediaSources } from "./_iptv_sources.js";
 import { isProviderEnabled } from "./_providers.js";
@@ -137,13 +149,51 @@ export default async function handler(req, res) {
       const ep = isSeries ? Number(segments[4] || 1) : 0;
 
       const mStart = Date.now();
-      const sources = await fetchMoviboxAllDubSources({ subjectId, detailPath }, { season: se, episode: ep });
+      const cachedSubj = getCachedMoviboxSubject(subjectId, detailPath);
+      const [sources, detRes] = await Promise.all([
+        fetchMoviboxAllDubSources({ subjectId, detailPath }, { season: se, episode: ep }),
+        cachedSubj ? Promise.resolve({ subject: cachedSubj }) : fetchMoviboxDetail(detailPath, subjectId).catch(() => null)
+      ]);
+      const subjObj = detRes?.subject || cachedSubj || null;
+      const onlyBlocked = sources.length === 0 || sources.every((s) => isMoviboxCdnBlockedUrl(s.url));
+      let mergedSources = sources;
+      if (!isAdultSubject(subjObj) && (onlyBlocked || !isSeries)) {
+        const altTitles = [
+          subjObj?.title,
+          subjObj?.name,
+          slugToTitleFallback(detailPath)
+        ].filter(Boolean);
+        if (altTitles.length > 0) {
+          const altSources = await findAlternativeVodPlaySources({
+            titles: altTitles,
+            year: String(subjObj?.releaseDate || "").slice(0, 4),
+            isSeries,
+            season: Math.max(1, se || 1),
+            episode: Math.max(1, ep || 1),
+            adultAllowed: false,
+            timeoutMs: 6500
+          }).catch(() => []);
+          if (altSources.length > 0) {
+            const seenU = new Set();
+            const out = [];
+            const first = onlyBlocked ? altSources : sources;
+            const second = onlyBlocked ? sources : altSources;
+            for (const x of [...first, ...second]) {
+              if (x?.url && !seenU.has(x.url)) {
+                seenU.add(x.url);
+                out.push(x);
+              }
+            }
+            mergedSources = out;
+          }
+        }
+      }
       metrics.moviboxMs = Date.now() - mStart;
 
       res.setHeader("Server-Timing", `movibox;dur=${metrics.moviboxMs}, total;dur=${Date.now() - reqStart}`);
       res.setHeader("X-Kibangou-Source-Provider", "movibox-direct");
       res.setHeader("Cache-Control", "public, max-age=120");
-      return res.status(200).json({ sources });
+      return res.status(200).json({ sources: mergedSources });
     }
 
     let isEpisode = false;
@@ -256,15 +306,20 @@ export default async function handler(req, res) {
       }
     }
 
-    const hasFrSource = finalSources.some(
-      (s) => Array.isArray(s.languages) && s.languages.includes("fr")
+    const hasWorkingFrSource = finalSources.some(
+      (s) => Array.isArray(s.languages) && s.languages.includes("fr") && !isMoviboxCdnBlockedUrl(s.url)
     );
-    if (!hasFrSource && !isEpisode && type !== "series") {
+    const onlyBlockedSources = finalSources.length === 0 || finalSources.every((s) => isMoviboxCdnBlockedUrl(s.url));
+    if (!hasWorkingFrSource || onlyBlockedSources) {
       if (!meta) meta = await metaPromise;
       if (meta?.titles?.length > 0) {
         try {
           const fsSources = await Promise.race([
-            findFrenchStreamSourcesForTitle(meta.titles, meta.year),
+            findFrenchStreamSourcesForTitle(meta.titles, meta.year, {
+              isSeries: isEpisode || type === "series",
+              season: Number(season) || 1,
+              episode: Number(episode) || 1
+            }),
             new Promise((resolve) => setTimeout(() => resolve([]), 4500))
           ]);
           for (const fsSrc of fsSources) {

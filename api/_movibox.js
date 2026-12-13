@@ -77,6 +77,24 @@ export function rememberMoviboxSubjects(list) {
   }
 }
 
+export function getCachedMoviboxSubject(subjectId, detailPath) {
+  if (subjectId && recentSubjectCache.has(`sid:${String(subjectId)}`)) {
+    return recentSubjectCache.get(`sid:${String(subjectId)}`);
+  }
+  if (detailPath && recentSubjectCache.has(`dp:${String(detailPath)}`)) {
+    return recentSubjectCache.get(`dp:${String(detailPath)}`);
+  }
+  return null;
+}
+
+export function slugToTitleFallback(detailPath) {
+  let slug = String(detailPath || "").trim();
+  if (!slug) return "";
+  slug = slug.replace(/-[A-Za-z0-9]{8,14}$/, "");
+  slug = slug.replace(/-(?:version-francaise|french-dub|hindi-dub|hindi-full-movie|english|espanol|tamil|telugu)$/i, "");
+  return slug.replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
 // Base persistante de secours pour les titres protégés/high-risk dont /detail 404 mais /play fonctionne toujours.
 const STATIC_DUBS_SEED = {
   "spider man brand new day": {

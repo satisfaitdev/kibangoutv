@@ -202,7 +202,7 @@ fs.writeFileSync(path.join(OUT_DIR, "_routes.json"), JSON.stringify(routesJson, 
 
 const pagesWorkerJs = `const DEFAULT_BACKEND_ORIGIN = "https://kibangoutv.onrender.com";
 const DEFAULT_STREAM_ORIGIN = "https://kibangou-stream.satisfait-dev.workers.dev";
-const DEFAULT_VOD_STREAM_ORIGIN = "https://kibangoutv-nine.vercel.app";
+const DEFAULT_VOD_STREAM_ORIGIN = "";
 
 const CLIENT_ALLOWED_PUBLIC_ADMIN_ACTIONS = new Set(["public_ads", "ads_global", "public_plans", "ad_event"]);
 
@@ -341,7 +341,13 @@ export default {
         return forwardUpstream(request, backendOrigin, urlObj.pathname + urlObj.search);
       }
       if (isBlockedCfVodStream(urlObj)) {
-        return forwardUpstream(request, vodStreamOrigin, urlObj.pathname + urlObj.search);
+        if (vodStreamOrigin) {
+          try {
+            const vodRes = await forwardUpstream(request, vodStreamOrigin, urlObj.pathname + urlObj.search);
+            if (vodRes.status !== 402 && vodRes.status < 500) return vodRes;
+          } catch {}
+        }
+        return forwardUpstream(request, backendOrigin, urlObj.pathname + urlObj.search);
       }
       if (isNonStandardPortStream(urlObj)) {
         return forwardUpstream(request, backendOrigin, urlObj.pathname + urlObj.search);

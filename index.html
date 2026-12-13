@@ -20527,8 +20527,10 @@
           const origQs = origDub?.subjectId && origDub?.detailPath && origDub.subjectId !== subjectId
             ? `&origSubjectId=${encodeURIComponent(origDub.subjectId)}&origDetailPath=${encodeURIComponent(origDub.detailPath)}`
             : '';
+          const subjTitleHint = vpState.currentDetail?.subject?.title || vpState.currentDetail?.subject?.name || '';
+          const titleQs = subjTitleHint ? `&title=${encodeURIComponent(subjTitleHint)}` : '';
           const nocacheQs = nocacheRetried ? '&nocache=1' : '';
-          const playUrl = `/api/movibox?action=play&subjectId=${encodeURIComponent(subjectId)}&detailPath=${encodeURIComponent(detailPath)}&se=${se}&ep=${ep}${origQs}${nocacheQs}`;
+          const playUrl = `/api/movibox?action=play&subjectId=${encodeURIComponent(subjectId)}&detailPath=${encodeURIComponent(detailPath)}&se=${se}&ep=${ep}${origQs}${titleQs}${nocacheQs}`;
           let res = await fetch(playUrl, nocacheRetried ? { cache: 'no-store' } : undefined);
           let data = await res.json().catch(() => ({}));
           if ((!res.ok || !Array.isArray(data.streams) || data.streams.length === 0) && seq === vpState.requestSeq) {
@@ -20542,15 +20544,23 @@
           vpState.captions = Array.isArray(data.captions) ? data.captions : [];
           syncHeaderMeta();
 
+          const isFsSid = /^fs(?:ser)?:/i.test(String(subjectId || ''));
           const recoverOrFail = (keepAt, unavailableMsg) => {
             if (seq !== vpState.requestSeq) return;
-            if (String(subjectId || '').startsWith('fs:') && origDub?.subjectId && origDub?.detailPath && origDub.subjectId !== subjectId && !triedDubs.has(String(origDub.subjectId))) {
+            const altFsDub = (vpState.currentDetail?.dubs || []).find((d) => d?.subjectId && d?.detailPath && /^fs(?:ser)?:/i.test(String(d.subjectId)) && !triedDubs.has(String(d.subjectId)));
+            if (!isFsSid && altFsDub) {
+              vpState.activeDub = altFsDub;
+              showToastKib(`Basculement vers ${altFsDub.lanName || 'French-Stream VF'}...`);
+              loadMoviboxEpisode(altFsDub.subjectId, altFsDub.detailPath, se, ep, keepAt, { nocacheRetried: false, triedDubs });
+              return;
+            }
+            if (isFsSid && origDub?.subjectId && origDub?.detailPath && origDub.subjectId !== subjectId && !triedDubs.has(String(origDub.subjectId))) {
               vpState.activeDub = origDub;
               showToastKib('Doublage français indisponible — basculement vers la version originale.');
               loadMoviboxEpisode(origDub.subjectId, origDub.detailPath, se, ep, keepAt, { nocacheRetried: false, triedDubs });
               return;
             }
-            if (!nocacheRetried && !String(subjectId || '').startsWith('fs:')) {
+            if (!nocacheRetried && !isFsSid) {
               setStatus('Actualisation du flux vidéo...');
               setTimeout(() => {
                 if (seq !== vpState.requestSeq) return;

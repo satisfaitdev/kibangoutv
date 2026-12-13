@@ -35,7 +35,7 @@ function stripTitleNoise(str) {
   return String(str || "")
     .replace(/\[[^\]]*\]/g, " ")
     .replace(/\([^)]*\)/g, " ")
-    .replace(/\b(full\s*movie|hindi\s*dub(?:bed)?|english\s*dub|french\s*dub|truefrench|vostfr|hdcam|hdts|camrip)\b/gi, " ")
+    .replace(/\b(full\s*movie|hindi\s*dub(?:bed)?|english\s*dub|french\s*dub|version\s*fran[cç]aise|truefrench|vostfr|hdcam|hdts|camrip|saison\s*\d+|season\s*\d+)\b/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -132,6 +132,26 @@ export function unpackDeanEdwards(html) {
   return unpackedChunks.join("\n");
 }
 
+function extractSeriesSeasonEntries(attrsChunk) {
+  const seasons = [];
+  const attrMatch = String(attrsChunk || "").match(/data-seasons=['"]([^'"]+)['"]/i);
+  if (!attrMatch?.[1]) return seasons;
+  try {
+    const decoded = decodeHtmlEntities(attrMatch[1]);
+    const list = JSON.parse(decoded);
+    if (!Array.isArray(list)) return seasons;
+    for (const s of list) {
+      const seNum = Number(s?.n || 0);
+      const link = String(s?.l || "").replace(/\\\//g, "/");
+      const idMatch = link.match(/\/(\d+)-[^/]+\.html/i) || link.match(/newsid=(\d+)/i);
+      if (seNum > 0 && idMatch?.[1]) {
+        seasons.push({ season: seNum, newsId: idMatch[1], href: link });
+      }
+    }
+  } catch {}
+  return seasons.sort((a, b) => a.season - b.season);
+}
+
 function parseSearchResultsHtml(html) {
   const items = [];
   const raw = String(html || "");
@@ -159,13 +179,26 @@ function parseSearchResultsHtml(html) {
     const year = yearMatch ? yearMatch[1] : "";
     const cleanTitle = rawTitle.replace(/\(\d{4}\)\s*$/, "").replace(/\s*-\s*s[ée]rie\s*$/i, "").trim();
 
-    if (!isSeries && locMatch?.[1]) {
+    if (isSeries) {
+      const seasons = extractSeriesSeasonEntries(cur.attrs);
+      if (seasons.length > 0) {
+        items.push({
+          newsId: seasons[0].newsId,
+          href: seasons[0].href,
+          seasons,
+          title: cleanTitle || rawTitle,
+          year,
+          isSeries: true
+        });
+      }
+    } else if (locMatch?.[1]) {
       const href = locMatch[1];
       const idMatch = href.match(/\/(\d+)-[^/]+\.html/i) || href.match(/newsid=(\d+)/i);
       if (idMatch?.[1]) {
         items.push({
           newsId: idMatch[1],
           href,
+          seasons: [],
           title: cleanTitle || rawTitle,
           year,
           isSeries: false
@@ -213,33 +246,42 @@ function scoreTitleMatch(candidate, queryTitles, targetYear) {
   return bestScore;
 }
 
-export async function searchFrenchStreamMovie(titles, year = "") {
-  const titleList = (Array.isArray(titles) ? titles : [titles])
+function expandSearchTitleCandidates(titles) {
+  const baseList = (Array.isArray(titles) ? titles : [titles])
     .map((t) => stripTitleNoise(t))
     .filter(Boolean);
-  if (!titleList.length) return null;
+  const out = [];
+  const seen = new Set();
+  const push = (val) => {
+    const clean = String(val || "").replace(/\s+/g, " ").trim();
+    const low = clean.toLowerCase();
+    if (clean.length >= 2 && !seen.has(low)) {
+      seen.add(low);
+      out.push(clean);
+    }
+  };
+  for (const t of baseList) {
+    push(t);
+    if (t.includes(":")) push(t.split(":")[0]);
+    const cleaned = t.replace(/[:–—-]/g, " ").replace(/\s+/g, " ").trim();
+    push(cleaned);
+    push(cleaned.split(/\s+/).slice(0, 4).join(" "));
+  }
+  return { baseList, queryCandidates: out };
+}
 
-  const cacheKey = `${normalizeTitle(titleList[0])}|${year}`;
+async function searchFrenchStreamCatalog(titles, year = "", { wantSeries = false } = {}) {
+  const { baseList, queryCandidates } = expandSearchTitleCandidates(titles);
+  if (!baseList.length) return null;
+
+  const cacheKey = `${wantSeries ? "ser" : "mov"}|${normalizeTitle(baseList[0])}|${year}`;
   const cached = getBounded(searchCache, cacheKey);
   if (cached !== null) return cached || null;
-
-  const queryCandidates = [];
-  const seenQueries = new Set();
-  for (const t of titleList) {
-    const cleaned = t.replace(/[:–—]/g, " ").replace(/\s+/g, " ").trim();
-    for (const q of [cleaned, cleaned.split(/\s+/).slice(0, 4).join(" ")]) {
-      const low = q.toLowerCase();
-      if (q.length >= 2 && !seenQueries.has(low)) {
-        seenQueries.add(low);
-        queryCandidates.push(q);
-      }
-    }
-  }
 
   let bestCandidate = null;
   let bestScore = -1;
 
-  for (const query of queryCandidates.slice(0, 3)) {
+  for (const query of queryCandidates.slice(0, 4)) {
     try {
       const res = await fetch(`${FRENCH_STREAM_ORIGIN}/engine/ajax/search.php`, {
         method: "POST",
@@ -254,9 +296,9 @@ export async function searchFrenchStreamMovie(titles, year = "") {
       });
       if (!res.ok) continue;
       const html = await res.text();
-      const parsed = parseSearchResultsHtml(html);
+      const parsed = parseSearchResultsHtml(html).filter((it) => Boolean(it.isSeries) === Boolean(wantSeries));
       for (const item of parsed) {
-        const sc = scoreTitleMatch(item, titleList, year);
+        const sc = scoreTitleMatch(item, baseList, year);
         if (sc > bestScore) {
           bestScore = sc;
           bestCandidate = item;
@@ -269,6 +311,51 @@ export async function searchFrenchStreamMovie(titles, year = "") {
   const result = bestScore >= 55 ? bestCandidate : null;
   setBounded(searchCache, cacheKey, result || false, SEARCH_CACHE_TTL_MS);
   return result;
+}
+
+export async function searchFrenchStreamMovie(titles, year = "") {
+  return searchFrenchStreamCatalog(titles, year, { wantSeries: false });
+}
+
+export async function searchFrenchStreamSeries(titles, year = "") {
+  return searchFrenchStreamCatalog(titles, year, { wantSeries: true });
+}
+
+export async function fetchFrenchStreamSeriesApi(seasonNewsId) {
+  const cleanId = String(seasonNewsId || "").replace(/\D+/g, "");
+  if (!cleanId) return null;
+
+  const cacheKey = `ser_api:${cleanId}`;
+  const cached = getBounded(filmApiCache, cacheKey);
+  if (cached) return cached;
+
+  const candidatePaths = [
+    `${FRENCH_STREAM_ORIGIN}/assets/poster_${encodeURIComponent(cleanId)}.json`,
+    `${FRENCH_STREAM_ORIGIN}/static/series/${encodeURIComponent(cleanId)}.js`,
+    `${FRENCH_STREAM_ORIGIN}/ep-data.php?id=${encodeURIComponent(cleanId)}&format=js`
+  ];
+  for (const url of candidatePaths) {
+    try {
+      const res = await fetch(url, {
+        headers: {
+          "Accept": "application/json, text/plain, */*",
+          "User-Agent": CHROME_UA,
+          "Referer": `${FRENCH_STREAM_ORIGIN}/${cleanId}-serie.html`
+        },
+        signal: AbortSignal.timeout(4500)
+      });
+      if (!res.ok) continue;
+      const raw = (await res.text()).trim();
+      const jsonText = raw.startsWith("{") ? raw : (raw.match(/\{[\s\S]*\}/)?.[0] || "");
+      if (!jsonText) continue;
+      const data = JSON.parse(jsonText);
+      if (data && (data.vf || data.vostfr || data.vo)) {
+        setBounded(filmApiCache, cacheKey, data, FILM_API_CACHE_TTL_MS);
+        return data;
+      }
+    } catch {}
+  }
+  return null;
 }
 
 export async function fetchFrenchStreamFilmApi(newsId) {
@@ -317,10 +404,43 @@ function collectVersionEmbeds(players, versionKey) {
 }
 
 /**
- * Returns synthetic MoviBox-compatible French dub entries backed by French-Stream.
+ * Returns synthetic MoviBox-compatible French dub entries backed by French-Stream (movies & series).
  */
-export async function findFrenchStreamDubs({ titles, year = "", isSeries = false } = {}) {
-  if (isSeries) return [];
+export async function findFrenchStreamDubs({ titles, year = "", isSeries = false, season = 1 } = {}) {
+  if (isSeries) {
+    const hit = await searchFrenchStreamSeries(titles, year);
+    if (!hit?.seasons?.length) return [];
+    const targetSe = Math.max(1, Number(season) || 1);
+    const seObj = hit.seasons.find((s) => s.season === targetSe) || hit.seasons[0];
+    if (!seObj?.newsId) return [];
+    const api = await fetchFrenchStreamSeriesApi(seObj.newsId);
+    if (!api) return [];
+    const dubs = [];
+    if (api.vf && Object.keys(api.vf).length > 0) {
+      dubs.push({
+        subjectId: `fsser:${seObj.newsId}:vf`,
+        detailPath: `frenchstream-ser:${seObj.newsId}:vf`,
+        lanName: "🇫🇷 Français (TrueFrench · French-Stream)",
+        lanCode: "fr",
+        original: false,
+        type: 0,
+        provider: "frenchstream"
+      });
+    }
+    if (api.vostfr && Object.keys(api.vostfr).length > 0) {
+      dubs.push({
+        subjectId: `fsser:${seObj.newsId}:vostfr`,
+        detailPath: `frenchstream-ser:${seObj.newsId}:vostfr`,
+        lanName: "💬 VOSTFR (French-Stream)",
+        lanCode: "fr",
+        original: false,
+        type: 1,
+        provider: "frenchstream"
+      });
+    }
+    return dubs;
+  }
+
   const hit = await searchFrenchStreamMovie(titles, year);
   if (!hit?.newsId) return [];
 
@@ -331,6 +451,7 @@ export async function findFrenchStreamDubs({ titles, year = "", isSeries = false
   const dubs = [];
   const vffEmbeds = collectVersionEmbeds(players, "vff");
   const vfqEmbeds = collectVersionEmbeds(players, "vfq");
+  const vostfrEmbeds = collectVersionEmbeds(players, "vostfr");
 
   if (vffEmbeds.length > 0) {
     dubs.push({
@@ -351,6 +472,17 @@ export async function findFrenchStreamDubs({ titles, year = "", isSeries = false
       lanCode: "fr",
       original: false,
       type: 0,
+      provider: "frenchstream"
+    });
+  }
+  if (vostfrEmbeds.length > 0) {
+    dubs.push({
+      subjectId: `fs:${hit.newsId}:vostfr`,
+      detailPath: `frenchstream:${hit.newsId}:vostfr`,
+      lanName: "💬 VOSTFR (French-Stream)",
+      lanCode: "fr",
+      original: false,
+      type: 1,
       provider: "frenchstream"
     });
   }
@@ -414,22 +546,51 @@ async function extractMediaFromEmbed(embedUrl) {
   return null;
 }
 
+function collectSeriesEpisodeEmbeds(epData) {
+  if (!epData || typeof epData !== "object") return [];
+  const hostOrder = ["premium", "fsvid", "vidzy", "uqload", "voe", "dood"];
+  const urls = [];
+  const seen = new Set();
+  for (const host of hostOrder) {
+    const cand = epData[host];
+    if (typeof cand === "string" && cand.startsWith("http") && !seen.has(cand)) {
+      seen.add(cand);
+      urls.push({ host, url: cand });
+    }
+  }
+  return urls;
+}
+
 /**
- * Resolves playable French-Stream video streams for a given newsId and version (vff / vfq / vostfr).
+ * Resolves playable French-Stream video streams for a given newsId and version (vff / vfq / vostfr / vf) and optional episode number.
  */
-export async function resolveFrenchStreamPlaySources(newsId, versionKey = "vff") {
+export async function resolveFrenchStreamPlaySources(newsId, versionKey = "vff", episodeNum = 0) {
   const cleanId = String(newsId || "").replace(/\D+/g, "");
   const cleanVer = String(versionKey || "vff").toLowerCase().replace(/[^a-z0-9]/g, "") || "vff";
+  const epNum = Math.max(0, Number(episodeNum) || 0);
   if (!cleanId) return [];
 
-  const cacheKey = `${cleanId}:${cleanVer}`;
+  const cacheKey = `${cleanId}:${cleanVer}:ep${epNum}`;
   const cached = getBounded(streamCache, cacheKey);
   if (cached) return cached;
 
-  const api = await fetchFrenchStreamFilmApi(cleanId);
-  if (!api?.players) return [];
-
-  const embeds = collectVersionEmbeds(api.players, cleanVer);
+  let embeds = [];
+  if (epNum >= 1) {
+    const serApi = await fetchFrenchStreamSeriesApi(cleanId);
+    if (!serApi) return [];
+    const verNode =
+      serApi[cleanVer] ||
+      (cleanVer === "vff" || cleanVer === "vfq" ? serApi.vf : null) ||
+      serApi.vf ||
+      serApi.vostfr ||
+      serApi.vo;
+    const epData = verNode?.[String(epNum)];
+    embeds = collectSeriesEpisodeEmbeds(epData);
+  } else {
+    const api = await fetchFrenchStreamFilmApi(cleanId);
+    if (!api?.players) return [];
+    embeds = collectVersionEmbeds(api.players, cleanVer);
+  }
   if (!embeds.length) return [];
 
   // Prefer adaptive HLS hosts (premium/fsvid, vidzy) over single-file MP4 (uqload) for instant seeking & stable playback
@@ -441,7 +602,7 @@ export async function resolveFrenchStreamPlaySources(newsId, versionKey = "vff")
   ].slice(0, 4);
 
   const verLabel =
-    cleanVer === "vff" ? "TrueFrench VF" : cleanVer === "vfq" ? "Français VFQ" : "VOSTFR";
+    cleanVer === "vff" || cleanVer === "vf" ? "TrueFrench VF" : cleanVer === "vfq" ? "Français VFQ" : "VOSTFR";
   const langCodes = ["fr"];
 
   const settled = await Promise.allSettled(
@@ -474,15 +635,34 @@ export async function resolveFrenchStreamPlaySources(newsId, versionKey = "vff")
 }
 
 /**
- * Convenience helper for api/source.js when Vavoo/MoviBox has no French dub for a movie.
+ * Convenience helper for api/source.js & api/movibox.js when MoviBox hosts are blocked or missing French dub.
  */
-export async function findFrenchStreamSourcesForTitle(titles, year = "") {
+export async function findFrenchStreamSourcesForTitle(titles, year = "", opts = {}) {
+  const isSeries = Boolean(opts?.isSeries);
+  const seasonNum = Math.max(1, Number(opts?.season) || 1);
+  const epNum = Math.max(1, Number(opts?.episode) || 1);
+
+  if (isSeries) {
+    const hit = await searchFrenchStreamSeries(titles, year);
+    if (!hit?.seasons?.length) return [];
+    const seObj = hit.seasons.find((s) => s.season === seasonNum) || hit.seasons[0];
+    if (!seObj?.newsId) return [];
+    let sources = await resolveFrenchStreamPlaySources(seObj.newsId, "vf", epNum);
+    if (!sources.length) {
+      sources = await resolveFrenchStreamPlaySources(seObj.newsId, "vostfr", epNum);
+    }
+    return sources;
+  }
+
   const hit = await searchFrenchStreamMovie(titles, year);
   if (!hit?.newsId) return [];
 
-  let sources = await resolveFrenchStreamPlaySources(hit.newsId, "vff");
+  let sources = await resolveFrenchStreamPlaySources(hit.newsId, "vff", 0);
   if (!sources.length) {
-    sources = await resolveFrenchStreamPlaySources(hit.newsId, "vfq");
+    sources = await resolveFrenchStreamPlaySources(hit.newsId, "vfq", 0);
+  }
+  if (!sources.length) {
+    sources = await resolveFrenchStreamPlaySources(hit.newsId, "vostfr", 0);
   }
   return sources;
 }

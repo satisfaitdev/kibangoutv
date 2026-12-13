@@ -12,6 +12,7 @@ import {
   fetchMoviboxRecommendations,
   fetchMoviboxSubjectFilterPage,
   getActiveMovieboxToken,
+  getCachedMoviboxSubject,
   getLocalMovieboxPool,
   isAdultSubject,
   loadLocalMovieboxIndex,
@@ -20,6 +21,7 @@ import {
   resolveSeriesSeasonsFallback,
   searchLocalMovieboxIndex,
   searchMoviboxCatalog,
+  slugToTitleFallback,
   sortMoviboxVodItems
 } from "./_movibox.js";
 import {
@@ -27,6 +29,10 @@ import {
   hasFrenchAudioTrack,
   resolveFrenchStreamPlaySources
 } from "./_frenchstream.js";
+import {
+  findAlternativeVodPlaySources,
+  isMoviboxCdnBlockedUrl
+} from "./_sources.js";
 import { smartIdentifyAndSearchMovies } from "./_ai_search.js";
 import { checkRateLimitAsync, sanitizeErrorForClient } from "./_security.js";
 import { evaluateBehavioralRisk } from "./_antibot_fraud.js";
@@ -875,15 +881,24 @@ export default async function handler(req, res) {
         archiveMoviboxMetadata(s, seasons, dubs).catch(() => {});
       }
 
-      if (Number(s.subjectType || 1) === 1 && !hasFrenchAudioTrack(dubs, s)) {
+      const isSerItem = Number(s.subjectType || 1) === 2 || Number(s.subjectType || 1) === 7 || seasons.length > 0;
+      if (!isAdultSubject(s)) {
         try {
+          const origRef = dubs.find((d) => d?.original && d?.detailPath);
+          const candidateTitles = [
+            s.title,
+            s.name,
+            slugToTitleFallback(s.detailPath),
+            origRef ? slugToTitleFallback(origRef.detailPath) : ""
+          ].filter(Boolean);
           const fsDubs = await Promise.race([
             findFrenchStreamDubs({
-              titles: [s.title],
+              titles: candidateTitles,
               year: String(s.releaseDate || "").slice(0, 4),
-              isSeries: false
+              isSeries: isSerItem,
+              season: 1
             }),
-            new Promise((resolve) => setTimeout(() => resolve([]), 7000))
+            new Promise((resolve) => setTimeout(() => resolve([]), 4500))
           ]);
           if (Array.isArray(fsDubs) && fsDubs.length > 0) {
             if (dubs.length === 0 && s.subjectId && s.detailPath) {
@@ -952,11 +967,22 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: "subjectId et detailPath requis" });
       }
 
-      if (subjectId.startsWith("fs:") || detailPath.startsWith("frenchstream:")) {
-        const fsRaw = subjectId.startsWith("fs:") ? subjectId.slice(3) : detailPath.slice("frenchstream:".length);
-        const [fsNewsId, fsVersion = "vff"] = fsRaw.split(":");
+      if (
+        subjectId.startsWith("fs:") ||
+        subjectId.startsWith("fsser:") ||
+        detailPath.startsWith("frenchstream:") ||
+        detailPath.startsWith("frenchstream-ser:")
+      ) {
+        const isFsSeries = subjectId.startsWith("fsser:") || detailPath.startsWith("frenchstream-ser:");
+        const fsRaw = subjectId.startsWith("fs:")
+          ? subjectId.slice(3)
+          : subjectId.startsWith("fsser:")
+            ? subjectId.slice(6)
+            : detailPath.replace(/^frenchstream(?:-ser)?:/i, "");
+        const [fsNewsId, fsVersion = isFsSeries ? "vf" : "vff"] = fsRaw.split(":");
+        const epArg = isFsSeries ? Math.max(1, ep || 1) : 0;
         const [fsSources, origSources] = await Promise.all([
-          resolveFrenchStreamPlaySources(fsNewsId, fsVersion),
+          resolveFrenchStreamPlaySources(fsNewsId, fsVersion, epArg),
           origSubjectId && origDetailPath
             ? fetchMoviboxPlaySources({ subjectId: origSubjectId, detailPath: origDetailPath }, { season: se, episode: ep }).catch(() => [])
             : Promise.resolve([])
@@ -970,13 +996,41 @@ export default async function handler(req, res) {
         return res.status(200).json({ streams, captions });
       }
 
+      const reqTitleHint = (req.query?.title || parsedUrl.searchParams.get("title") || "").trim();
+      const cachedSubj =
+        getCachedMoviboxSubject(subjectId, detailPath) ||
+        getCachedMoviboxSubject(origSubjectId, origDetailPath);
+      const fallbackTitles = [
+        reqTitleHint,
+        cachedSubj?.title,
+        cachedSubj?.name,
+        slugToTitleFallback(detailPath),
+        origDetailPath ? slugToTitleFallback(origDetailPath) : ""
+      ].filter(Boolean);
+      const isSeriesPlay = se > 0 || ep > 0 || Number(cachedSubj?.subjectType || 1) === 2 || Number(cachedSubj?.subjectType || 1) === 7;
+      const adultBlocked = isAdultSubject(cachedSubj) || /adult|\bxxx\b|\b18\+/i.test(`${reqTitleHint} ${detailPath}`);
+
       let effSe = se;
       let effEp = ep;
-      let [sources, origSources] = await Promise.all([
+      const altPromise =
+        !adultBlocked && fallbackTitles.length > 0
+          ? findAlternativeVodPlaySources({
+              titles: fallbackTitles,
+              year: String(cachedSubj?.releaseDate || "").slice(0, 4),
+              isSeries: isSeriesPlay,
+              season: Math.max(1, se || 1),
+              episode: Math.max(1, ep || 1),
+              adultAllowed: false,
+              timeoutMs: 6500
+            }).catch(() => [])
+          : Promise.resolve([]);
+
+      let [sources, origSources, altSources] = await Promise.all([
         fetchMoviboxPlaySources({ subjectId, detailPath }, { season: se, episode: ep, bypassCache }),
         origSubjectId && origDetailPath && origSubjectId !== subjectId
           ? fetchMoviboxPlaySources({ subjectId: origSubjectId, detailPath: origDetailPath }, { season: se, episode: ep, bypassCache }).catch(() => [])
-          : Promise.resolve([])
+          : Promise.resolve([]),
+        altPromise
       ]);
       if (sources.length === 0 && se === 0 && ep === 0) {
         effSe = 1;
@@ -1000,18 +1054,20 @@ export default async function handler(req, res) {
 
       const captionSources = [...sources, ...origSources];
       const currentCaptions = normalizeCaptionsList(captionSources);
-      if ((!origSubjectId || currentCaptions.length === 0) && !subjectId.startsWith("fs:") && sources.length > 0) {
+      let resolvedDetailSubj = null;
+      if ((!origSubjectId || currentCaptions.length === 0 || (!altSources.length && !adultBlocked)) && !subjectId.startsWith("fs:") && sources.length > 0) {
         try {
           const det = await Promise.race([
             fetchMoviboxDetail(detailPath, subjectId),
             new Promise((r) => setTimeout(() => r(null), 2500))
           ]);
+          resolvedDetailSubj = det?.subject || null;
           const dubList = Array.isArray(det?.subject?.dubs) ? det.subject.dubs : [];
           const siblingCandidates = dubList
             .filter((d) => d?.subjectId && d?.detailPath && String(d.subjectId) !== String(subjectId) && String(d.subjectId) !== String(origSubjectId))
             .sort((a, b) => Number(Boolean(b.original)) - Number(Boolean(a.original)))
             .slice(0, 1);
-          if (siblingCandidates.length > 0) {
+          if (siblingCandidates.length > 0 && (!origSubjectId || currentCaptions.length === 0)) {
             const sibSources = await Promise.race([
               Promise.all(
                 siblingCandidates.map((d) =>
@@ -1025,11 +1081,44 @@ export default async function handler(req, res) {
         } catch {}
       }
 
-      const streams = sources.map((src) => ({
-        quality: src.quality,
-        url: src.url,
-        label: src.name
-      }));
+      if (!altSources.length && resolvedDetailSubj && !isAdultSubject(resolvedDetailSubj)) {
+        const extraTitles = [
+          resolvedDetailSubj.title,
+          resolvedDetailSubj.name,
+          ...fallbackTitles
+        ].filter(Boolean);
+        altSources = await findAlternativeVodPlaySources({
+          titles: extraTitles,
+          year: String(resolvedDetailSubj.releaseDate || "").slice(0, 4),
+          isSeries: isSeriesPlay || Number(resolvedDetailSubj.subjectType || 1) === 2,
+          season: Math.max(1, effSe || 1),
+          episode: Math.max(1, effEp || 1),
+          adultAllowed: false,
+          timeoutMs: 6000
+        }).catch(() => []);
+      }
+
+      const seenPlayUrls = new Set();
+      const orderedFinal = [];
+      const pushPlaySrc = (src) => {
+        if (!src || !src.url || seenPlayUrls.has(src.url)) return;
+        seenPlayUrls.add(src.url);
+        orderedFinal.push({
+          quality: src.quality,
+          url: src.url,
+          label: src.name || src.label
+        });
+      };
+
+      const onlyBlockedMovibox = sources.length === 0 || sources.every((s) => isMoviboxCdnBlockedUrl(s.url));
+      if (onlyBlockedMovibox && altSources.length > 0) {
+        altSources.forEach(pushPlaySrc);
+        sources.forEach(pushPlaySrc);
+      } else {
+        sources.forEach(pushPlaySrc);
+        altSources.forEach(pushPlaySrc);
+      }
+      const streams = orderedFinal;
 
       const captions = normalizeCaptionsList(captionSources);
 

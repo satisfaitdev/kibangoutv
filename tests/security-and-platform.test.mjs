@@ -732,4 +732,18 @@ try {
 }
 pass("Visual/descriptive smart search & duplicate channel scanner/tester RBAC verified");
 
+// ─── 12. MoviBox CDN fallback helpers & dead-relay removal in CF Worker ─────
+const mvMod = await import("../api/_movibox.js");
+const srcHelpers = await import("../api/_sources.js");
+assert.equal(
+  mvMod.slugToTitleFallback("attack-on-titan-the-movie-the-last-attack-version-francaise-ombW0gUp244"),
+  "attack on titan the movie the last attack",
+  "slugToTitleFallback cleans MoviBox slug & version-francaise tag"
+);
+assert.equal(srcHelpers.isMoviboxCdnBlockedUrl("/api/stream?u=https%3A%2F%2Fbcdnxw.hakunaymatata.com%2Fcms%2Fabc.mp4"), true);
+assert.equal(srcHelpers.isMoviboxCdnBlockedUrl("/api/stream?u=https%3A%2F%2Fs1.fsvid.lol%2Fhls2%2Fmaster.m3u8"), false);
+const workerBuilt = fs.readFileSync(path.join(ROOT, "dist-pages/_worker.js"), "utf8");
+assert.equal(workerBuilt.includes("kibangoutv-nine.vercel.app"), false, "CF Pages _worker.js MUST NOT hardcode dead 402 Vercel relay");
+pass("MoviBox fallback helpers & CF Worker dead-relay removal verified");
+
 console.log(`\nALL ${passed} SECURITY & PLATFORM CHECKS PASSED.`);

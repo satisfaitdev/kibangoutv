@@ -1,3 +1,6 @@
+import { findFrenchStreamSourcesForTitle } from "./_frenchstream.js";
+import { queryActiveCustomIptvVodCatalog, resolveCustomIptvMediaSources } from "./_iptv_sources.js";
+
 const EXCLUDED_VOD_HOSTS = ["vidoza.", "supervideo.", "superplayer."];
 
 const FAST_HOST_PRIORITY = [
@@ -294,4 +297,121 @@ export async function resolveVavooWithCache(upstreamUrl, { isLive = false, bypas
   } finally {
     inflightResolves.delete(upstreamUrl);
   }
+}
+
+export function isMoviboxCdnBlockedUrl(rawUrl) {
+  return /hakunaymatata\.com|aoneroom\.com|themoviebox\.xyz|moviebox01\.com/i.test(String(rawUrl || ""));
+}
+
+function normFallbackTitle(str) {
+  return String(str || "")
+    .replace(/\[[^\]]*\]|\([^)]*\)/g, " ")
+    .replace(/\b(vf|fr|truefrench|vostfr|multi|4k|fhd|hd|1080p|720p|version\s*fran[cç]aise)\b/gi, " ")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function isStrongIptvTitleMatch(candName, targetTitles) {
+  const nc = normFallbackTitle(candName);
+  if (!nc || nc.length < 3) return false;
+  for (const t of targetTitles) {
+    const nt = normFallbackTitle(t);
+    if (!nt || nt.length < 3) continue;
+    if (nc === nt) return true;
+    const tToks = nt.split(" ").filter((x) => x.length >= 2);
+    const cToks = new Set(nc.split(" ").filter((x) => x.length >= 2));
+    if (tToks.length >= 2) {
+      const hits = tToks.filter((x) => cToks.has(x)).length;
+      if (hits / tToks.length >= 0.85 && Math.abs(cToks.size - tToks.length) <= 2) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Resolves working fallback VOD/Series sources (French-Stream HLS + local IPTV VOD/Series)
+ * when MoviBox hosts are unreachable or blocked by upstream CDN relays.
+ */
+export async function findAlternativeVodPlaySources({
+  titles = [],
+  year = "",
+  isSeries = false,
+  season = 1,
+  episode = 1,
+  adultAllowed = false,
+  timeoutMs = 6500
+} = {}) {
+  const cleanTitles = [];
+  const seenT = new Set();
+  for (const raw of Array.isArray(titles) ? titles : [titles]) {
+    const cleaned = String(raw || "")
+      .replace(/\[[^\]]*\]/g, " ")
+      .replace(/\b(version\s*fran[cç]aise|hindi\s*dub(?:bed)?|english\s*dub)\b/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const low = cleaned.toLowerCase();
+    if (cleaned.length >= 2 && !seenT.has(low)) {
+      seenT.add(low);
+      cleanTitles.push(cleaned);
+    }
+  }
+  if (!cleanTitles.length || adultAllowed) return [];
+
+  const withBudget = (promise, ms) =>
+    Promise.race([
+      promise.catch(() => []),
+      new Promise((resolve) => setTimeout(() => resolve([]), ms))
+    ]);
+
+  const fsPromise = withBudget(
+    findFrenchStreamSourcesForTitle(cleanTitles, year, {
+      isSeries,
+      season: Math.max(1, Number(season) || 1),
+      episode: Math.max(1, Number(episode) || 1)
+    }),
+    Math.max(4000, timeoutMs)
+  );
+
+  const iptvPromise = withBudget(
+    (async () => {
+      const catRes = await queryActiveCustomIptvVodCatalog({
+        kind: isSeries ? "series" : "vod",
+        adultOnly: false,
+        q: cleanTitles[0],
+        limit: 8
+      });
+      const hit = (catRes?.items || []).find((it) => isStrongIptvTitleMatch(it?.title || it?.name, cleanTitles));
+      if (!hit?.id) return [];
+      const targetId = isSeries && hit.id.startsWith("iptv-ser:")
+        ? `${hit.id}:${Math.max(1, Number(season) || 1)}:${Math.max(1, Number(episode) || 1)}`
+        : hit.id;
+      const resolved = await resolveCustomIptvMediaSources(targetId);
+      return Array.isArray(resolved?.sources) ? resolved.sources : [];
+    })(),
+    3200
+  );
+
+  const [fsSources, iptvSources] = await Promise.all([fsPromise, iptvPromise]);
+
+  const out = [];
+  const seenUrl = new Set();
+  for (const s of [...(Array.isArray(fsSources) ? fsSources : []), ...(Array.isArray(iptvSources) ? iptvSources : [])]) {
+    if (s && s.url && !seenUrl.has(s.url)) {
+      seenUrl.add(s.url);
+      out.push(s);
+    }
+  }
+  const compatRank = (s) => {
+    const u = String(s?.url || "").toLowerCase();
+    if (/\.m3u8|m3u8/i.test(u)) return 0;
+    if (/\.mp4|ext=\.mp4/i.test(u)) return 1;
+    if (/\.mkv|ext=\.mkv/i.test(u)) return 3;
+    return 2;
+  };
+  out.sort((a, b) => compatRank(a) - compatRank(b));
+  return out;
 }
