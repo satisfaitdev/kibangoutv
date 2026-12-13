@@ -34,6 +34,8 @@
     turnstileToken: "",
     catalogSubtab: "channels",
     catalogFilter: { type: "live", provider: "all", category: "all", status: "all", q: "", page: 1, perPage: 25 },
+    dupFilter: { provider: "all", mode: "all", q: "", page: 1, perPage: 15 },
+    dupAbort: false,
     catSearch: "",
     catPage: 1,
     financeSubtab: "plans",
@@ -406,7 +408,7 @@
           </label>
           <label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer;">
             <input type="checkbox" id="m-iptv-adult" ${existing?.includeAdult !== false ? "checked" : ""} style="accent-color:var(--accent);">
-            <span>Inclure Chaînes &amp; Films +18 (Addon Adulte)</span>
+            <span>Inclure Chaînes &amp; Films +18 (routés auto vers Espace Adulte +18)</span>
           </label>
         </div>
 
@@ -526,14 +528,16 @@
       document.getElementById("top-add-iptv-btn").onclick = () => openIptvSourceModal(null);
     }
 
-    const [provRes, tokRes] = await Promise.all([
+    const [provRes, tokRes, visRes] = await Promise.all([
       apiFetch("/api/admin?action=providers_overview"),
-      apiFetch("/api/admin?action=moviebox_token")
+      apiFetch("/api/admin?action=moviebox_token"),
+      hasPerm("providers:read") ? apiFetch("/api/admin?action=vision_ai_status") : Promise.resolve({ ok: false })
     ]);
     const builtins = provRes.data?.builtins || [];
     const customIptv = provRes.data?.customIptv || [];
     state.cachedProviders = { builtins, customIptv };
     const tok = tokRes.data?.tokenStatus || {};
+    const vis = visRes.data?.visionStatus || { configured: false, provider: "none" };
 
     root.innerHTML = `
       <div class="panel">
@@ -601,7 +605,12 @@
             <strong class="panel-title">Fournisseurs Intégrés &amp; Addons (Vuma, EasyPlay, MoviBox, Adulte +18)</strong>
             <p style="font-size:0.8rem;color:var(--muted);">Coupez ou réactivez n'importe quel fournisseur instantanément sur toute l'application client.</p>
           </div>
-          ${hasPerm("secrets:write") ? `<button type="button" class="btn btn-sm" id="update-vod-token-btn">Token VOD (${tok.daysRemaining ?? "—"}j)</button>` : ""}
+          ${hasPerm("secrets:write") ? `
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" id="update-vision-key-btn">Clé Vision IA (${vis.configured ? esc(vis.provider.toUpperCase()) : "Non configurée"})</button>
+              <button type="button" class="btn btn-sm" id="update-vod-token-btn">Token VOD (${tok.daysRemaining ?? "—"}j)</button>
+            </div>
+          ` : ""}
         </div>
         <div class="panel-body">
           <div class="providers-grid">
@@ -722,6 +731,54 @@
       };
     });
 
+    root.querySelector("#update-vision-key-btn")?.addEventListener("click", () => {
+      openModal("Configurer la Clé API Vision IA (Recherche par Image)", `
+        <form id="vis-key-form" style="display:flex;flex-direction:column;gap:14px;">
+          <p style="font-size:0.82rem;color:var(--text-soft);">Permet aux utilisateurs d'envoyer une capture d'écran de film sans texte pour l'identifier instantanément (Gemini Flash ou OpenAI). La recherche par description/scène/Wikipedia fonctionne même sans clé.</p>
+          <label class="field">
+            Fournisseur IA
+            <select id="vis-prov">
+              <option value="gemini" ${vis.provider === "gemini" ? "selected" : ""}>Google Gemini Vision (Recommandé)</option>
+              <option value="openai" ${vis.provider === "openai" ? "selected" : ""}>OpenAI Vision (GPT-4o-mini)</option>
+            </select>
+          </label>
+          <label class="field">
+            Clé API secrète ${vis.configured ? `(actuelle : ${esc(vis.keyMasked)})` : ""}
+            <input type="password" id="vis-key-val" placeholder="AIza... ou sk-... (laisser vide pour désactiver)" autocomplete="off">
+          </label>
+          <label class="field">
+            Confirmation critique : tapez <strong class="mono" style="color:#F87171;">CONFIRM</strong>
+            <input type="text" id="vis-confirm" required placeholder="CONFIRM" autocomplete="off">
+          </label>
+          <button type="submit" class="btn btn-primary">Enregistrer la clé Vision</button>
+        </form>
+      `, (box) => {
+        box.querySelector("#vis-key-form").onsubmit = async (e) => {
+          e.preventDefault();
+          if (box.querySelector("#vis-confirm").value.trim() !== "CONFIRM") {
+            toast("Saisissez CONFIRM.", true);
+            return;
+          }
+          const { ok, data } = await apiFetch("/api/admin?action=vision_ai_save", {
+            method: "POST",
+            confirmCritical: true,
+            body: {
+              provider: box.querySelector("#vis-prov").value,
+              apiKey: box.querySelector("#vis-key-val").value.trim(),
+              confirmCritical: "CONFIRM"
+            }
+          });
+          if (ok) {
+            closeModal();
+            toast("Configuration Vision IA enregistrée.");
+            await renderProvidersView(root);
+          } else {
+            toast(data?.error || "Clé invalide.", true);
+          }
+        };
+      });
+    });
+
     root.querySelector("#update-vod-token-btn")?.addEventListener("click", () => {
       openModal("Renouveler le Token JWT MoviBox VOD", `
         <form id="vod-tok-form" style="display:flex;flex-direction:column;gap:14px;">
@@ -820,21 +877,33 @@
       page: String(f.page),
       perPage: String(f.perPage)
     });
-    const [dirRes, provRes] = await Promise.all([
-      apiFetch(`/api/admin?action=channels_directory&${qs.toString()}`),
-      apiFetch("/api/admin?action=providers_overview")
+    const [dirRes, provRes, dupRes] = await Promise.all([
+      state.catalogSubtab === "duplicates"
+        ? Promise.resolve({ data: state.cachedDirectory })
+        : apiFetch(`/api/admin?action=channels_directory&${qs.toString()}`),
+      apiFetch("/api/admin?action=providers_overview"),
+      state.catalogSubtab === "duplicates"
+        ? apiFetch(`/api/admin?action=channel_duplicates&${new URLSearchParams({
+            provider: state.dupFilter.provider,
+            mode: state.dupFilter.mode,
+            q: state.dupFilter.q,
+            page: String(state.dupFilter.page),
+            perPage: String(state.dupFilter.perPage)
+          }).toString()}`)
+        : Promise.resolve({ data: null })
     ]);
     const dir = dirRes.data || { channels: [], categories: [], page: 1, totalPages: 1, totalFiltered: 0, totalAll: 0 };
     state.cachedDirectory = dir;
     const customIptv = provRes.data?.customIptv || [];
 
-    const providerOptions = [
-      `<option value="all" ${f.provider === "all" ? "selected" : ""}>Tous les fournisseurs</option>`,
-      ...customIptv.map((s) => `<option value="iptv:${esc(s.id)}" ${f.provider === `iptv:${s.id}` ? "selected" : ""}>${esc(s.slotLabel)} · ${esc(s.name)}</option>`),
-      `<option value="local" ${f.provider === "local" ? "selected" : ""}>Bouquets Locaux &amp; Canal+ Congo</option>`,
-      `<option value="easyplay" ${f.provider === "easyplay" ? "selected" : ""}>EasyPlay Live</option>`,
-      `<option value="adult" ${f.provider === "adult" ? "selected" : ""}>Addon Adulte +18</option>`
+    const buildProviderOptions = (sel) => [
+      `<option value="all" ${sel === "all" ? "selected" : ""}>Tous les fournisseurs</option>`,
+      ...customIptv.map((s) => `<option value="iptv:${esc(s.id)}" ${sel === `iptv:${s.id}` ? "selected" : ""}>${esc(s.slotLabel)} · ${esc(s.name)}</option>`),
+      `<option value="local" ${sel === "local" ? "selected" : ""}>Bouquets Locaux &amp; Canal+ Congo</option>`,
+      `<option value="easyplay" ${sel === "easyplay" ? "selected" : ""}>EasyPlay Live</option>`,
+      `<option value="adult" ${sel === "adult" ? "selected" : ""}>Addon Adulte +18</option>`
     ].join("");
+    const providerOptions = buildProviderOptions(f.provider);
 
     const categoryOptions = [
       `<option value="all" ${f.category === "all" ? "selected" : ""}>Toutes les catégories (${fmtNum((dir.categories || []).length)})</option>`,
@@ -987,6 +1056,114 @@
           </div>
         </div>
       `;
+    } else if (state.catalogSubtab === "duplicates") {
+      const df = state.dupFilter;
+      const dups = dupRes?.data || { groups: [], totalChannelsChecked: 0, totalDuplicateGroups: 0, totalDuplicateCopies: 0, totalDeadInDuplicates: 0, page: 1, totalPages: 1 };
+      const groups = dups.groups || [];
+      bodyHtml = `
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <strong class="panel-title">Scanner &amp; Testeur de Chaînes Doubles / Mortes</strong>
+              <p style="font-size:0.8rem;color:var(--muted);">Repère automatiquement les chaînes en double, permet de <strong>tester chaque flux en direct</strong> avant de masquer ou supprimer, et protège toujours au moins une copie fonctionnelle.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" id="dup-test-page-btn">Tester toute la page avant nettoyage</button>
+              <button type="button" class="btn btn-danger btn-sm" id="dup-clean-dead-page-btn">Nettoyer les doublons morts testés</button>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <input type="search" id="dup-q-input" value="${esc(df.q)}" placeholder="Filtrer un doublon (Canal+, beIN, TF1, Congo)…">
+            <select id="dup-prov-sel">${buildProviderOptions(df.provider)}</select>
+            <select id="dup-mode-sel">
+              <option value="all" ${df.mode === "all" ? "selected" : ""}>Tous les groupes en double (${fmtNum(dups.totalDuplicateGroups || 0)})</option>
+              <option value="dead_dups" ${df.mode === "dead_dups" ? "selected" : ""}>Doublons contenant des chaînes mortes (${fmtNum(dups.totalDeadInDuplicates || 0)})</option>
+              <option value="with_disabled" ${df.mode === "with_disabled" ? "selected" : ""}>Inclure déjà masquées</option>
+            </select>
+          </div>
+
+          <div id="dup-progress-box" style="display:none;margin:0 16px 12px;background:#0B0F14;padding:12px 14px;border-radius:12px;border:1px solid var(--border);">
+            <div style="height:8px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden;">
+              <div id="dup-bar" style="height:100%;width:0%;background:var(--accent);transition:width 180ms ease;"></div>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;">
+              <span id="dup-text" style="font-size:0.8rem;color:var(--text-soft);">Test en cours…</span>
+              <button type="button" class="btn btn-danger btn-sm" id="dup-stop-btn">Arrêter</button>
+            </div>
+          </div>
+
+          <div class="panel-body" style="display:flex;flex-direction:column;gap:12px;">
+            <div style="font-size:0.8rem;color:var(--muted);">
+              Analyse sur <strong>${fmtNum(dups.totalChannelsChecked || 0)}</strong> chaînes : <strong style="color:#F8FAFC;">${fmtNum(dups.totalDuplicateGroups || 0)}</strong> groupes en double (<strong style="color:#FBBF24;">${fmtNum(dups.totalDuplicateCopies || 0)}</strong> copies · <strong style="color:#F87171;">${fmtNum(dups.totalDeadInDuplicates || 0)}</strong> déjà détectées mortes)
+            </div>
+            ${groups.map((grp, gIdx) => `
+              <div style="border:1px solid var(--border);border-radius:12px;background:#0B0F14;overflow:hidden;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:rgba(255,255,255,0.025);border-bottom:1px solid var(--border);flex-wrap:wrap;">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <strong>${esc(grp.canonicalName)}</strong>
+                    <span class="badge badge-warn">${grp.count} exemplaires</span>
+                    ${grp.onlineCount > 0 ? `<span class="badge badge-ok">${grp.onlineCount} en ligne</span>` : ""}
+                    ${grp.deadCount > 0 ? `<span class="badge badge-danger">${grp.deadCount} morte(s)</span>` : ""}
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-sm" data-dup-test-grp="${gIdx}">Tester toutes les copies</button>
+                    <button type="button" class="btn btn-ok btn-sm" data-dup-keep-best="${gIdx}" data-hard="0">Garder la meilleure &amp; masquer</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-dup-keep-best="${gIdx}" data-hard="1">Garder la meilleure &amp; supprimer</button>
+                  </div>
+                </div>
+                <div class="table-scroll">
+                  <table>
+                    <thead><tr><th>Nom exact</th><th>Catégorie / Source</th><th>Statut flux</th><th>Actions avant nettoyage</th></tr></thead>
+                    <tbody>
+                      ${(grp.items || []).map((it) => {
+                        const isBest = it.id === grp.recommendedKeepId;
+                        const stBadge = it.status === "online"
+                          ? `<span class="badge badge-ok">En ligne${it.latencyMs ? ` · ${it.latencyMs}ms` : ""}</span>`
+                          : it.status === "dead"
+                            ? `<span class="badge badge-danger">Morte</span>`
+                            : it.status === "disabled"
+                              ? `<span class="badge badge-warn">Masquée</span>`
+                              : `<span class="badge badge-neutral">Non testée</span>`;
+                        return `
+                          <tr>
+                            <td>
+                              <strong>${esc(it.name)}</strong>
+                              ${isBest ? ` <span class="badge badge-info">Recommandée</span>` : ""}
+                              <div class="mono" style="color:var(--muted);">${esc(it.id)}</div>
+                            </td>
+                            <td>
+                              <div>${esc(it.group)}</div>
+                              <span class="badge badge-neutral">${esc(it.providerLabel)}</span>
+                            </td>
+                            <td>${stBadge}<div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">${esc(it.reason)}</div></td>
+                            <td>
+                              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                                <button type="button" class="btn btn-sm" data-ch-test="${esc(it.id)}" data-src="${esc(it.providerId)}" data-url="${esc(it.url)}" data-name="${esc(it.name)}" data-grp="${esc(it.group)}">Tester</button>
+                                <button type="button" class="btn btn-ok btn-sm" data-ch-play="${esc(it.id)}" data-src="${esc(it.providerId)}" data-url="${esc(it.url)}" data-name="${esc(it.name)}" data-grp="${esc(it.group)}">Aperçu</button>
+                                <button type="button" class="btn btn-sm" data-ch-act="delete" data-id="${esc(it.id)}" data-name="${esc(it.name)}" data-grp="${esc(it.group)}">Masquer</button>
+                                <button type="button" class="btn btn-danger btn-sm" data-ch-harddel="${esc(it.id)}" data-name="${esc(it.name)}">Supprimer</button>
+                              </div>
+                            </td>
+                          </tr>
+                        `;
+                      }).join("")}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            `).join("") || `<div class="empty-state">Aucun doublon détecté avec ces filtres.</div>`}
+          </div>
+
+          <div class="pagination-bar">
+            <span>Page ${dups.page || 1} sur ${dups.totalPages || 1}</span>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn btn-sm" id="dup-prev-page" ${(dups.page || 1) <= 1 ? "disabled" : ""}>← Précédent</button>
+              <button type="button" class="btn btn-sm" id="dup-next-page" ${(dups.page || 1) >= (dups.totalPages || 1) ? "disabled" : ""}>Suivant →</button>
+            </div>
+          </div>
+        </div>
+      `;
     } else {
       bodyHtml = `
         <div class="panel">
@@ -1035,6 +1212,7 @@
         <div class="subtabs">
           <button type="button" class="subtab-btn ${state.catalogSubtab === "channels" ? "active" : ""}" data-csub="channels">Catalogue des Chaînes</button>
           <button type="button" class="subtab-btn ${state.catalogSubtab === "categories" ? "active" : ""}" data-csub="categories">Gestion des Catégories</button>
+          <button type="button" class="subtab-btn ${state.catalogSubtab === "duplicates" ? "active" : ""}" data-csub="duplicates">Doublons &amp; Nettoyage</button>
           <button type="button" class="subtab-btn ${state.catalogSubtab === "scanner" ? "active" : ""}" data-csub="scanner">Testeur &amp; Nettoyage Flux</button>
         </div>
       </div>
@@ -1110,7 +1288,115 @@
       if (ok && data?.ok) {
         toast(`${name} : En ligne (${data.latencyMs}ms)`);
         if (openVideo && data.playPreviewUrl) openStreamPlayer(name, data.playPreviewUrl);
-      } else {
+      } else if (state.catalogSubtab === "duplicates") {
+      const df = state.dupFilter;
+      const dups = dupRes?.data || { groups: [], totalChannelsChecked: 0, totalDuplicateGroups: 0, totalDuplicateCopies: 0, totalDeadInDuplicates: 0, page: 1, totalPages: 1 };
+      const groups = dups.groups || [];
+      bodyHtml = `
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <strong class="panel-title">Scanner &amp; Testeur de Chaînes Doubles / Mortes</strong>
+              <p style="font-size:0.8rem;color:var(--muted);">Repère automatiquement les chaînes en double, permet de <strong>tester chaque flux en direct</strong> avant de masquer ou supprimer, et protège toujours au moins une copie fonctionnelle.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" id="dup-test-page-btn">Tester toute la page avant nettoyage</button>
+              <button type="button" class="btn btn-danger btn-sm" id="dup-clean-dead-page-btn">Nettoyer les doublons morts testés</button>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <input type="search" id="dup-q-input" value="${esc(df.q)}" placeholder="Filtrer un doublon (Canal+, beIN, TF1, Congo)…">
+            <select id="dup-prov-sel">${buildProviderOptions(df.provider)}</select>
+            <select id="dup-mode-sel">
+              <option value="all" ${df.mode === "all" ? "selected" : ""}>Tous les groupes en double (${fmtNum(dups.totalDuplicateGroups || 0)})</option>
+              <option value="dead_dups" ${df.mode === "dead_dups" ? "selected" : ""}>Doublons contenant des chaînes mortes (${fmtNum(dups.totalDeadInDuplicates || 0)})</option>
+              <option value="with_disabled" ${df.mode === "with_disabled" ? "selected" : ""}>Inclure déjà masquées</option>
+            </select>
+          </div>
+
+          <div id="dup-progress-box" style="display:none;margin:0 16px 12px;background:#0B0F14;padding:12px 14px;border-radius:12px;border:1px solid var(--border);">
+            <div style="height:8px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden;">
+              <div id="dup-bar" style="height:100%;width:0%;background:var(--accent);transition:width 180ms ease;"></div>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;">
+              <span id="dup-text" style="font-size:0.8rem;color:var(--text-soft);">Test en cours…</span>
+              <button type="button" class="btn btn-danger btn-sm" id="dup-stop-btn">Arrêter</button>
+            </div>
+          </div>
+
+          <div class="panel-body" style="display:flex;flex-direction:column;gap:12px;">
+            <div style="font-size:0.8rem;color:var(--muted);">
+              Analyse sur <strong>${fmtNum(dups.totalChannelsChecked || 0)}</strong> chaînes : <strong style="color:#F8FAFC;">${fmtNum(dups.totalDuplicateGroups || 0)}</strong> groupes en double (<strong style="color:#FBBF24;">${fmtNum(dups.totalDuplicateCopies || 0)}</strong> copies · <strong style="color:#F87171;">${fmtNum(dups.totalDeadInDuplicates || 0)}</strong> déjà détectées mortes)
+            </div>
+            ${groups.map((grp, gIdx) => `
+              <div style="border:1px solid var(--border);border-radius:12px;background:#0B0F14;overflow:hidden;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:rgba(255,255,255,0.025);border-bottom:1px solid var(--border);flex-wrap:wrap;">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <strong>${esc(grp.canonicalName)}</strong>
+                    <span class="badge badge-warn">${grp.count} exemplaires</span>
+                    ${grp.onlineCount > 0 ? `<span class="badge badge-ok">${grp.onlineCount} en ligne</span>` : ""}
+                    ${grp.deadCount > 0 ? `<span class="badge badge-danger">${grp.deadCount} morte(s)</span>` : ""}
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-sm" data-dup-test-grp="${gIdx}">Tester toutes les copies</button>
+                    <button type="button" class="btn btn-ok btn-sm" data-dup-keep-best="${gIdx}" data-hard="0">Garder la meilleure &amp; masquer</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-dup-keep-best="${gIdx}" data-hard="1">Garder la meilleure &amp; supprimer</button>
+                  </div>
+                </div>
+                <div class="table-scroll">
+                  <table>
+                    <thead><tr><th>Nom exact</th><th>Catégorie / Source</th><th>Statut flux</th><th>Actions avant nettoyage</th></tr></thead>
+                    <tbody>
+                      ${(grp.items || []).map((it) => {
+                        const isBest = it.id === grp.recommendedKeepId;
+                        const stBadge = it.status === "online"
+                          ? `<span class="badge badge-ok">En ligne${it.latencyMs ? ` · ${it.latencyMs}ms` : ""}</span>`
+                          : it.status === "dead"
+                            ? `<span class="badge badge-danger">Morte</span>`
+                            : it.status === "disabled"
+                              ? `<span class="badge badge-warn">Masquée</span>`
+                              : `<span class="badge badge-neutral">Non testée</span>`;
+                        return `
+                          <tr>
+                            <td>
+                              <strong>${esc(it.name)}</strong>
+                              ${isBest ? ` <span class="badge badge-info">Recommandée</span>` : ""}
+                              <div class="mono" style="color:var(--muted);">${esc(it.id)}</div>
+                            </td>
+                            <td>
+                              <div>${esc(it.group)}</div>
+                              <span class="badge badge-neutral">${esc(it.providerLabel)}</span>
+                            </td>
+                            <td>${stBadge}<div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">${esc(it.reason)}</div></td>
+                            <td>
+                              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                                <button type="button" class="btn btn-sm" data-ch-test="${esc(it.id)}" data-src="${esc(it.providerId)}" data-url="${esc(it.url)}" data-name="${esc(it.name)}" data-grp="${esc(it.group)}">Tester</button>
+                                <button type="button" class="btn btn-ok btn-sm" data-ch-play="${esc(it.id)}" data-src="${esc(it.providerId)}" data-url="${esc(it.url)}" data-name="${esc(it.name)}" data-grp="${esc(it.group)}">Aperçu</button>
+                                <button type="button" class="btn btn-sm" data-ch-act="delete" data-id="${esc(it.id)}" data-name="${esc(it.name)}" data-grp="${esc(it.group)}">Masquer</button>
+                                <button type="button" class="btn btn-danger btn-sm" data-ch-harddel="${esc(it.id)}" data-name="${esc(it.name)}">Supprimer</button>
+                              </div>
+                            </td>
+                          </tr>
+                        `;
+                      }).join("")}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            `).join("") || `<div class="empty-state">Aucun doublon détecté avec ces filtres.</div>`}
+          </div>
+
+          <div class="pagination-bar">
+            <span>Page ${dups.page || 1} sur ${dups.totalPages || 1}</span>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn btn-sm" id="dup-prev-page" ${(dups.page || 1) <= 1 ? "disabled" : ""}>← Précédent</button>
+              <button type="button" class="btn btn-sm" id="dup-next-page" ${(dups.page || 1) >= (dups.totalPages || 1) ? "disabled" : ""}>Suivant →</button>
+            </div>
+          </div>
+        </div>
+      `;
+    } else {
         toast(`${name} : Hors ligne (${data?.reason || "Flux mort"})`, true);
       }
       await renderCatalogView(root);
@@ -1136,6 +1422,151 @@
         }
       };
     });
+
+    root.querySelectorAll("[data-ch-harddel]").forEach((b) => {
+      b.onclick = async () => {
+        const nm = b.getAttribute("data-name") || "cette chaîne";
+        if (!confirm(`Supprimer définitivement « ${nm} » du cache et de l'affichage client ?`)) return;
+        const { ok } = await apiFetch("/api/admin?action=channel_health_action", {
+          method: "POST",
+          body: { mode: "hard_delete", id: b.getAttribute("data-ch-harddel"), name: nm }
+        });
+        if (ok) {
+          toast(`« ${nm} » supprimée.`);
+          await renderCatalogView(root);
+        }
+      };
+    });
+
+    if (state.catalogSubtab === "duplicates") {
+      const dupsGroups = dupRes?.data?.groups || [];
+      const dupQ = root.querySelector("#dup-q-input");
+      if (dupQ) {
+        let tDup = null;
+        dupQ.oninput = () => {
+          clearTimeout(tDup);
+          tDup = setTimeout(() => {
+            state.dupFilter.q = dupQ.value;
+            state.dupFilter.page = 1;
+            renderCatalogView(root);
+          }, 340);
+        };
+      }
+      root.querySelector("#dup-prov-sel")?.addEventListener("change", (e) => {
+        state.dupFilter.provider = e.target.value;
+        state.dupFilter.page = 1;
+        renderCatalogView(root);
+      });
+      root.querySelector("#dup-mode-sel")?.addEventListener("change", (e) => {
+        state.dupFilter.mode = e.target.value;
+        state.dupFilter.page = 1;
+        renderCatalogView(root);
+      });
+      root.querySelector("#dup-prev-page")?.addEventListener("click", () => {
+        if (state.dupFilter.page > 1) {
+          state.dupFilter.page -= 1;
+          renderCatalogView(root);
+        }
+      });
+      root.querySelector("#dup-next-page")?.addEventListener("click", () => {
+        state.dupFilter.page += 1;
+        renderCatalogView(root);
+      });
+
+      const runDuplicateItemsTest = async (itemsToTest) => {
+        const box = root.querySelector("#dup-progress-box");
+        const bar = root.querySelector("#dup-bar");
+        const txt = root.querySelector("#dup-text");
+        const stopBtn = root.querySelector("#dup-stop-btn");
+        state.dupAbort = false;
+        if (box) box.style.display = "block";
+        if (stopBtn) stopBtn.onclick = () => { state.dupAbort = true; };
+
+        let doneCnt = 0;
+        let okCnt = 0;
+        let deadCnt = 0;
+        for (let i = 0; i < itemsToTest.length; i += 6) {
+          if (state.dupAbort) break;
+          const batch = itemsToTest.slice(i, i + 6);
+          const { ok, data } = await apiFetch("/api/admin?action=channel_duplicates_test", {
+            method: "POST",
+            body: { items: batch }
+          });
+          if (ok && Array.isArray(data?.results)) {
+            for (const r of data.results) {
+              doneCnt++;
+              if (r.status === "online") okCnt++;
+              else deadCnt++;
+            }
+          } else {
+            doneCnt += batch.length;
+          }
+          const pct = Math.min(100, Math.round((doneCnt / Math.max(1, itemsToTest.length)) * 100));
+          if (bar) bar.style.width = `${pct}%`;
+          if (txt) txt.textContent = `Testé ${doneCnt} / ${itemsToTest.length} — ${okCnt} en ligne · ${deadCnt} morte(s)`;
+        }
+        toast(state.dupAbort ? "Test interrompu." : `Test terminé : ${okCnt} en ligne, ${deadCnt} morte(s).`);
+        await renderCatalogView(root);
+      };
+
+      root.querySelectorAll("[data-dup-test-grp]").forEach((b) => {
+        b.onclick = () => {
+          const grp = dupsGroups[Number(b.getAttribute("data-dup-test-grp"))];
+          if (grp?.items?.length) runDuplicateItemsTest(grp.items);
+        };
+      });
+
+      root.querySelector("#dup-test-page-btn")?.addEventListener("click", () => {
+        const allItems = dupsGroups.flatMap((g) => g.items || []);
+        if (!allItems.length) return toast("Aucun doublon à tester sur cette page.", true);
+        runDuplicateItemsTest(allItems);
+      });
+
+      root.querySelectorAll("[data-dup-keep-best]").forEach((b) => {
+        b.onclick = async () => {
+          const grp = dupsGroups[Number(b.getAttribute("data-dup-keep-best"))];
+          if (!grp || !grp.recommendedKeepId) return;
+          const hard = b.getAttribute("data-hard") === "1";
+          const dropIds = (grp.items || []).map((x) => x.id).filter((id) => id !== grp.recommendedKeepId);
+          if (grp.onlineCount === 0 && !confirm("Aucune copie n'a encore été testée en ligne dans ce groupe. Voulez-vous vraiment continuer ? (Conseil : cliquez d'abord sur « Tester toutes les copies »)")) {
+            return;
+          }
+          const { ok, data } = await apiFetch("/api/admin?action=channel_health_action", {
+            method: "POST",
+            body: { mode: "keep_best_clean_dups", keepId: grp.recommendedKeepId, dropIds, hardDelete: hard }
+          });
+          if (ok) {
+            toast(`${data.cleanedCount || 0} doublon(s) ${hard ? "supprimé(s)" : "masqué(s)"} (meilleure copie conservée).`);
+            await renderCatalogView(root);
+          }
+        };
+      });
+
+      root.querySelector("#dup-clean-dead-page-btn")?.addEventListener("click", async () => {
+        const deadIds = [];
+        for (const grp of dupsGroups) {
+          const aliveCopies = (grp.items || []).filter((x) => x.status !== "dead" && x.status !== "disabled");
+          for (const it of grp.items || []) {
+            if (it.status === "dead" && (aliveCopies.length > 0 || it.id !== grp.recommendedKeepId)) {
+              deadIds.push(it.id);
+            }
+          }
+        }
+        if (deadIds.length === 0) {
+          toast("Aucun doublon vérifié « Mort » à nettoyer sur cette page. Lancez d'abord « Tester toute la page ».", true);
+          return;
+        }
+        if (!confirm(`Supprimer ${deadIds.length} doublon(s) testé(s) comme morts sur cette page (tout en gardant les copies vivantes) ?`)) return;
+        const { ok, data } = await apiFetch("/api/admin?action=channel_health_action", {
+          method: "POST",
+          body: { mode: "hard_delete", ids: deadIds }
+        });
+        if (ok) {
+          toast(`${data.removedCount || 0} doublon(s) mort(s) supprimé(s).`);
+          await renderCatalogView(root);
+        }
+      });
+    }
 
     const catSearchInp = root.querySelector("#cat-manage-search");
     if (catSearchInp) {

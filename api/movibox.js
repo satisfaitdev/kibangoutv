@@ -27,6 +27,9 @@ import {
   hasFrenchAudioTrack,
   resolveFrenchStreamPlaySources
 } from "./_frenchstream.js";
+import { smartIdentifyAndSearchMovies } from "./_ai_search.js";
+import { checkRateLimitAsync, sanitizeErrorForClient } from "./_security.js";
+import { evaluateBehavioralRisk } from "./_antibot_fraud.js";
 
 const CHROME_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
@@ -453,8 +456,8 @@ async function getMoviboxHomeCached(isKidsMode) {
 
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS, HEAD");
-  res.setHeader("Access-Control-Allow-Headers", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS, HEAD");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
   if (req.method === "OPTIONS") {
     return res.status(200).end();
@@ -464,6 +467,35 @@ export default async function handler(req, res) {
     const parsedUrl = new URL(req.url || "/", "https://kibangoutv.online");
     const action = (req.query?.action || parsedUrl.searchParams.get("action") || "home").trim();
     const isKidsMode = (req.query?.kids || parsedUrl.searchParams.get("kids") || "") === "1";
+
+    if (action === "smart_search") {
+      const rl = await checkRateLimitAsync(req, "smart_search", 24, 60_000);
+      if (!rl.ok) {
+        return res.status(429).json({ ok: false, error: "Trop de recherches visuelles/descriptives. Patientez quelques secondes." });
+      }
+      const risk = await evaluateBehavioralRisk(req, { surface: "catalog_scrape", isMutation: false });
+      if (risk.level >= 4) {
+        return res.status(429).json({ ok: false, error: "Activité automatisée excessive détectée." });
+      }
+      let payload = req.body;
+      if (typeof payload === "string") {
+        try { payload = JSON.parse(payload); } catch { payload = {}; }
+      }
+      if (!payload || typeof payload !== "object") payload = {};
+      try {
+        const result = await smartIdentifyAndSearchMovies({
+          description: payload.description || req.query?.q || "",
+          imageBase64: payload.imageBase64 || "",
+          mimeType: payload.mimeType || "",
+          filenameHint: payload.filenameHint || "",
+          isKids: isKidsMode || Boolean(payload.isKids)
+        });
+        res.setHeader("Cache-Control", "no-store");
+        return res.status(200).json(result);
+      } catch (err) {
+        return res.status(400).json({ ok: false, error: sanitizeErrorForClient(err, "Requête de recherche invalide.") });
+      }
+    }
 
     if (action === "home") {
       const payload = await getMoviboxHomeCached(isKidsMode);

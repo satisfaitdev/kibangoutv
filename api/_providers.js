@@ -465,3 +465,208 @@ export async function queryAdminChannelsAndCategories({
     categories
   };
 }
+
+export function normalizeDuplicateChannelName(rawName) {
+  let s = String(rawName || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/^[a-z]{2,4}\s*[:|/-]\s*/i, "")
+    .replace(/^\[[^\]]{1,12}\]\s*/g, "")
+    .replace(/\[[^\]]*\]|\([^)]*\)/g, " ")
+    .replace(/\b(4k|uhd|8k|fhd|hd|sd|hq|hevc|h\.?265|h\.?264|raw|50fps|60fps|vip|backup|bk\d*|alt\d*|live|tv\s*direct|multi|fr|uk|us|es|pt|be|ch|af)\b/gi, " ")
+    .replace(/\+/g, " plus ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!s) s = String(rawName || "").toLowerCase().replace(/[^a-z0-9]+/g, "").trim();
+  return s;
+}
+
+function scoreChannelCopyQuality(ch, healthStatus) {
+  const n = String(ch.name || "").toLowerCase();
+  let score = 0;
+  if (healthStatus === "online") score += 200;
+  else if (healthStatus === "untested") score += 20;
+  else if (healthStatus === "dead") score -= 300;
+  else if (healthStatus === "disabled") score -= 400;
+
+  if (/(\b4k\b|\buhd\b|2160)/i.test(n)) score += 35;
+  else if (/(\bfhd\b|1080)/i.test(n)) score += 25;
+  else if (/\bhd\b|720/i.test(n)) score += 15;
+  if (/(backup|\bbk\d*\b|\balt\b|\bsd\b|low)/i.test(n)) score -= 12;
+  if (ch.latencyMs > 0) score -= Math.min(30, Math.round(ch.latencyMs / 200));
+  return score;
+}
+
+export async function queryAdminDuplicateChannels({
+  providerFilter = "all",
+  mode = "all",
+  searchQuery = "",
+  page = 1,
+  perPage = 20
+} = {}) {
+  const [iptvSources, disabledRaw, healthRaw, providersMap] = await Promise.all([
+    listIptvSourcesRaw(),
+    storeGet(KEY_DISABLED_CHANNELS, {}),
+    storeGet(KEY_CHANNEL_HEALTH, { channels: [] }),
+    getProvidersConfigMap()
+  ]);
+
+  const disabledMap = disabledRaw && typeof disabledRaw === "object" ? disabledRaw : {};
+  const healthMap = new Map();
+  for (const h of Array.isArray(healthRaw?.channels) ? healthRaw.channels : []) {
+    if (h?.id) healthMap.set(h.id, h);
+  }
+
+  const allPool = [];
+  const pushChan = (ch) => {
+    if (!ch || !ch.id || !ch.name) return;
+    if (providerFilter && providerFilter !== "all") {
+      if (providerFilter === "adult") {
+        if (!ch.isAdult && ch.providerId !== "adult") return;
+      } else if (providerFilter === "custom_iptv") {
+        if (!String(ch.providerId || "").startsWith("iptv:")) return;
+      } else if (ch.providerId !== providerFilter) {
+        return;
+      }
+    }
+    const h = healthMap.get(ch.id);
+    const isDisabled = Boolean(disabledMap[ch.id]);
+    const status = isDisabled ? "disabled" : (h?.status || "untested");
+    allPool.push({
+      id: ch.id,
+      name: ch.name,
+      group: ch.group || "Live TV",
+      providerId: ch.providerId,
+      providerLabel: ch.providerLabel,
+      isAdult: Boolean(ch.isAdult),
+      url: ch.url || "",
+      status,
+      reason: isDisabled ? "Masquée par admin" : (h?.reason || "Non testée"),
+      latencyMs: Number(h?.latencyMs || 0),
+      qualityScore: scoreChannelCopyQuality({ ...ch, latencyMs: Number(h?.latencyMs || 0) }, status)
+    });
+  };
+
+  for (let idx = 0; idx < iptvSources.length; idx++) {
+    const src = iptvSources[idx];
+    const chs = await getChannelsForIptvSource(src, { autoSyncIfEmpty: false });
+    const label = `M3U ${idx + 1} · ${src.name}`;
+    for (const c of chs) {
+      const adult = Boolean(c.isAdult) || isAdultIptvContent(c.name, c.group);
+      const tokPref = adult ? "iptv-adult-src" : "iptv-src";
+      pushChan({
+        id: `iptv:${src.id}:${c.key}`,
+        name: c.name,
+        group: c.group || "IPTV Direct",
+        isAdult: adult,
+        providerId: `iptv:${src.id}`,
+        providerLabel: label,
+        url: `https://kibangoutv.online/live/play/${tokPref}:${src.id}:${c.key}`
+      });
+    }
+  }
+
+  for (const lf of [
+    { rel: "kibangou-addon/catalog/live/canal_congo.json", label: "Canal+ Congo" },
+    { rel: "kibangou-addon/catalog/live/local_channels.json", label: "Chaînes Locales" },
+    { rel: "kibangou-addon/catalog/live/bein.json", label: "beIN & DAZN" }
+  ]) {
+    try {
+      const p = path.join(process.cwd(), lf.rel);
+      if (!fs.existsSync(p)) continue;
+      const d = JSON.parse(fs.readFileSync(p, "utf8"));
+      for (const it of Array.isArray(d?.items) ? d.items : []) {
+        if (!it?.id || !it?.name) continue;
+        pushChan({
+          id: String(it.id),
+          name: it.name,
+          group: it.category || it.group || lf.label,
+          providerId: "local",
+          providerLabel: `Local · ${lf.label}`,
+          url: it.url || ""
+        });
+      }
+    } catch {}
+  }
+
+  const seenIds = new Set(allPool.map((c) => c.id));
+  for (const h of Array.isArray(healthRaw?.channels) ? healthRaw.channels : []) {
+    if (!h?.id || seenIds.has(h.id) || String(h.id).startsWith("iptv")) continue;
+    seenIds.add(h.id);
+    const isAdult = h.source === "adult" || isAdultIptvContent(h.name, h.group);
+    pushChan({
+      id: h.id,
+      name: h.name || h.id,
+      group: h.group || (isAdult ? "Adulte +18" : "EasyPlay Live"),
+      isAdult,
+      providerId: isAdult ? "adult" : "easyplay",
+      providerLabel: isAdult ? "Addon Adulte +18" : "EasyPlay Live",
+      url: h.url || ""
+    });
+  }
+
+  const groupsMap = new Map();
+  for (const ch of allPool) {
+    const canon = normalizeDuplicateChannelName(ch.name);
+    if (!canon || canon.length < 2) continue;
+    const gKey = ch.isAdult ? `adult:${canon}` : canon;
+    let grp = groupsMap.get(gKey);
+    if (!grp) {
+      grp = { key: gKey, canonicalName: canon.toUpperCase(), items: [] };
+      groupsMap.set(gKey, grp);
+    }
+    grp.items.push(ch);
+  }
+
+  const q = String(searchQuery || "").trim().toLowerCase();
+  const duplicateGroups = [];
+  let totalDeadInDuplicates = 0;
+
+  for (const grp of groupsMap.values()) {
+    const activeItems = grp.items.filter((x) => x.status !== "disabled");
+    if (activeItems.length < 2 && !(mode === "with_disabled" && grp.items.length >= 2)) continue;
+
+    grp.items.sort((a, b) => b.qualityScore - a.qualityScore);
+    const deadCount = grp.items.filter((x) => x.status === "dead").length;
+    const onlineCount = grp.items.filter((x) => x.status === "online").length;
+    const untestedCount = grp.items.filter((x) => x.status === "untested").length;
+    totalDeadInDuplicates += deadCount;
+
+    if (mode === "dead_dups" && deadCount === 0) continue;
+    if (q && !grp.canonicalName.toLowerCase().includes(q) && !grp.items.some((i) => `${i.name} ${i.group}`.toLowerCase().includes(q))) {
+      continue;
+    }
+
+    const bestCandidate = grp.items.find((x) => x.status !== "dead" && x.status !== "disabled") || grp.items[0];
+    duplicateGroups.push({
+      key: grp.key,
+      canonicalName: grp.canonicalName,
+      count: grp.items.length,
+      onlineCount,
+      deadCount,
+      untestedCount,
+      recommendedKeepId: bestCandidate?.id || "",
+      items: grp.items
+    });
+  }
+
+  duplicateGroups.sort((a, b) => (b.deadCount - a.deadCount) || (b.count - a.count) || a.canonicalName.localeCompare(b.canonicalName, "fr"));
+
+  const safePerPage = Math.max(5, Math.min(50, Number(perPage) || 20));
+  const totalPages = Math.max(1, Math.ceil(duplicateGroups.length / safePerPage));
+  const safePage = Math.max(1, Math.min(totalPages, Number(page) || 1));
+  const start = (safePage - 1) * safePerPage;
+
+  return {
+    totalChannelsChecked: allPool.length,
+    totalDuplicateGroups: duplicateGroups.length,
+    totalDuplicateCopies: duplicateGroups.reduce((acc, g) => acc + g.count, 0),
+    totalDeadInDuplicates,
+    page: safePage,
+    perPage: safePerPage,
+    totalPages,
+    groups: duplicateGroups.slice(start, start + safePerPage)
+  };
+}

@@ -23557,6 +23557,195 @@
           window.__kibObserveHomeImages?.(sec);
         } catch {}
       }
+      function compressImageForFinder(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Impossible de lire le fichier image.'));
+          reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Image invalide ou corrompue.'));
+            img.onload = () => {
+              const maxSide = 768;
+              let w = img.naturalWidth || img.width || 640;
+              let h = img.naturalHeight || img.height || 480;
+              if (w > maxSide || h > maxSide) {
+                if (w >= h) { h = Math.round((h * maxSide) / w); w = maxSide; }
+                else { w = Math.round((w * maxSide) / h); h = maxSide; }
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.max(1, w);
+              canvas.height = Math.max(1, h);
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+              const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+              resolve({ dataUrl, mimeType: 'image/jpeg', filename: file.name || '' });
+            };
+            img.src = String(reader.result || '');
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function ensureSmartFinderPanel(activeView) {
+        if (!activeView || !location.hash.startsWith('#/search')) return;
+        if (activeView.querySelector('#kib-smart-finder-panel')) return;
+
+        const panel = document.createElement('section');
+        panel.id = 'kib-smart-finder-panel';
+        panel.style.cssText = 'margin:10px 16px 14px;padding:14px 16px;border-radius:14px;border:1px solid rgba(255,255,255,0.1);background:rgba(16,22,30,0.92);display:flex;flex-direction:column;gap:12px;';
+        panel.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div>
+              <div style="font-size:0.95rem;font-weight:800;color:#F8FAFC;">Titre oublié ? Recherche par Image, Scène ou Voix</div>
+              <div style="font-size:0.78rem;color:#94A3B8;">Importez une capture d'écran du film ou décrivez une scène, la voix ou le nom approximatif d'un acteur.</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <label for="kib-smart-img-input" style="padding:7px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.06);color:#F8FAFC;font-size:0.8rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
+                <span>📷 Image / Capture</span>
+              </label>
+              <input type="file" id="kib-smart-img-input" accept="image/*" style="display:none;">
+              <button type="button" id="kib-smart-voice-btn" style="padding:7px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.06);color:#F8FAFC;font-size:0.8rem;font-weight:700;cursor:pointer;">🎤 Dicter</button>
+            </div>
+          </div>
+
+          <div id="kib-smart-img-preview" style="display:none;align-items:center;gap:12px;padding:8px 10px;border-radius:10px;background:#0B0F14;border:1px solid rgba(255,255,255,0.08);">
+            <img id="kib-smart-thumb" alt="Aperçu capture" style="width:76px;height:52px;object-fit:cover;border-radius:7px;">
+            <div style="flex:1;min-width:0;font-size:0.78rem;color:#CBD5E1;" id="kib-smart-img-meta">Capture prête</div>
+            <button type="button" id="kib-smart-img-clear" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(239,68,68,0.4);background:rgba(239,68,68,0.12);color:#FCA5A5;font-size:0.76rem;font-weight:700;cursor:pointer;">Retirer</button>
+          </div>
+
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:stretch;">
+            <textarea id="kib-smart-desc" rows="2" placeholder="Ex : Un garçon oublié seul chez lui à Noël qui piège deux cambrioleurs, ou film d'action avec Denzel Washington en garde du corps..." style="flex:1;min-width:220px;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#0B0F14;color:#F8FAFC;font-size:0.85rem;resize:vertical;outline:none;font-family:inherit;"></textarea>
+            <button type="button" id="kib-smart-go-btn" style="padding:10px 18px;border-radius:10px;border:none;background:#E50914;color:#fff;font-size:0.85rem;font-weight:800;cursor:pointer;white-space:nowrap;">Identifier le film</button>
+          </div>
+
+          <div id="kib-smart-status" style="display:none;font-size:0.82rem;color:#CBD5E1;"></div>
+          <div id="kib-smart-results" class="kib-mv-row" style="display:none;"></div>
+        `;
+
+        const anchor = activeView.querySelector('.search-big');
+        if (anchor && anchor.parentNode) anchor.after(panel);
+        else activeView.prepend(panel);
+
+        let attachedImg = null;
+        const imgInput = panel.querySelector('#kib-smart-img-input');
+        const prevBox = panel.querySelector('#kib-smart-img-preview');
+        const thumbImg = panel.querySelector('#kib-smart-thumb');
+        const imgMeta = panel.querySelector('#kib-smart-img-meta');
+        const descEl = panel.querySelector('#kib-smart-desc');
+        const statusEl = panel.querySelector('#kib-smart-status');
+        const resGrid = panel.querySelector('#kib-smart-results');
+        const goBtn = panel.querySelector('#kib-smart-go-btn');
+        const voiceBtn = panel.querySelector('#kib-smart-voice-btn');
+
+        imgInput.onchange = async () => {
+          const file = imgInput.files && imgInput.files[0];
+          if (!file) return;
+          try {
+            attachedImg = await compressImageForFinder(file);
+            thumbImg.src = attachedImg.dataUrl;
+            imgMeta.textContent = `${file.name || 'Capture'} · prête pour l'analyse`;
+            prevBox.style.display = 'flex';
+          } catch (err) {
+            statusEl.style.display = 'block';
+            statusEl.style.color = '#FCA5A5';
+            statusEl.textContent = err?.message || 'Image refusée.';
+          }
+        };
+
+        panel.querySelector('#kib-smart-img-clear').onclick = () => {
+          attachedImg = null;
+          imgInput.value = '';
+          prevBox.style.display = 'none';
+        };
+
+        voiceBtn.onclick = () => {
+          const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (!SR) {
+            statusEl.style.display = 'block';
+            statusEl.style.color = '#FCD34D';
+            statusEl.textContent = 'Dictée vocale non supportée sur ce navigateur — saisissez la description au clavier.';
+            return;
+          }
+          const rec = new SR();
+          rec.lang = 'fr-FR';
+          rec.interimResults = false;
+          voiceBtn.textContent = '🔴 Écoute…';
+          rec.onresult = (e) => {
+            const spoken = e?.results?.[0]?.[0]?.transcript || '';
+            if (spoken) descEl.value = (descEl.value ? `${descEl.value} ${spoken}` : spoken).trim();
+          };
+          rec.onend = () => { voiceBtn.textContent = '🎤 Dicter'; };
+          rec.onerror = () => { voiceBtn.textContent = '🎤 Dicter'; };
+          try { rec.start(); } catch { voiceBtn.textContent = '🎤 Dicter'; }
+        };
+
+        goBtn.onclick = async () => {
+          const description = (descEl.value || '').trim();
+          if (!description && !attachedImg) {
+            statusEl.style.display = 'block';
+            statusEl.style.color = '#FCD34D';
+            statusEl.textContent = 'Ajoutez une image/capture ou décrivez une scène pour lancer la recherche.';
+            return;
+          }
+          goBtn.disabled = true;
+          goBtn.textContent = 'Analyse en cours…';
+          statusEl.style.display = 'block';
+          statusEl.style.color = '#94A3B8';
+          statusEl.textContent = attachedImg ? 'Analyse visuelle de la capture et recherche dans le catalogue…' : 'Analyse sémantique de la scène, acteurs & synopsis…';
+          resGrid.style.display = 'none';
+          resGrid.innerHTML = '';
+
+          try {
+            const isKids = typeof window.__kibIsKidsProfile === 'function' && window.__kibIsKidsProfile();
+            const r = await fetch('/api/movibox?action=smart_search', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                description,
+                imageBase64: attachedImg?.dataUrl || '',
+                mimeType: attachedImg?.mimeType || '',
+                filenameHint: attachedImg?.filename || '',
+                isKids
+              })
+            });
+            const data = await r.json().catch(() => ({}));
+            if (!r.ok || !data.ok) {
+              statusEl.style.color = '#FCA5A5';
+              statusEl.textContent = data?.error || 'Impossible de lancer cette recherche.';
+              return;
+            }
+            const hints = data.identifiedHints || {};
+            const extraBits = [
+              ...(hints.actors || []).map((a) => `Acteur : ${a}`),
+              ...(hints.year ? [`Année : ${hints.year}`] : [])
+            ];
+            statusEl.style.color = '#E2E8F0';
+            statusEl.textContent = `${data.explanationFr || ''}${extraBits.length ? ` (${extraBits.join(' · ')})` : ''}`;
+
+            const items = Array.isArray(data.items) ? data.items : [];
+            if (items.length > 0) {
+              resGrid.innerHTML = items.map((it) => {
+                const rawTitle = String(it.title || it.name || 'Sans titre');
+                const safeTitle = rawTitle.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                const t = it.type === 'series' ? 'series' : 'video';
+                const href = `#/item/kibangou-direct/${t}/${encodeURIComponent(it.id)}`;
+                const poster = String(it.cover || it.images?.poster || '/logo.webp').replace(/"/g, '&quot;');
+                const reason = String(it.matchReason || '').replace(/</g, '&lt;');
+                return `<a class="kib-mv-card" href="${href}"><div class="kib-mv-poster-box"><img src="${poster}" alt="${safeTitle}" loading="lazy" onerror="this.src='/logo.webp'" />${reason ? `<span class="kib-mv-lang-badge">${reason}</span>` : ''}</div><div class="kib-mv-card-title">${safeTitle}</div></a>`;
+              }).join('');
+              resGrid.style.display = 'flex';
+            }
+          } catch {
+            statusEl.style.color = '#FCA5A5';
+            statusEl.textContent = 'Erreur réseau durant l\'identification.';
+          } finally {
+            goBtn.disabled = false;
+            goBtn.textContent = 'Identifier le film';
+          }
+        };
+      }
+
       function scheduleSearchCheck() {
         if (!location.hash.startsWith('#/search')) {
           lastSearchInjected = '';
@@ -23566,7 +23755,8 @@
         }
         const activeView = document.querySelector('.cached-view.view-active');
         if (!activeView) return;
-        const inputEl = activeView.querySelector('input[type="search"], input[type="text"]');
+        ensureSmartFinderPanel(activeView);
+        const inputEl = activeView.querySelector('.search-big input, input[type="search"]');
         const qParam = new URLSearchParams(location.hash.split('?')[1] || '').get('q') || '';
         const query = (inputEl?.value || qParam || '').trim();
         if (!query || query.length < 2) return;
@@ -23578,14 +23768,14 @@
         searchDebounceTimer = setTimeout(() => {
           searchDebounceTimer = null;
           const nowView = document.querySelector('.cached-view.view-active');
-          const nowInput = nowView?.querySelector('input[type="search"], input[type="text"]');
+          const nowInput = nowView?.querySelector('.search-big input, input[type="search"]');
           const nowParam = new URLSearchParams(location.hash.split('?')[1] || '').get('q') || '';
           const finalQ = (nowInput?.value || nowParam || '').trim();
           if (finalQ.length >= 2) runMoviboxSearchInject(finalQ, nowView);
         }, 380);
       }
       document.addEventListener('input', (ev) => {
-        if (location.hash.startsWith('#/search') && ev.target instanceof HTMLInputElement) {
+        if (location.hash.startsWith('#/search') && ev.target instanceof HTMLInputElement && !ev.target.closest('#kib-smart-finder-panel')) {
           scheduleSearchCheck();
         }
       }, true);

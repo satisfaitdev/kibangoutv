@@ -680,9 +680,31 @@ async function syncViaXtreamApi(sourceObj, creds, opts = {}) {
   const vodCatMap = new Map(catsTree.vod.map((c) => [c.category_id, c.category_name]));
   const serCatMap = new Map(catsTree.series.map((c) => [c.category_id, c.category_name]));
 
-  const targetLiveCats = fullScan ? liveEligible : liveEligible.slice(0, Number(opts.maxLiveCats) || 85);
-  const targetVodCats = fullScan ? vodEligible : vodEligible.slice(0, Number(opts.maxVodCats) || 24);
-  const targetSeriesCats = fullScan ? seriesEligible : seriesEligible.slice(0, Number(opts.maxSeriesCats) || 20);
+  const pickInitialCats = (eligibleList, maxCount) => {
+    if (fullScan) return eligibleList;
+    const picked = [];
+    const seenCid = new Set();
+    if (includeAdult) {
+      for (const c of eligibleList) {
+        if (c.isAdult && !seenCid.has(c.category_id)) {
+          seenCid.add(c.category_id);
+          picked.push(c);
+        }
+      }
+    }
+    for (const c of eligibleList) {
+      if (picked.length >= maxCount && !c.isAdult) break;
+      if (!seenCid.has(c.category_id)) {
+        seenCid.add(c.category_id);
+        picked.push(c);
+      }
+    }
+    return picked;
+  };
+
+  const targetLiveCats = pickInitialCats(liveEligible, Number(opts.maxLiveCats) || 85);
+  const targetVodCats = pickInitialCats(vodEligible, Number(opts.maxVodCats) || 28);
+  const targetSeriesCats = pickInitialCats(seriesEligible, Number(opts.maxSeriesCats) || 22);
 
   const conc = fullScan ? 10 : 8;
   const liveCrawl = await crawlXtreamCategoriesBatch({
@@ -1370,6 +1392,53 @@ export async function queryActiveCustomIptvVodCatalog({
     nextOffset,
     categories: [...categoryNames]
   };
+}
+
+export async function removeChannelsFromIptvCache(channelIds = []) {
+  const bySource = new Map();
+  for (const cid of Array.isArray(channelIds) ? channelIds : []) {
+    const s = String(cid || "").trim();
+    if (!s.startsWith("iptv:")) continue;
+    const parts = s.split(":");
+    const srcId = parts[1];
+    const chKey = parts.slice(2).join(":");
+    if (!srcId || !chKey) continue;
+    if (!bySource.has(srcId)) bySource.set(srcId, new Set());
+    bySource.get(srcId).add(chKey);
+  }
+  if (bySource.size === 0) return 0;
+
+  const sources = await listIptvSourcesRaw();
+  let removed = 0;
+  let sourcesDirty = false;
+  for (const [srcId, keySet] of bySource.entries()) {
+    const src = sources.find((x) => x.id === srcId);
+    const cache = memChannelsBySource.get(srcId) || readDiskLiveCache(srcId);
+    if (cache && Array.isArray(cache.channels)) {
+      const before = cache.channels.length;
+      cache.channels = cache.channels.filter((c) => !keySet.has(c.key));
+      removed += Math.max(0, before - cache.channels.length);
+      memChannelsBySource.set(srcId, cache);
+      writeDiskLiveCache(srcId, cache);
+      if (src) {
+        src.stats = {
+          ...(src.stats || {}),
+          totalChannels: cache.channels.length,
+          totalAdultLive: cache.channels.reduce((acc, c) => acc + (c?.isAdult ? 1 : 0), 0)
+        };
+        sourcesDirty = true;
+      }
+    }
+    const kvCached = await storeGet(`${KEY_IPTV_CHANNELS_CACHE_PREFIX}${srcId}`, null);
+    if (kvCached && Array.isArray(kvCached.channels)) {
+      kvCached.channels = kvCached.channels.filter((c) => !keySet.has(c.key));
+      await storeSet(`${KEY_IPTV_CHANNELS_CACHE_PREFIX}${srcId}`, kvCached);
+    }
+  }
+  if (sourcesDirty) {
+    await saveIptvSourcesRaw(sources);
+  }
+  return removed;
 }
 
 export async function getPlatformIptvTotals() {

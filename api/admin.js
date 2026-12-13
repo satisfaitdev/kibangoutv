@@ -31,10 +31,12 @@ import {
 import {
   getUnifiedProvidersOverview,
   queryAdminChannelsAndCategories,
+  queryAdminDuplicateChannels,
   setProviderEnabled,
   updateCategoryConfig
 } from "./_providers.js";
 import { buildAdultLiveChannelsCatalog, getMovieboxTokenStatus, resolveMoviboxLiveChannel, saveMovieboxToken } from "./_movibox.js";
+import { getVisionAiStatusForAdmin, saveVisionAiConfig } from "./_ai_search.js";
 import { fetchEasyplayLiveCatalog, resolveEasyplayStream } from "./easyplay.js";
 import { resolveVavooWithCache } from "./_sources.js";
 import {
@@ -46,6 +48,7 @@ import {
   listIptvSourcesRaw,
   parseCustomIptvMediaId,
   probeRawStreamEndpoint,
+  removeChannelsFromIptvCache,
   resolveCustomIptvChannel,
   resolveCustomIptvMediaSources,
   sanitizeIptvSourceForAdmin,
@@ -106,10 +109,12 @@ const GET_ACTION_PERMISSIONS = Object.freeze({
   ad_network: "ads:read",
   ads: "ads:read",
   moviebox_token: "providers:read",
+  vision_ai_status: "providers:read",
   channel_health: "catalog:read",
   iptv_sources: "providers:read",
   providers_overview: "providers:read",
   channels_directory: "catalog:read",
+  channel_duplicates: "catalog:read",
   trending_radar: "radar:read",
   store_health: "dashboard:read",
   audit_logs: "security:read",
@@ -131,6 +136,7 @@ const POST_ACTION_PERMISSIONS = Object.freeze({
   toggle_ads: "ads:write",
   ad_network_save: "ads:write",
   moviebox_token_save: "secrets:write",
+  vision_ai_save: "secrets:write",
   plan_save: "plans:write",
   plan_delete: "plans:write",
   promo_save: "plans:write",
@@ -145,6 +151,7 @@ const POST_ACTION_PERMISSIONS = Object.freeze({
   trending_broadcast: "radar:write",
   trending_notif_delete: "radar:write",
   channel_test_single: "channels:test",
+  channel_duplicates_test: "channels:test",
   channel_health_scan: "channels:test",
   channel_health_action: "channels:clean",
   fraud_review: "security:write",
@@ -156,7 +163,8 @@ const POST_ACTION_PERMISSIONS = Object.freeze({
 const CRITICAL_CONFIRM_ACTIONS = new Set([
   "user_delete",
   "admin_account_delete",
-  "moviebox_token_save"
+  "moviebox_token_save",
+  "vision_ai_save"
 ]);
 
 export async function OPTIONS(request) {
@@ -235,6 +243,17 @@ export async function GET(request) {
     return Response.json({ ok: true, ...dir }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
+  if (action === "channel_duplicates") {
+    const dups = await queryAdminDuplicateChannels({
+      providerFilter: url.searchParams.get("provider") || "all",
+      mode: url.searchParams.get("mode") || "all",
+      searchQuery: url.searchParams.get("q") || "",
+      page: Number(url.searchParams.get("page") || 1),
+      perPage: Number(url.searchParams.get("perPage") || 20)
+    });
+    return Response.json({ ok: true, ...dups }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
+  }
+
   if (action === "security_overview") {
     const [sessionsMap, fraudList, auditLogs] = await Promise.all([
       readJson(KEY_ADMIN_SESSIONS, {}),
@@ -302,6 +321,11 @@ export async function GET(request) {
   if (action === "moviebox_token") {
     const tokenStatus = await getMovieboxTokenStatus();
     return Response.json({ tokenStatus }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
+  }
+
+  if (action === "vision_ai_status") {
+    const visionStatus = await getVisionAiStatusForAdmin();
+    return Response.json({ ok: true, visionStatus }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
   if (action === "channel_health") {
@@ -814,6 +838,15 @@ export async function POST(request) {
     }
   }
 
+  if (action === "vision_ai_save") {
+    try {
+      const visionStatus = await saveVisionAiConfig({ apiKey: body.apiKey, provider: body.provider });
+      return Response.json({ ok: true, visionStatus }, { status: 200, headers: cors });
+    } catch (err) {
+      return Response.json({ error: String(err.message || err) }, { status: 400, headers: cors });
+    }
+  }
+
   if (action === "plan_save") {
     const plansMap = await getDynamicPlansMap();
     const rawId = String(body.id || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "_").slice(0, 40);
@@ -1213,6 +1246,114 @@ export async function POST(request) {
     return Response.json({ ok: status === "online", id: chId, status, reason, latencyMs, playPreviewUrl }, { status: 200, headers: cors });
   }
 
+  if (action === "channel_duplicates_test") {
+    const rawItems = Array.isArray(body.items) ? body.items.slice(0, 16) : [];
+    if (rawItems.length === 0) {
+      return Response.json({ ok: false, error: "Aucune chaîne à tester." }, { status: 400, headers: cors });
+    }
+    const [reportRaw, iptvSources] = await Promise.all([
+      readJson(KEY_CHANNEL_HEALTH, { scannedAt: 0, total: 0, onlineCount: 0, deadCount: 0, channels: [] }),
+      listIptvSourcesRaw()
+    ]);
+    const list = Array.isArray(reportRaw?.channels) ? [...reportRaw.channels] : [];
+    const results = [];
+
+    // Probe sequentially to protect 1-connection IPTV lines from upstream temp-ban
+    for (const item of rawItems) {
+      const chId = String(item?.id || "").trim();
+      if (!chId) continue;
+      const started = Date.now();
+      let status = "dead";
+      let reason = "Flux hors ligne";
+      let playPreviewUrl = "";
+      try {
+        if (chId.startsWith("iptv:")) {
+          const parts = chId.split(":");
+          const srcId = parts[1] || "";
+          const cKey = parts.slice(2).join(":");
+          const r = await resolveCustomIptvChannel(srcId, cKey, { probeOnly: false });
+          status = r?.ok ? "online" : "dead";
+          reason = r?.ok ? `OK (${r.streamFormat || "hls"})` : (r?.error || "Flux IPTV hors ligne");
+          playPreviewUrl = r?.url || "";
+        } else if (String(item.url || "").startsWith("movibox-live:")) {
+          const rk = String(item.url).slice("movibox-live:".length);
+          const r = await resolveMoviboxLiveChannel(rk);
+          status = r?.url ? "online" : "dead";
+          reason = r?.url ? `OK (${r.streamFormat || "video"})` : "Source +18 hors ligne";
+          playPreviewUrl = r?.url || "";
+        } else if (String(item.url || "").includes("vavoo") || String(item.url || "").includes("/live/play/")) {
+          const vr = await resolveVavooWithCache(`https://vavoo.top/live/resolve?url=${encodeURIComponent(item.url)}`, { isLive: true, bypassCache: true });
+          if (vr.status >= 200 && vr.status < 300 && vr.data?.url) {
+            const p = await probeRawStreamEndpoint(vr.data.url, vr.data.headers?.["User-Agent"] || "", 3800);
+            status = p.ok ? "online" : "dead";
+            reason = p.ok ? p.reason : `Vavoo résolu mais flux mort (${p.reason})`;
+            playPreviewUrl = p.ok ? `/api/stream?u=${encodeURIComponent(p.finalUrl || vr.data.url)}` : "";
+          } else {
+            reason = `Résolution échouée (HTTP ${vr.status})`;
+          }
+        } else if (/^https?:\/\/.+\.(m3u8|ts)/i.test(String(item.url || ""))) {
+          const p = await probeRawStreamEndpoint(item.url, "", 3800);
+          status = p.ok ? "online" : "dead";
+          reason = p.reason;
+          playPreviewUrl = p.ok ? `/api/stream?u=${encodeURIComponent(p.finalUrl || item.url)}` : "";
+        } else {
+          const r = await resolveEasyplayStream({
+            xtreamId: chId.replace(/^xtream:/i, ""),
+            name: item.name || "",
+            group: item.group || "Live TV",
+            allowFallback: false
+          });
+          status = r?.ok ? "online" : "dead";
+          reason = r?.ok ? `OK (${r.streamFormat || "hls"})` : (r?.error || "Hors ligne");
+          playPreviewUrl = r?.streamUrl || "";
+        }
+      } catch (err) {
+        status = "dead";
+        reason = String(err?.message || "Erreur test").slice(0, 70);
+      }
+
+      const latencyMs = Date.now() - started;
+      const rec = {
+        id: chId,
+        name: String(item.name || chId),
+        group: String(item.group || "Live TV"),
+        source: String(item.providerId || "live"),
+        url: String(item.url || ""),
+        status,
+        reason,
+        latencyMs,
+        checkedAt: Date.now()
+      };
+      const existingIdx = list.findIndex((x) => x && x.id === chId);
+      if (existingIdx >= 0) list[existingIdx] = { ...list[existingIdx], ...rec };
+      else list.unshift(rec);
+      results.push({ ...rec, playPreviewUrl });
+    }
+
+    for (const src of iptvSources) {
+      const prefix = `iptv:${src.id}:`;
+      const srcScanned = list.filter((c) => String(c.id || "").startsWith(prefix));
+      if (srcScanned.length > 0) {
+        src.stats = {
+          ...(src.stats || {}),
+          onlineCount: srcScanned.filter((c) => c.status === "online").length,
+          deadCount: srcScanned.filter((c) => c.status === "dead").length,
+          lastScanAt: Date.now()
+        };
+      }
+    }
+    await Promise.all([
+      saveIptvSourcesRaw(iptvSources),
+      writeJson(KEY_CHANNEL_HEALTH, {
+        ...reportRaw,
+        scannedAt: Date.now(),
+        total: list.length,
+        channels: list
+      })
+    ]);
+    return Response.json({ ok: true, results }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
+  }
+
   if (action === "channel_health_scan") {
     const rawSource = String(body.source || "easyplay").trim();
     const source = rawSource.toLowerCase();
@@ -1509,6 +1650,47 @@ export async function POST(request) {
       }
       await Promise.all([writeJson(KEY_DISABLED_CHANNELS, {}), writeJson(KEY_CHANNEL_HEALTH, { ...report, channels: list })]);
       return Response.json({ ok: true, restoredCount }, { status: 200, headers: cors });
+    }
+
+    if (mode === "keep_best_clean_dups") {
+      const keepId = String(body.keepId || "").trim();
+      const dropIds = Array.isArray(body.dropIds) ? body.dropIds.map((x) => String(x || "").trim()).filter(Boolean) : [];
+      const hardDelete = Boolean(body.hardDelete);
+      if (keepId) {
+        delete dis[keepId];
+        for (const ch of list) {
+          if (ch && ch.id === keepId) { ch.decision = "kept"; ch.kept = true; }
+        }
+      }
+      let cleanedCount = 0;
+      for (const did of dropIds) {
+        if (did === keepId) continue;
+        dis[did] = { id: did, name: "", group: "", deletedAt: Date.now() };
+        for (const ch of list) {
+          if (ch && ch.id === did) { ch.decision = "deleted"; ch.kept = false; }
+        }
+        cleanedCount++;
+      }
+      if (hardDelete && dropIds.length > 0) {
+        await removeChannelsFromIptvCache(dropIds.filter((d) => d !== keepId));
+      }
+      await Promise.all([writeJson(KEY_DISABLED_CHANNELS, dis), writeJson(KEY_CHANNEL_HEALTH, { ...report, channels: list })]);
+      return Response.json({ ok: true, keepId, cleanedCount, hardDelete }, { status: 200, headers: cors });
+    }
+
+    if (mode === "hard_delete") {
+      const ids = Array.isArray(body.ids) ? body.ids.map((x) => String(x || "").trim()).filter(Boolean) : (chId ? [chId] : []);
+      if (ids.length === 0) return Response.json({ error: "Identifiant chaîne requis." }, { status: 400, headers: cors });
+      for (const idItem of ids) {
+        dis[idItem] = { id: idItem, name: String(body.name || ""), group: String(body.group || ""), deletedAt: Date.now() };
+      }
+      const nextList = list.filter((ch) => !ch || !ids.includes(ch.id));
+      const removedFromCache = await removeChannelsFromIptvCache(ids);
+      await Promise.all([
+        writeJson(KEY_DISABLED_CHANNELS, dis),
+        writeJson(KEY_CHANNEL_HEALTH, { ...report, channels: nextList })
+      ]);
+      return Response.json({ ok: true, mode, removedCount: ids.length, removedFromCache }, { status: 200, headers: cors });
     }
 
     if (!chId) return Response.json({ error: "Identifiant chaîne requis." }, { status: 400, headers: cors });

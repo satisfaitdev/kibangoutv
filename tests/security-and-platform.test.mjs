@@ -602,4 +602,134 @@ if (savedIptvList.some((s) => s.id === "src_liondns_1")) {
 }
 pass("Full IPTV 20k+ Live / 200k+ VOD & Series / Adult +18 strict isolation & AES-GCM sealed stream URLs");
 
+// ─── 11. Visual/Descriptive Smart Search & Duplicate Channels Scanner/Tester ───
+const aiSearchMod = await import("../api/_ai_search.js");
+const moviboxMod = await import("../api/movibox.js");
+
+// Reject non-image magic bytes (e.g., HTML masquerading as JPEG)
+const fakeHtmlBase64 = Buffer.from("<html><body>bad</body></html>", "utf8").toString("base64");
+assert.throws(
+  () => aiSearchMod.validateUploadedImagePayload(fakeHtmlBase64, "image/jpeg"),
+  /Format d'image invalide|Signature binaire de l'image invalide|non autorisé/i,
+  "Invalid image magic bytes must be rejected"
+);
+
+// Accept valid JPEG SOI magic header (FF D8 FF E0)
+const validJpegBase64 = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]).toString("base64");
+const validatedImg = aiSearchMod.validateUploadedImagePayload(validJpegBase64, "image/jpeg");
+assert.equal(validatedImg.mimeType, "image/jpeg");
+assert.ok(validatedImg.byteLength >= 10);
+
+// Test movibox POST smart_search handler + invalid image rejection + valid description response
+function callNodeApiHandler(modHandler, { method = "POST", url, body = null, headers = {} }) {
+  return new Promise((resolve, reject) => {
+    const resHeaders = {};
+    let statusCode = 200;
+    const res = {
+      setHeader(k, v) { resHeaders[String(k).toLowerCase()] = v; },
+      status(code) { statusCode = code; return res; },
+      json(obj) { resolve({ status: statusCode, headers: resHeaders, json: obj, text: JSON.stringify(obj) }); return res; },
+      send(txt) { resolve({ status: statusCode, headers: resHeaders, text: String(txt || "") }); return res; },
+      end() { resolve({ status: statusCode, headers: resHeaders, text: "" }); return res; }
+    };
+    const u = new URL(url, "https://kibangoutv.online");
+    const query = Object.fromEntries(u.searchParams.entries());
+    const req = { method, url: u.pathname + u.search, query, headers, body };
+    Promise.resolve(modHandler(req, res)).catch(reject);
+  });
+}
+
+const badImgApiRes = await callNodeApiHandler(moviboxMod.default, {
+  method: "POST",
+  url: "https://kibangoutv.online/api/movibox?action=smart_search",
+  headers: { "x-forwarded-for": "198.51.100.222" },
+  body: { imageBase64: fakeHtmlBase64, mimeType: "image/jpeg", description: "test" }
+});
+assert.equal(badImgApiRes.status, 400, "smart_search rejects fake image payload with 400");
+
+const smartDescRes = await callNodeApiHandler(moviboxMod.default, {
+  method: "POST",
+  url: "https://kibangoutv.online/api/movibox?action=smart_search",
+  headers: { "x-forwarded-for": "198.51.100.223" },
+  body: { description: "Spider Man super heros araignee New York", isKids: true }
+});
+assert.equal(smartDescRes.status, 200, `smart_search failed: ${smartDescRes.text}`);
+assert.equal(smartDescRes.json?.ok, true);
+assert.ok(typeof smartDescRes.json?.explanationFr === "string" && smartDescRes.json.explanationFr.length > 5);
+assert.ok(Array.isArray(smartDescRes.json?.items));
+assert.equal(smartDescRes.json.items.some((x) => x.isAdult || /adult/i.test(x.id || "")), false, "Kids smart_search never returns adult content");
+
+// Duplicate channel normalization & Admin RBAC for duplicate testing & vision key protection
+assert.equal(
+  providersMod.normalizeDuplicateChannelName("[FR] CANAL+ SPORT 1 FHD"),
+  providersMod.normalizeDuplicateChannelName("FR| Canal Plus Sport 1 (Backup)"),
+  "Duplicate channel normalizer unifies prefix, quality & Plus/+ variants"
+);
+const dupScan = await providersMod.queryAdminDuplicateChannels({ mode: "all", page: 1, perPage: 20 });
+assert.equal(typeof dupScan.totalChannelsChecked, "number");
+assert.ok(Array.isArray(dupScan.groups) && dupScan.totalDuplicateGroups >= 0);
+
+// Admin duplicate & Vision endpoints enforce strict RBAC & critical confirm
+const unauthDup = await callFetchRoute(adminMod, {
+  method: "GET",
+  url: "https://kibangoutv.online/api/admin?action=channel_duplicates"
+});
+assert.equal(unauthDup.status, 401, "Unauthenticated channel_duplicates rejected with 401");
+
+const origNodeEnv2 = process.env.NODE_ENV;
+const origAuthSecret2 = process.env.AUTH_SECRET;
+process.env.NODE_ENV = "production";
+process.env.AUTH_SECRET = "prod-test-secret-key-min-32-chars-0123456789abcdef";
+let catSess = null;
+let superSess = null;
+try {
+  catSess = await antibot.createAdminSession({
+    adminId: "adm_cat_1",
+    email: "cat@kibangoutv.online",
+    name: "Catalog Mgr",
+    role: "catalog_manager"
+  });
+  superSess = await antibot.createAdminSession({
+    adminId: "adm_super_1",
+    email: "super@kibangoutv.online",
+    name: "Super Admin",
+    role: "super_admin"
+  });
+  const catDupRead = await callFetchRoute(adminMod, {
+    method: "GET",
+    url: "https://admin.kibangoutv.online/api/admin?action=channel_duplicates&page=1&per_page=10",
+    headers: { cookie: `kibangou_admin=${catSess.token}` }
+  });
+  assert.equal(catDupRead.status, 200, "catalog_manager can read duplicate channel groups");
+
+  const catVisionWrite = await callFetchRoute(adminMod, {
+    method: "POST",
+    url: "https://admin.kibangoutv.online/api/admin?action=vision_ai_save",
+    headers: {
+      cookie: `kibangou_admin=${catSess.token}`,
+      "x-csrf-token": catSess.csrfToken,
+      "x-confirm-critical": "CONFIRM"
+    },
+    body: { geminiKey: "test-key" }
+  });
+  assert.equal(catVisionWrite.status, 403, "catalog_manager forbidden from writing Vision AI secrets");
+
+  const superNoConfirm = await callFetchRoute(adminMod, {
+    method: "POST",
+    url: "https://admin.kibangoutv.online/api/admin?action=vision_ai_save",
+    headers: {
+      cookie: `kibangou_admin=${superSess.token}`,
+      "x-csrf-token": superSess.csrfToken
+    },
+    body: { geminiKey: "test-key" }
+  });
+  assert.equal(superNoConfirm.status, 428, "vision_ai_save requires X-Confirm-Critical: CONFIRM");
+} finally {
+  if (catSess?.jti) await antibot.revokeAdminSession(catSess.jti).catch(() => {});
+  if (superSess?.jti) await antibot.revokeAdminSession(superSess.jti).catch(() => {});
+  process.env.NODE_ENV = origNodeEnv2 ?? "test";
+  if (origAuthSecret2 !== undefined) process.env.AUTH_SECRET = origAuthSecret2; else delete process.env.AUTH_SECRET;
+}
+pass("Visual/descriptive smart search & duplicate channel scanner/tester RBAC verified");
+
 console.log(`\nALL ${passed} SECURITY & PLATFORM CHECKS PASSED.`);

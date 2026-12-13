@@ -2319,7 +2319,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_OPTIONS(self):
         clean_path = self.path.split("?", 1)[0].rstrip("/")
-        if clean_path in ("/api/admin", "/api/auth", "/api/rewards", "/api/daily", "/api/missions", "/api/monetization", "/api/telemetry", "/api/saspay", "/api/stream", "/api/easyplay"):
+        if clean_path in ("/api/admin", "/api/auth", "/api/rewards", "/api/daily", "/api/missions", "/api/monetization", "/api/telemetry", "/api/saspay", "/api/stream", "/api/easyplay", "/api/movibox", "/api/catalog"):
             self.send_response(204)
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS, HEAD")
@@ -2360,6 +2360,35 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             "/api/saspay": "api/saspay.js",
             "/api/easyplay": "api/easyplay.js",
         }
+        if clean_path == "/api/movibox":
+            try:
+                content_length = int(self.headers.get("Content-Length", 0))
+                if content_length > 4_500_000:
+                    err_b = json.dumps({"ok": False, "error": "Image trop volumineuse."}).encode("utf-8")
+                    self.send_response(413)
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.send_header("Content-Length", str(len(err_b)))
+                    self.end_headers()
+                    self.wfile.write(err_b)
+                    return
+                body = self.rfile.read(content_length) if content_length > 0 else b"{}"
+                hdrs_dict = {k.lower(): v for k, v in self.headers.items()}
+                payload = invoke_node_bridge("express", "./api/movibox.js", method="POST", url=self.path, headers=hdrs_dict, body_bytes=body, timeout=30)
+                out_bytes = str(payload.get("body", "{}")).encode("utf-8")
+                self.send_response(int(payload.get("status", 200)))
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Content-Length", str(len(out_bytes)))
+                self.end_headers()
+                self.wfile.write(out_bytes)
+            except Exception as e:
+                err_b = json.dumps({"ok": False, "error": str(e)}).encode("utf-8")
+                self.send_response(500)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(err_b)))
+                self.end_headers()
+                self.wfile.write(err_b)
+            return
         if clean_path in web_api_post_map:
             content_length = int(self.headers.get("Content-Length", 0))
             body = self.rfile.read(content_length) if content_length > 0 else b"{}"
