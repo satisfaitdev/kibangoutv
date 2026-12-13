@@ -1109,7 +1109,9 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 if cached_m3u8 and (time.time() - cached_m3u8["ts"]) < M3U8_CACHE_TTL:
                     stream_base = parsed.path if parsed.path.startswith("/api/stream") else "/api/stream"
                     proto = (self.headers.get("X-Forwarded-Proto") or "http").split(",")[0].strip()
-                    host_hdr = self.headers.get("Host", f"localhost:{PORT}")
+                    fwd_host = (self.headers.get("X-Forwarded-Host") or "").split(",")[0].strip().lower()
+                    raw_host = self.headers.get("Host", f"localhost:{PORT}")
+                    host_hdr = fwd_host if (fwd_host == "kibangoutv.online" or fwd_host.endswith((".kibangoutv.online", ".pages.dev"))) else raw_host
                     full_stream_base = f"{proto}://{host_hdr}{stream_base}"
                     out_text = build_adaptive_m3u8(
                         cached_m3u8["text"], cached_m3u8["final_url"], full_stream_base, req_quality, bool(FFMPEG_BIN)
@@ -1211,7 +1213,9 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                                 }
                         stream_base = parsed.path if parsed.path.startswith("/api/stream") else "/api/stream"
                         proto = (self.headers.get("X-Forwarded-Proto") or "http").split(",")[0].strip()
-                        host_hdr = self.headers.get("Host", f"localhost:{PORT}")
+                        fwd_host = (self.headers.get("X-Forwarded-Host") or "").split(",")[0].strip().lower()
+                        raw_host = self.headers.get("Host", f"localhost:{PORT}")
+                        host_hdr = fwd_host if (fwd_host == "kibangoutv.online" or fwd_host.endswith((".kibangoutv.online", ".pages.dev"))) else raw_host
                         full_stream_base = f"{proto}://{host_hdr}{stream_base}"
                         can_tc = bool(FFMPEG_BIN and (want_abr or (req_quality and req_quality != "orig")))
                         if itok_val:

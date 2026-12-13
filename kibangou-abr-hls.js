@@ -687,6 +687,15 @@ export class KibangouHls extends OriginalHls {
 
       if (data.fatal) {
         if (data.type === OriginalHls.ErrorTypes.NETWORK_ERROR) {
+          const httpCode = Number(data?.response?.code || 0);
+          const isUnrecoverableHttpOrManifest =
+            [401, 402, 403, 404, 410, 426, 427].includes(httpCode) ||
+            data.details === OriginalHls.ErrorDetails.MANIFEST_LOAD_ERROR ||
+            data.details === OriginalHls.ErrorDetails.MANIFEST_PARSING_ERROR;
+          if (isUnrecoverableHttpOrManifest) {
+            this._unrecoverableError = true;
+            return;
+          }
           // Fallback contrôlé vers /api/stream si la lecture directe HTTPS a échoué (ex: CORS ou blocage amont)
           if (
             !this._directFallbackUsed &&
@@ -699,6 +708,8 @@ export class KibangouHls extends OriginalHls {
             this.loadSource(this._rawSourceUrl);
             return;
           }
+          this._networkRetryCount = (this._networkRetryCount || 0) + 1;
+          if (this._networkRetryCount > 1) return;
           this._handleBandwidthDrop("network_error");
           this.startLoad();
         } else if (data.type === OriginalHls.ErrorTypes.MEDIA_ERROR) {

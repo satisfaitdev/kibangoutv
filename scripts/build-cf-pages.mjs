@@ -215,7 +215,9 @@ function isBlockedCfVodStream(urlObj) {
       h === "hakunaymatata.com" || h.endsWith(".hakunaymatata.com") ||
       h === "aoneroom.com" || h.endsWith(".aoneroom.com") ||
       h === "themoviebox.xyz" || h.endsWith(".themoviebox.xyz") ||
-      h === "moviebox01.com" || h.endsWith(".moviebox01.com")
+      h === "moviebox01.com" || h.endsWith(".moviebox01.com") ||
+      h === "fsvid.lol" || h.endsWith(".fsvid.lol") ||
+      h.includes("uqload.")
     );
   } catch {
     return false;
@@ -352,7 +354,13 @@ export default {
       if (isNonStandardPortStream(urlObj)) {
         return forwardUpstream(request, backendOrigin, urlObj.pathname + urlObj.search);
       }
-      return forwardUpstream(request, streamOrigin, urlObj.pathname + urlObj.search);
+      try {
+        const edgeRes = await forwardUpstream(request, streamOrigin, urlObj.pathname + urlObj.search);
+        if (edgeRes.status !== 403 && edgeRes.status !== 427 && edgeRes.status < 500) {
+          return edgeRes;
+        }
+      } catch {}
+      return forwardUpstream(request, backendOrigin, urlObj.pathname + urlObj.search);
     }
     if (p.startsWith("/live2/logo")) {
       return forwardUpstream(request, streamOrigin, urlObj.pathname + urlObj.search);

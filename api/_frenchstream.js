@@ -593,10 +593,10 @@ export async function resolveFrenchStreamPlaySources(newsId, versionKey = "vff",
   }
   if (!embeds.length) return [];
 
-  // Prefer adaptive HLS hosts (premium/fsvid, vidzy) over single-file MP4 (uqload) for instant seeking & stable playback
+  // Prefer Vidzy HLS first (Edge-compatible globally), then fsvid (Render-pinned), then others/uqload
   const ordered = [
-    ...embeds.filter((e) => e.host === "premium" || e.host === "fsvid"),
     ...embeds.filter((e) => e.host === "vidzy"),
+    ...embeds.filter((e) => e.host === "premium" || e.host === "fsvid"),
     ...embeds.filter((e) => e.host !== "premium" && e.host !== "fsvid" && e.host !== "vidzy" && e.host !== "uqload"),
     ...embeds.filter((e) => e.host === "uqload")
   ].slice(0, 4);

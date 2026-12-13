@@ -4127,10 +4127,12 @@
         return (
           h === "hakunaymatata.com" || h.endsWith(".hakunaymatata.com") ||
           h === "aoneroom.com" || h.endsWith(".aoneroom.com") ||
-          h === "themoviebox.xyz" || h.endsWith(".themoviebox.xyz")
+          h === "themoviebox.xyz" || h.endsWith(".themoviebox.xyz") ||
+          h === "fsvid.lol" || h.endsWith(".fsvid.lol") ||
+          h.includes("uqload.")
         );
       } catch {
-        return /hakunaymatata\.com|aoneroom\.com|themoviebox\.xyz/i.test(String(rawUrl || ""));
+        return /hakunaymatata\.com|aoneroom\.com|themoviebox\.xyz|fsvid\.lol|uqload\./i.test(String(rawUrl || ""));
       }
     }
     function getStreamGatewayOrigin(rawTargetUrl) {
@@ -20254,11 +20256,13 @@
 
         vpState.watchdogTimer = setTimeout(() => {
           if (settled || mySeq !== vpState.requestSeq) return;
-          if (!vpState.isPlayingIntro && video.readyState < 1 && video.currentTime === 0 && !video.paused) {
+          if (vpState.isPlayingIntro) vpState.isPlayingIntro = false;
+          if (!vpState.userPaused && video.readyState < 2 && video.currentTime === 0) {
             settled = true;
+            destroyHls();
             if (typeof onFail === 'function') onFail('timeout', getPreserveTime());
           }
-        }, 22000);
+        }, 14000);
 
         const onMeta = () => {
           if (mySeq !== vpState.requestSeq) return;
@@ -20434,7 +20438,14 @@
                 hls.on(HlsCtor.Events?.ERROR || 'hlsError', (_evt, data) => {
                   if (!data || !data.fatal || mySeq !== vpState.requestSeq) return;
                   const resumeAt = getPreserveTime();
-                  if (hlsRecoverCount < 4) {
+                  const httpCode = Number(data?.response?.code || 0);
+                  const blockedOrDeadManifest =
+                    Boolean(hls._unrecoverableError) ||
+                    [401, 402, 403, 404, 410, 426, 427].includes(httpCode) ||
+                    data.details === (HlsCtor.ErrorDetails?.MANIFEST_LOAD_ERROR || 'manifestLoadError') ||
+                    data.details === (HlsCtor.ErrorDetails?.MANIFEST_PARSING_ERROR || 'manifestParsingError') ||
+                    data.details === (HlsCtor.ErrorDetails?.LEVEL_LOAD_ERROR || 'levelLoadError');
+                  if (!blockedOrDeadManifest && hlsRecoverCount < 1) {
                     hlsRecoverCount++;
                     if (data.type === 'networkError' && typeof hls.startLoad === 'function') {
                       hls.startLoad(resumeAt > 2 ? resumeAt : -1);
