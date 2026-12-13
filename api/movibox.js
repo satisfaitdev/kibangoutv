@@ -110,7 +110,7 @@ function isSafeKidSubject(s) {
 }
 
 function getLocalCategoryList(key) {
-  const local = loadLocalMovieboxIndex();
+  const local = loadLocalMovieboxIndex().filter((s) => s && s.subjectId && s.detailPath && s.hasResource !== false);
   const sortBest = (arr) => [...arr].sort((a, b) => (Number(b.imdbRatingValue) || 0) - (Number(a.imdbRatingValue) || 0));
   const safeKids = local.filter(isSafeKidSubject);
 

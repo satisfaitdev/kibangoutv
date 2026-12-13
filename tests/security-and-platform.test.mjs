@@ -746,4 +746,22 @@ const workerBuilt = fs.readFileSync(path.join(ROOT, "dist-pages/_worker.js"), "u
 assert.equal(workerBuilt.includes("kibangoutv-nine.vercel.app"), false, "CF Pages _worker.js MUST NOT hardcode dead 402 Vercel relay");
 pass("MoviBox fallback helpers & CF Worker dead-relay removal verified");
 
+// ─── 13. Real Mobile Browser browsing MUST NOT false-positive 429 on catalog ─
+antibot.resetInMemorySecurityStateForTests();
+let maxMobileLevel = 1;
+for (let m = 0; m < 65; m++) {
+  const mobReq = new Request("https://kibangoutv.online/api/catalog", {
+    headers: {
+      "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1",
+      "accept-language": "fr-FR,fr;q=0.9",
+      "cf-connecting-ip": "197.214.12.44"
+    }
+  });
+  const rMob = await antibot.evaluateBehavioralRisk(mobReq, { surface: "catalog_scrape", isMutation: false });
+  if (rMob.level > maxMobileLevel) maxMobileLevel = rMob.level;
+}
+assert.ok(maxMobileLevel < 4, `Legitimate mobile browsing must NEVER hit Level 4 ban (got level=${maxMobileLevel})`);
+antibot.resetInMemorySecurityStateForTests();
+pass("Legitimate mobile catalog browsing isolated from 429 false positives");
+
 console.log(`\nALL ${passed} SECURITY & PLATFORM CHECKS PASSED.`);

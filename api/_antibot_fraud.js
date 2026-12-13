@@ -553,11 +553,12 @@ export async function evaluateBehavioralRisk(req, {
     };
   }
 
+  const isHeadlessLike = !acceptLang || /headlesschrome|phantomjs|puppeteer|playwright|selenium/i.test(ua);
   const deltaMs = state.lastHitAt ? now - state.lastHitAt : 9999;
   state.hits += 1;
   state.lastHitAt = now;
   state.surfaceCounts[surface] = (state.surfaceCounts[surface] || 0) + 1;
-  if (deltaMs < 180) state.rapidBursts += 1;
+  if (deltaMs < (isHeadlessLike ? 180 : 60)) state.rapidBursts += 1;
   if (extraSignals.accountCreation) state.accountCreations += 1;
   if (extraSignals.rewardClaim) state.rewardClaims += 1;
 
@@ -576,12 +577,14 @@ export async function evaluateBehavioralRisk(req, {
     score += 25;
     reasons.push("headless_mutation_without_locale");
   }
-  if (state.rapidBursts >= 10) {
-    score += Math.min(45, state.rapidBursts * 3);
+  const burstThreshold = isHeadlessLike ? 10 : 28;
+  if (state.rapidBursts >= burstThreshold) {
+    score += Math.min(45, (state.rapidBursts - burstThreshold + 10) * 3);
     reasons.push("sub_180ms_automated_burst");
   }
-  if (surface === "catalog_scrape" && state.surfaceCounts[surface] > 45) {
-    score += 45;
+  const catalogLimit = isHeadlessLike ? 45 : 220;
+  if (surface === "catalog_scrape" && state.surfaceCounts[surface] > catalogLimit) {
+    score += isHeadlessLike ? 45 : 35;
     reasons.push("excessive_catalog_harvest");
   }
   if (state.accountCreations >= 4) {

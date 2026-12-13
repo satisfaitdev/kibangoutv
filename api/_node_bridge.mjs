@@ -147,6 +147,21 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ status: 200, headers: {}, setCookies: [], body: rewritten }));
       return;
     }
+    if (payload.mode === "relay_chunk") {
+      const targetUrl = String(payload.url || "");
+      const hdrs = payload.headers && typeof payload.headers === "object" ? payload.headers : {};
+      const m = String(payload.method || "GET").toUpperCase() === "HEAD" ? "HEAD" : "GET";
+      const up = await fetch(targetUrl, { method: m, headers: hdrs, redirect: "follow", signal: AbortSignal.timeout(15000) });
+      const outHdrs = {};
+      for (const hName of ["content-type", "content-range", "accept-ranges", "content-length", "etag", "last-modified"]) {
+        const v = up.headers.get(hName);
+        if (v) outHdrs[hName] = v;
+      }
+      const ab = m === "HEAD" ? new ArrayBuffer(0) : await up.arrayBuffer();
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ status: up.status, headers: outHdrs, bodyB64: Buffer.from(ab).toString("base64") }));
+      return;
+    }
     const mod = await loadHandlerModule(payload.modulePath);
     const result =
       payload.mode === "web"

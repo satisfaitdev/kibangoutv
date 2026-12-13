@@ -59,15 +59,19 @@ export default async function handler(req, res) {
   }
 
   try {
-    const rl = await checkRateLimitAsync(req, "catalog_api", 100, 60_000);
+    const rawReqUrl = String(req.url || "");
+    const isEpisodeListReq = rawReqUrl.includes("movibox_se__");
+    const rl = await checkRateLimitAsync(req, "catalog_api", 240, 60_000);
     if (!rl.ok) {
       res.setHeader("Retry-After", String(rl.retryAfterSec));
       return res.status(429).json({ error: "Limite de débit atteinte. Réessayez dans quelques secondes.", items: [] });
     }
-    const risk = await evaluateBehavioralRisk(req, { surface: "catalog_scrape", isMutation: false });
-    if (risk.level >= 4) {
-      res.setHeader("Retry-After", String(risk.retryAfterSec || 60));
-      return res.status(429).json({ error: "Activité automatisée excessive détectée. Accès temporairement limité.", items: [] });
+    if (!isEpisodeListReq) {
+      const risk = await evaluateBehavioralRisk(req, { surface: "catalog_scrape", isMutation: false });
+      if (risk.level >= 4) {
+        res.setHeader("Retry-After", String(risk.retryAfterSec || 60));
+        return res.status(429).json({ error: "Activité automatisée excessive détectée. Accès temporairement limité.", items: [] });
+      }
     }
 
     const q = req.query || {};

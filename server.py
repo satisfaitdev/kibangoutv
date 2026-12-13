@@ -1069,6 +1069,8 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             custom_hdrs,
             allowed_fwd,
         )
+        if any(h in target_url.lower() for h in ("hakunaymatata.com", "aoneroom.com", "themoviebox.xyz")) and not any(k.lower() == "referer" for k in headers):
+            headers["Referer"] = "https://themoviebox.xyz/"
 
         lower_path = target_url.split("?", 1)[0].lower()
         is_hls_hint = lower_path.endswith(".m3u8")
@@ -1346,6 +1348,44 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             return
         except urllib.error.HTTPError as e:
             if not headers_sent:
+                if e.code == 426 and not is_download:
+                    try:
+                        relay_hdrs = dict(headers)
+                        if "Range" not in relay_hdrs and method != "HEAD":
+                            relay_hdrs["Range"] = f"bytes=0-{STREAM_CHUNK_BYTES - 1}"
+                        _ensure_node_bridge()
+                        rel_req = urllib.request.Request(
+                            f"http://127.0.0.1:{NODE_BRIDGE_PORT}/__invoke",
+                            data=json.dumps({
+                                "mode": "relay_chunk",
+                                "url": target_url,
+                                "method": method,
+                                "headers": relay_hdrs,
+                            }).encode("utf-8"),
+                            headers={"Content-Type": "application/json; charset=utf-8", "X-Bridge-Secret": NODE_BRIDGE_SECRET},
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(rel_req, timeout=18) as rr:
+                            rel_res = json.loads(rr.read().decode("utf-8"))
+                        rel_status = int(rel_res.get("status") or 502)
+                        rel_hdrs = rel_res.get("headers") or {}
+                        rel_bytes = base64.b64decode(rel_res.get("bodyB64") or "") if rel_res.get("bodyB64") else b""
+                        if 200 <= rel_status < 400 and (method == "HEAD" or len(rel_bytes) > 0):
+                            self.send_response(rel_status)
+                            self.send_header("Content-Type", rel_hdrs.get("content-type", "application/octet-stream"))
+                            self.send_header("Cache-Control", "no-store")
+                            if rel_hdrs.get("content-range"):
+                                self.send_header("Content-Range", rel_hdrs["content-range"])
+                            if rel_hdrs.get("accept-ranges"):
+                                self.send_header("Accept-Ranges", rel_hdrs["accept-ranges"])
+                            self.send_header("Content-Length", str(len(rel_bytes)) if method != "HEAD" else str(rel_hdrs.get("content-length", "0")))
+                            self.end_headers()
+                            headers_sent = True
+                            if method != "HEAD" and rel_bytes:
+                                self.wfile.write(rel_bytes)
+                            return
+                    except Exception:
+                        pass
                 if e.code == 416:
                     self.send_response(416)
                     if e.headers and e.headers.get("Content-Range"):
@@ -1896,7 +1936,8 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         if clean_path == "/api/movibox":
             try:
-                payload = invoke_node_bridge("express", "./api/movibox.js", method="GET", url=self.path, timeout=25)
+                hdrs_dict = {k.lower(): v for k, v in self.headers.items()}
+                payload = invoke_node_bridge("express", "./api/movibox.js", method="GET", url=self.path, headers=hdrs_dict, timeout=25)
                 out_bytes = str(payload.get("body", "")).encode("utf-8")
                 resp_headers = payload.get("headers") or {}
                 self.send_response(int(payload.get("status", 200)))
@@ -1959,11 +2000,13 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 if (addon_name in ("kibangou-addon", "french-addon", "adult-addon") and (sub_catalog.startswith("video/") or sub_catalog.startswith("series/") or (addon_name in ("kibangou-addon", "adult-addon") and is_live_cat))):
                     try:
                         cat_parts = sub_catalog.split("/", 1)
+                        hdrs_dict = {k.lower(): v for k, v in self.headers.items()}
                         payload = invoke_node_bridge(
                             "express",
                             "./api/catalog.js",
                             method="GET",
                             url=self.path,
+                            headers=hdrs_dict,
                             query={"addon": addon_name, "type": cat_parts[0], "id": cat_parts[1]},
                             timeout=30,
                         )
@@ -2082,11 +2125,13 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             bypass = (qs.get("nocache") or [""])[0] == "1"
             try:
                 if "easyapi.sh/live/play/" in play_url or "easyapi.sh/easyplay/" in play_url or "iptv-src:" in play_url or "iptv-adult-src:" in play_url or play_url.startswith("mobikora:") or play_url.startswith("movibox-live:"):
+                    hdrs_dict = {k.lower(): v for k, v in self.headers.items()}
                     payload = invoke_node_bridge(
                         "express",
                         "./api/resolve.js",
                         method="GET",
                         url=self.path,
+                        headers=hdrs_dict,
                         query={"url": play_url},
                         timeout=35,
                     )
@@ -2225,7 +2270,8 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 req_id = parts[1]
             if req_id.startswith(("movibox:", "iptv-vod:", "iptv-avod:", "iptv-ser:", "iptv-aser:", "iptv-ep:", "iptv-aep:")):
                 try:
-                    payload = invoke_node_bridge("express", "./api/item.js", method="GET", url=self.path, timeout=30)
+                    hdrs_dict = {k.lower(): v for k, v in self.headers.items()}
+                    payload = invoke_node_bridge("express", "./api/item.js", method="GET", url=self.path, headers=hdrs_dict, timeout=30)
                     out_bytes = (str(payload.get("body") or "{}")).encode("utf-8")
                     self.send_response(int(payload.get("status", 200)))
                     self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -2269,7 +2315,8 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         if matching_addon_source or unquoted_path.startswith("/source/"):
             try:
-                payload = invoke_node_bridge("express", "./api/source.js", method="GET", url=self.path, timeout=20)
+                hdrs_dict = {k.lower(): v for k, v in self.headers.items()}
+                payload = invoke_node_bridge("express", "./api/source.js", method="GET", url=self.path, headers=hdrs_dict, timeout=20)
                 status_code = int(payload.get("status", 200))
                 out_bytes = (str(payload.get("body") or '{"sources":[]}')).encode("utf-8")
             except Exception as err:
