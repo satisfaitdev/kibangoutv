@@ -5642,17 +5642,80 @@
       window.__kibCloudSyncPush?.();
     };
 
+    window.__kibIsDirectVodItemId = function(itemId) {
+      return /^(?:movibox:|fs:|fsser:|iptv-vod:|iptv-avod:|iptv-ser:|iptv-aser:|iptv-ep:|iptv-aep:)/i.test(String(itemId || "").trim().replace(/^movibox:(?=fs(?:ser)?:)/i, ""));
+    };
+
+    window.__kibExtractRealCover = function(obj) {
+      if (!obj || typeof obj !== "object") return "";
+      const c = obj.cover;
+      const raw = (typeof c === "string" ? c : (c?.url || "")) || obj.images?.poster || obj.poster || obj.backdrop || obj.bannerImage || obj.images?.backdrops?.[0] || "";
+      const clean = String(raw || "").trim();
+      return clean && !/\/assets\/splash\/logo|\/logo\.webp/i.test(clean) ? clean : "";
+    };
+
+    window.__kibNormalizeDirectVodId = function(subjectId, detailPath) {
+      const sid = String(subjectId || "").trim().replace(/^movibox:(?=fs(?:ser)?:)/i, "");
+      const dp = String(detailPath || "").trim();
+      if (/^(?:fs:|fsser:|iptv-vod:|iptv-avod:|iptv-ser:|iptv-aser:|iptv-ep:|iptv-aep:|movibox:)/i.test(sid)) {
+        return sid;
+      }
+      if (/^frenchstream:/i.test(dp)) {
+        return `fs:${dp.slice("frenchstream:".length)}`;
+      }
+      if (/^frenchstream-ser:/i.test(dp)) {
+        return `fsser:${dp.slice("frenchstream-ser:".length)}`;
+      }
+      if (!sid) return "";
+      return `movibox:${sid}${dp ? `:${dp}` : ""}`;
+    };
+
+    window.__kibBuildVodItemHref = function(typeStr, subjectId, detailPath) {
+      const t = typeStr === "series" ? "series" : "video";
+      const normId = window.__kibNormalizeDirectVodId(subjectId, detailPath);
+      if (!normId) return `#/item/kibangou-direct/${t}/`;
+      return `#/item/kibangou-direct/${t}/${encodeURIComponent(normId)}`;
+    };
+
     function getMoviboxBaseKey(itemId) {
-      const s = String(itemId || "");
+      const s = String(itemId || "").trim().replace(/^movibox:(?=fs(?:ser)?:)/i, "");
       const m = s.match(/^movibox:([^:]+)/i);
-      return m ? `movibox:${m[1]}` : s;
+      if (m) return `movibox:${m[1]}`;
+      const fsM = s.match(/^(fs(?:ser)?:[^:]+)/i);
+      if (fsM) return fsM[1];
+      const iptvM = s.match(/^(iptv-(?:a?(?:vod|ser)):\d+)/i);
+      if (iptvM) return iptvM[1];
+      return s;
     }
+
+    window.__kibPatchResumePoster = function(itemId, posterUrl) {
+      const cleanPoster = String(posterUrl || "").trim();
+      if (!cleanPoster || /\/assets\/splash\/logo|\/logo\.webp/i.test(cleanPoster)) return;
+      const base = getMoviboxBaseKey(itemId);
+      const pid = typeof window.kibangouGetActiveProfileScopeId === "function" ? window.kibangouGetActiveProfileScopeId() : "main";
+      for (const prefix of ["kib_resume_map_", "kib_history_map_"]) {
+        try {
+          const k = `${prefix}${pid}`;
+          const arr = JSON.parse(localStorage.getItem(k) || "[]");
+          if (!Array.isArray(arr)) continue;
+          let changed = false;
+          for (const row of arr) {
+            if (!row || getMoviboxBaseKey(row.itemId) !== base) continue;
+            if (!row.poster || /\/assets\/splash\/logo|\/logo\.webp/i.test(row.poster)) {
+              row.poster = cleanPoster;
+              changed = true;
+            }
+          }
+          if (changed) localStorage.setItem(k, JSON.stringify(arr));
+        } catch {}
+      }
+    };
 
     function readProfileMapList(prefix) {
       const pid = window.kibangouGetActiveProfileScopeId();
       try {
         const arr = JSON.parse(localStorage.getItem(`${prefix}${pid}`) || "[]");
-        return Array.isArray(arr) ? arr.filter((x) => x && String(x.itemId || "").startsWith("movibox:")) : [];
+        return Array.isArray(arr) ? arr.filter((x) => x && window.__kibIsDirectVodItemId(x.itemId)) : [];
       } catch {
         return [];
       }
@@ -5720,7 +5783,7 @@
 
       // kind === 'history': fusionner kib_history_map + progressions non terminées de kib_resume_map
       const hist = readProfileMapList("kib_history_map_");
-      const resumes = window.__kibGetResumeList().filter((x) => x && String(x.itemId || "").startsWith("movibox:"));
+      const resumes = window.__kibGetResumeList().filter((x) => x && window.__kibIsDirectVodItemId(x.itemId));
       const byBase = new Map();
       for (const it of [...hist, ...resumes]) {
         if (!includeAdult && isAdultLibraryEntry(it)) continue;
@@ -9166,11 +9229,10 @@
       const ratingHtml = ratingVal ? `<span class="kib-mv-rating-badge">★ ${Number(ratingVal).toFixed(1)}</span>` : "";
       const sid = it.subjectId || "";
       const dp = it.detailPath || "";
-      const itemId = sid && dp ? `movibox:${sid}:${dp}` : (it.id || "");
-      if (!itemId) return "";
-      const href = `#/item/kibangou-direct/${t}/${encodeURIComponent(itemId)}`;
+      const href = (sid || it.id) ? window.__kibBuildVodItemHref(t, sid || it.id, dp) : "";
+      if (!href || href.endsWith("/")) return "";
       const safeTitle = escapeHtml(rawTitle);
-      const poster = escapeHtml(it.cover || it.backdrop || it.images?.poster || "/assets/splash/logo-main.webp");
+      const poster = escapeHtml(window.__kibExtractRealCover(it) || "/assets/splash/logo-main.webp");
       return `
         <a class="kib-mv-card" href="${href}" data-mv-title="${safeTitle}">
           <div class="kib-mv-poster-box">
@@ -15142,9 +15204,9 @@
           const t = Number(it.subjectType) === 2 ? "series" : "video";
           const rawTitle = String(it.title || "Sans titre");
           const badge = typeof window.__kibGetVodLangBadge === "function" ? window.__kibGetVodLangBadge(it) : { label: "18+", isFr: false };
-          const poster = String(it.cover || it.backdrop || "/assets/splash/logo-main.webp");
+          const poster = String(window.__kibExtractRealCover(it) || "/assets/splash/logo-main.webp");
           const imgAttr = idx < eagerCount ? `src="${escAdult(poster)}"` : `data-kib-src="${escAdult(poster)}"`;
-          const href = `#/item/kibangou-direct/${t}/movibox:${encodeURIComponent(it.subjectId)}:${encodeURIComponent(it.detailPath)}`;
+          const href = window.__kibBuildVodItemHref(t, it.subjectId, it.detailPath);
           return `
             <a class="kib-mv-card" href="${href}" data-mv-subject="${encodeURIComponent(it.subjectId)}" data-mv-path="${encodeURIComponent(it.detailPath)}" data-mv-type="${Number(it.subjectType) || 1}" data-mv-title="${escAdult(rawTitle)}">
               <div class="kib-mv-poster-box">
@@ -19671,12 +19733,12 @@
         (vpState.recommendedMovies || []).forEach((m) => {
           const sid = m.subjectId || '';
           const dp = m.detailPath || '';
-          const itemId = m.itemId || (sid && dp ? `movibox:${sid}:${dp}` : '');
+          const itemId = m.itemId ? String(m.itemId).replace(/^movibox:(?=fs(?:ser)?:)/i, '') : window.__kibNormalizeDirectVodId(sid, dp);
           pushCandidate({
             itemId,
             type: Number(m.subjectType) === 2 ? 'series' : (m.type || 'video'),
             title: m.title || m.name || '',
-            poster: m.cover || m.backdrop || m.poster || '/assets/splash/logo-main.webp',
+            poster: window.__kibExtractRealCover(m) || '/assets/splash/logo-main.webp',
             genre: m.genre || '',
             rating: m.rating || ''
           });
@@ -19686,10 +19748,10 @@
           for (const m of r?.items || []) {
             if (Number(m.subjectType) === 2) continue;
             pushCandidate({
-              itemId: `movibox:${m.subjectId}:${m.detailPath}`,
+              itemId: window.__kibNormalizeDirectVodId(m.subjectId, m.detailPath),
               type: 'video',
               title: m.title || '',
-              poster: m.cover || m.backdrop || '/assets/splash/logo-main.webp',
+              poster: window.__kibExtractRealCover(m) || '/assets/splash/logo-main.webp',
               genre: m.genre || '',
               rating: m.rating || ''
             });
@@ -21164,7 +21226,12 @@
         if (!video || !vpState.itemId || vpState.mode === 'live') return;
         const cur = video.currentTime || 0;
         const dur = video.duration || 0;
-        const posterUrl = vpState.poster || window.__kibangouActiveItemDetail?.images?.poster || vpState.currentDetail?.subject?.cover?.url || '';
+        const domPosterFallback = (() => {
+          const img = document.querySelector('.cached-view.view-active .item-view .hero-bg img, .cached-view.view-active .item-view .poster-wrap img, .cached-view.view-active .item-view img');
+          const s = img?.getAttribute('src') || img?.src || '';
+          return s && !/\/assets\/splash\/logo|\/logo\.webp|data:image/i.test(s) ? s : '';
+        })();
+        const posterUrl = window.__kibExtractRealCover({ poster: vpState.poster }) || window.__kibExtractRealCover(vpState.currentDetail?.subject) || window.__kibExtractRealCover(window.__kibangouActiveItemDetail) || domPosterFallback || '';
         if (video.ended || (Number.isFinite(dur) && dur > 20 && cur >= dur * 0.92)) {
           window.__kibClearResumeProgress?.(vpState.itemId, vpState.season, vpState.episode);
           window.__kibTouchHistoryEntry?.({
@@ -21339,9 +21406,9 @@
           try { heroTrailer.pause(); } catch {}
         }
 
-        let itemId = String(opts.itemId);
+        let itemId = String(opts.itemId || '').trim().replace(/^movibox:(?=fs(?:ser)?:)/i, '');
         const type = opts.type === 'series' ? 'series' : 'video';
-        let isMovibox = itemId.startsWith('movibox:');
+        let isMovibox = /^(?:movibox|fs|fsser):/i.test(itemId);
         const isIptvMedia = /^(iptv-vod|iptv-avod|iptv-ser|iptv-aser|iptv-ep|iptv-aep):/i.test(itemId);
 
         vpState.mode = isIptvMedia ? 'vuma' : 'movibox';
@@ -21349,7 +21416,7 @@
         vpState.addonId = String(opts.addonId || 'kibangou-direct');
         vpState.type = type;
         vpState.title = opts.title || 'Chargement...';
-        vpState.poster = opts.poster || window.__kibangouActiveItemDetail?.images?.poster || '';
+        vpState.poster = window.__kibExtractRealCover(opts) || window.__kibExtractRealCover(window.__kibangouActiveItemDetail) || '';
         vpState.seasons = [];
         vpState.season = Number(opts.season) || (type === 'series' ? 1 : 0);
         vpState.episode = Number(opts.episode) || (type === 'series' ? 1 : 0);
@@ -21475,12 +21542,29 @@
 
         if (isMovibox) {
           const parts = itemId.split(':');
-          const segSid = parts[1] || '';
-          const segDp = parts.length >= 4 && !Number.isNaN(Number(parts[parts.length - 1])) && !Number.isNaN(Number(parts[parts.length - 2]))
-            ? parts.slice(2, -2).join(':')
-            : parts.slice(2).join(':');
-          const segSe = parts.length >= 4 && !Number.isNaN(Number(parts[parts.length - 2])) ? Number(parts[parts.length - 2]) : 0;
-          const segEp = parts.length >= 4 && !Number.isNaN(Number(parts[parts.length - 1])) ? Number(parts[parts.length - 1]) : 0;
+          const isFsId = parts[0] === 'fs' || parts[0] === 'fsser';
+          let segSid = '';
+          let segDp = '';
+          let segSe = 0;
+          let segEp = 0;
+          if (isFsId) {
+            const fsPrefix = parts[0];
+            const newsId = parts[1] || '';
+            const verTag = parts[2] || (fsPrefix === 'fsser' ? 'vf' : 'vff');
+            segSid = `${fsPrefix}:${newsId}:${verTag}`;
+            segDp = `${fsPrefix === 'fsser' ? 'frenchstream-ser' : 'frenchstream'}:${newsId}:${verTag}`;
+            if (parts.length >= 5 && !Number.isNaN(Number(parts[3])) && !Number.isNaN(Number(parts[4]))) {
+              segSe = Number(parts[3]);
+              segEp = Number(parts[4]);
+            }
+          } else {
+            segSid = parts[1] || '';
+            segDp = parts.length >= 4 && !Number.isNaN(Number(parts[parts.length - 1])) && !Number.isNaN(Number(parts[parts.length - 2]))
+              ? parts.slice(2, -2).join(':')
+              : parts.slice(2).join(':');
+            segSe = parts.length >= 4 && !Number.isNaN(Number(parts[parts.length - 2])) ? Number(parts[parts.length - 2]) : 0;
+            segEp = parts.length >= 4 && !Number.isNaN(Number(parts[parts.length - 1])) ? Number(parts[parts.length - 1]) : 0;
+          }
 
           vpState.subjectId = segSid;
           vpState.detailPath = segDp;
@@ -21497,8 +21581,12 @@
             }
             vpState.currentDetail = detail;
             const subj = detail.subject;
-            vpState.title = subj.title || vpState.title;
-            vpState.poster = subj.cover?.url || vpState.poster;
+            vpState.title = subj.title || subj.name || vpState.title;
+            const realPoster = window.__kibExtractRealCover(subj) || window.__kibExtractRealCover(detail);
+            if (realPoster) {
+              vpState.poster = realPoster;
+              window.__kibPatchResumePoster?.(vpState.itemId, realPoster);
+            }
             vpState.recommendedMovies = [
               ...(Array.isArray(detail.recommended) ? detail.recommended : []),
               ...(Array.isArray(detail.similar) ? detail.similar : [])
@@ -21525,7 +21613,7 @@
               vpState.episode = 0;
             }
             window.__kibTouchHistoryEntry?.({
-              itemId: `movibox:${subj.subjectId || segSid}:${subj.detailPath || segDp}`,
+              itemId: window.__kibNormalizeDirectVodId(subj.subjectId || segSid, subj.detailPath || segDp),
               type,
               title: vpState.title,
               poster: vpState.poster,
@@ -22487,7 +22575,7 @@
             itemId: vpState.itemId,
             type: vpState.type,
             title: vpState.title,
-            poster: vpState.poster || vpState.currentDetail?.subject?.cover?.url || ''
+            poster: window.__kibExtractRealCover({ poster: vpState.poster }) || window.__kibExtractRealCover(vpState.currentDetail?.subject) || window.__kibExtractRealCover(window.__kibangouActiveItemDetail) || ''
           }, true);
           showUpNextOverlay();
         });
@@ -22599,7 +22687,7 @@
         const clean = String(hashStr || '').split('?')[0];
         const m = clean.match(/^#\/(?:item|play|watch)\/[^/]+\/(video|series)\/(.+)$/i);
         if (!m) return null;
-        const itemId = decodeURIComponent(m[2]);
+        const itemId = decodeURIComponent(m[2]).replace(/^movibox:(?=fs(?:ser)?:)/i, '');
         if (itemId.startsWith('live/')) return null;
         return { type: m[1].toLowerCase(), itemId };
       }
@@ -22632,7 +22720,7 @@
         if (!target) return;
         if (overlay && overlay.contains(target)) return;
 
-        const isMoviboxRoute = /(?:movibox|iptv-vod|iptv-avod|iptv-ser|iptv-aser|iptv-ep|iptv-aep)(?::|%3A)/i.test(location.hash);
+        const isMoviboxRoute = /(?:movibox|fs|fsser|iptv-vod|iptv-avod|iptv-ser|iptv-aser|iptv-ep|iptv-aep)(?::|%3A)/i.test(location.hash);
         const playBtnClick = target.closest(
           isMoviboxRoute
             ? '.item-view .btn-hero-play, .item-view a.btn-hero-primary[href*="#/play/"]'
@@ -22653,6 +22741,9 @@
           document.querySelector('.cached-view.view-active .item-view .hero-title, .cached-view.view-active .item-view h1')?.textContent?.trim() ||
           window.__kibangouActiveItemDetail?.name ||
           '';
+        const domPosterEl = document.querySelector('.cached-view.view-active .item-view .hero-bg img, .cached-view.view-active .item-view .poster-wrap img, .cached-view.view-active .item-view img');
+        const domPosterRaw = domPosterEl?.getAttribute('src') || domPosterEl?.src || '';
+        const domPoster = (domPosterRaw && !/\/assets\/splash\/logo|\/logo\.webp|data:image/i.test(domPosterRaw) ? domPosterRaw : '') || window.__kibExtractRealCover(window.__kibangouActiveItemDetail);
 
         const seEp = route.type === 'series'
           ? inferActiveSeasonAndEpisode(epTileClick)
@@ -22662,6 +22753,7 @@
           itemId: route.itemId,
           type: route.type,
           title: domTitle,
+          poster: domPoster,
           season: seEp.se,
           episode: seEp.ep,
           fromPlayHash: false
@@ -22980,11 +23072,37 @@
       activeView.appendChild(node);
     }
 
+    function resolveCachedPosterForContinueItem(it) {
+      const direct = window.__kibExtractRealCover(it);
+      if (direct) return direct;
+      const targetId = String(it?.itemId || '').replace(/^movibox:(?=fs(?:ser)?:)/i, '');
+      const targetKey = typeof getMoviboxBaseKey === 'function' ? getMoviboxBaseKey(targetId) : targetId;
+      const targetNormTitle = String(it?.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const pool = [
+        ...(Array.isArray(window.__kibMoviboxHomeCache?.banners) ? window.__kibMoviboxHomeCache.banners : []),
+        ...((window.__kibMoviboxHomeCache?.rails || []).flatMap((r) => r?.items || []))
+      ];
+      for (const c of pool) {
+        if (!c) continue;
+        const cid = c.subjectId || c.id || '';
+        const cKey = typeof getMoviboxBaseKey === 'function' ? getMoviboxBaseKey(cid.startsWith('movibox:') || cid.startsWith('fs') ? cid : `movibox:${cid}`) : cid;
+        const cNormTitle = String(c.title || c.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        if ((cKey && cKey === targetKey) || (targetNormTitle && cNormTitle === targetNormTitle)) {
+          const hitPoster = window.__kibExtractRealCover(c);
+          if (hitPoster) {
+            window.__kibPatchResumePoster?.(it.itemId, hitPoster);
+            return hitPoster;
+          }
+        }
+      }
+      return '';
+    }
+
     function injectContinueWatchingRail(activeView) {
       const kidsOn = typeof window.__kibIsKidsActiveSync === 'function' && window.__kibIsKidsActiveSync();
       const includeAdult = !kidsOn && /kibangou-adult-pro|adult-vod|adult-series|adult-channels/i.test(location.hash || '');
       const list = (typeof window.__kibGetResumeList === 'function' ? window.__kibGetResumeList() : [])
-        .filter((it) => String(it?.itemId || '').startsWith('movibox:'))
+        .filter((it) => window.__kibIsDirectVodItemId(it?.itemId))
         .filter((it) => includeAdult || !(window.__kibIsAdultEntry?.(it) || it?.isAdult))
         .filter((it) => !kidsOn || (typeof window.__kibKidsVodFilterFn === 'function' ? window.__kibKidsVodFilterFn(it) : false));
       const existing = activeView.querySelector('#kib-continue-rail');
@@ -22993,7 +23111,7 @@
         return;
       }
       const prof = typeof window.kibangouGetActiveProfile === 'function' ? window.kibangouGetActiveProfile() : null;
-      const sig = `${prof?.id || 'main'}|${kidsOn ? 1 : 0}|` + list.slice(0, 14).map((it) => `${it.itemId}:${it.season}:${it.episode}:${it.currentTime}`).join('|');
+      const sig = `${prof?.id || 'main'}|${kidsOn ? 1 : 0}|` + list.slice(0, 14).map((it) => `${it.itemId}:${it.season}:${it.episode}:${it.currentTime}:${it.poster || ''}`).join('|');
       if (existing && existing.dataset.resumeSig === sig) return;
       if (existing) existing.remove();
       const profLabel = prof?.name ? `Reprendre avec ${prof.name}` : 'Reprendre la lecture';
@@ -23001,6 +23119,7 @@
       sec.id = 'kib-continue-rail';
       sec.dataset.resumeSig = sig;
       sec.style.cssText = 'padding:10px 16px 6px;';
+      const missingPosterTasks = [];
       const cardsHtml = list.slice(0, 14).map((it, idx) => {
         const pct = it.duration > 0 ? Math.min(98, Math.max(4, Math.round((it.currentTime / it.duration) * 100))) : 25;
         const remMin = it.duration > it.currentTime ? Math.max(1, Math.round((it.duration - it.currentTime) / 60)) : 0;
@@ -23011,9 +23130,12 @@
           : (it.season > 0 ? `S${it.season} · Ép ${it.episode}` : (remMin > 0 ? `${remMin} min rest.` : 'En cours'));
         const safeTitle = String(it.title || 'Sans titre').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const safeAttrTitle = String(it.title || 'Sans titre').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        const poster = String(it.poster || '/assets/splash/logo-main.webp').replace(/"/g, '&quot;');
+        const resolvedPoster = resolveCachedPosterForContinueItem(it);
+        if (!resolvedPoster) missingPosterTasks.push({ idx, it });
+        const poster = String(resolvedPoster || '/assets/splash/logo-main.webp').replace(/"/g, '&quot;');
+        const href = window.__kibBuildVodItemHref(it.type, it.itemId);
         return `
-          <a class="kib-mv-card" href="#/item/kibangou-direct/${it.type}/${encodeURIComponent(it.itemId)}" data-resume-idx="${idx}" data-mv-type="${effSt}" data-kib-kind="${isDramaItem ? 'dramaj' : 'vod'}" data-mv-title="${safeAttrTitle}" data-season="${Number(it.season) || 1}" data-episode="${Number(it.episode) || 1}">
+          <a class="kib-mv-card" href="${href}" data-resume-idx="${idx}" data-mv-type="${effSt}" data-kib-kind="${isDramaItem ? 'dramaj' : 'vod'}" data-mv-title="${safeAttrTitle}" data-season="${Number(it.season) || 1}" data-episode="${Number(it.episode) || 1}">
             <div class="kib-mv-poster-box">
               <img src="${poster}" alt="${safeTitle}" loading="lazy" decoding="async" onerror="this.src='/assets/splash/logo-main.webp'" />
               <span class="kib-mv-lang-badge">${subBadge}</span>
@@ -23030,6 +23152,21 @@
         <div class="kib-mv-row">${cardsHtml}</div>
       `;
       placeAfterHomeHero(activeView, sec);
+      if (missingPosterTasks.length > 0) {
+        missingPosterTasks.slice(0, 8).forEach(async ({ idx, it }) => {
+          try {
+            const cleanId = String(it.itemId || '').replace(/^movibox:(?=fs(?:ser)?:)/i, '');
+            const r = await fetch(`/kibangou-addon/item/${it.type === 'series' ? 'series' : 'video'}/${encodeURIComponent(cleanId)}.json`);
+            if (!r.ok) return;
+            const d = await r.json();
+            const imgUrl = window.__kibExtractRealCover(d);
+            if (!imgUrl) return;
+            window.__kibPatchResumePoster?.(it.itemId, imgUrl);
+            const imgEl = sec.querySelector(`a[data-resume-idx="${idx}"] img`);
+            if (imgEl && imgEl.isConnected) imgEl.src = imgUrl;
+          } catch {}
+        });
+      }
     }
 
     if (!window.__kibObserveHomeImages) {
@@ -23080,7 +23217,7 @@
 
       const isSeries = Number(fallbackItem.subjectType) === 2;
       const t = isSeries ? 'series' : 'video';
-      const href = `#/item/kibangou-direct/${t}/movibox:${encodeURIComponent(fallbackItem.subjectId)}:${encodeURIComponent(fallbackItem.detailPath)}`;
+      const href = window.__kibBuildVodItemHref(t, fallbackItem.subjectId, fallbackItem.detailPath);
       const bgImg = String(fallbackItem.bannerImage || fallbackItem.backdrop || fallbackItem.cover || '/assets/splash/logo-main.webp').replace(/"/g, '&quot;');
       const titleTxt = escapeHtml(fallbackItem.title || 'KibangouTV');
       const descTxt = escapeHtml((fallbackItem.description || '').slice(0, 220));
@@ -23223,17 +23360,17 @@
           const badgeTxt = isDramaItem ? `9:16 · ${badgeMeta.label}` : badgeMeta.label;
           const langBadge = `<span class="kib-mv-lang-badge${badgeMeta.isFr ? '' : ' en'}">${badgeTxt}</span>`;
           const ratingHtml = it.rating ? `<span class="kib-mv-rating-badge">★ ${Number(it.rating).toFixed(1)}</span>` : '';
-          const href = `#/item/kibangou-direct/${t}/movibox:${encodeURIComponent(it.subjectId)}:${encodeURIComponent(it.detailPath)}`;
+          const href = window.__kibBuildVodItemHref(t, it.subjectId, it.detailPath);
           const safeTitle = rawTitle.replace(/</g, '&lt;').replace(/>/g, '&gt;');
           const safeAttrTitle = rawTitle.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
           const safeAttrDesc = String(it.description || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
           const safeAttrGenre = String(it.genre || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-          const poster = String(it.cover || it.backdrop || '/assets/splash/logo-main.webp').replace(/"/g, '&quot;');
+          const poster = String(window.__kibExtractRealCover(it) || '/assets/splash/logo-main.webp').replace(/"/g, '&quot;');
           const imgSrcAttr = railIdx < 2 && cardIdx < 7 ? `src="${poster}"` : `data-kib-src="${poster}"`;
           return `
             <a class="kib-mv-card" href="${href}" data-mv-subject="${encodeURIComponent(it.subjectId)}" data-mv-path="${encodeURIComponent(it.detailPath)}" data-mv-type="${effSt}" data-kib-kind="${isDramaItem ? 'dramaj' : 'vod'}" data-mv-title="${safeAttrTitle}" data-mv-desc="${safeAttrDesc}" data-mv-genre="${safeAttrGenre}">
               <div class="kib-mv-poster-box">
-                <img ${imgSrcAttr} alt="${safeTitle}" decoding="async" />
+                <img ${imgSrcAttr} alt="${safeTitle}" decoding="async" onerror="this.src='/assets/splash/logo-main.webp'" />
                 ${langBadge}
                 ${ratingHtml}
               </div>
@@ -23336,11 +23473,11 @@
         const badgeTxt = isDramaItem ? `9:16 · ${badgeMeta.label}` : badgeMeta.label;
         const langBadge = `<span class="kib-mv-lang-badge${badgeMeta.isFr ? '' : ' en'}">${badgeTxt}</span>`;
         const ratingHtml = it.rating ? `<span class="kib-mv-rating-badge">★ ${Number(it.rating).toFixed(1)}</span>` : '';
-        const href = `#/item/kibangou-direct/${t}/movibox:${encodeURIComponent(it.subjectId)}:${encodeURIComponent(it.detailPath)}`;
+        const href = window.__kibBuildVodItemHref(t, it.subjectId, it.detailPath);
         const safeTitle = rawTitle.replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const safeAttrTitle = rawTitle.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const safeAttrDesc = String(it.description || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        const poster = String(it.cover || it.backdrop || '/assets/splash/logo-main.webp').replace(/"/g, '&quot;');
+        const poster = String(window.__kibExtractRealCover(it) || '/assets/splash/logo-main.webp').replace(/"/g, '&quot;');
         return `
           <a class="kib-mv-card" style="width:100%;" href="${href}" data-mv-subject="${encodeURIComponent(it.subjectId)}" data-mv-path="${encodeURIComponent(it.detailPath)}" data-mv-type="${effSt}" data-kib-kind="${isDramaItem ? 'dramaj' : 'vod'}" data-mv-title="${safeAttrTitle}" data-mv-desc="${safeAttrDesc}">
             <div class="kib-mv-poster-box" style="width:100%;height:auto;aspect-ratio:2/3;">
@@ -23572,12 +23709,12 @@
               const badgeTxt = isDramaItem ? `9:16 · ${badgeMeta.label}` : badgeMeta.label;
               const langBadge = `<span class="kib-mv-lang-badge${badgeMeta.isFr ? '' : ' en'}">${badgeTxt}</span>`;
               const ratingHtml = it.rating ? `<span class="kib-mv-rating-badge">★ ${Number(it.rating).toFixed(1)}</span>` : '';
-              const href = `#/item/kibangou-direct/${t}/movibox:${encodeURIComponent(it.subjectId)}:${encodeURIComponent(it.detailPath)}`;
+              const href = window.__kibBuildVodItemHref(t, it.subjectId, it.detailPath);
               const safeTitle = rawTitle.replace(/</g, '&lt;').replace(/>/g, '&gt;');
               const safeAttrTitle = rawTitle.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-              const poster = String(it.cover || it.backdrop || '/assets/splash/logo-main.webp').replace(/"/g, '&quot;');
+              const poster = String(window.__kibExtractRealCover(it) || '/assets/splash/logo-main.webp').replace(/"/g, '&quot;');
               const imgSrcAttr = idx < 7 ? `src="${poster}"` : `data-kib-src="${poster}"`;
-              return `<a class="kib-mv-card" href="${href}" data-mv-subject="${encodeURIComponent(it.subjectId)}" data-mv-path="${encodeURIComponent(it.detailPath)}" data-mv-type="${effSt}" data-kib-kind="${isDramaItem ? 'dramaj' : 'vod'}" data-mv-title="${safeAttrTitle}"><div class="kib-mv-poster-box"><img ${imgSrcAttr} alt="${safeTitle}" decoding="async" />${langBadge}${ratingHtml}</div><div class="kib-mv-card-title">${safeTitle}</div></a>`;
+              return `<a class="kib-mv-card" href="${href}" data-mv-subject="${encodeURIComponent(it.subjectId)}" data-mv-path="${encodeURIComponent(it.detailPath)}" data-mv-type="${effSt}" data-kib-kind="${isDramaItem ? 'dramaj' : 'vod'}" data-mv-title="${safeAttrTitle}"><div class="kib-mv-poster-box"><img ${imgSrcAttr} alt="${safeTitle}" decoding="async" onerror="this.src='/assets/splash/logo-main.webp'" />${langBadge}${ratingHtml}</div><div class="kib-mv-card-title">${safeTitle}</div></a>`;
             }).join('')}</div>
           `;
           placeSearchRailInOrder(activeView, sec);
@@ -23856,7 +23993,7 @@
           if (watchBtn && item.subjectId && item.detailPath) {
             const isDramaHero = Number(item.subjectType) === 7;
             const t = (Number(item.subjectType) === 2 || isDramaHero) ? 'series' : 'video';
-            watchBtn.href = `#/item/kibangou-direct/${t}/movibox:${encodeURIComponent(item.subjectId)}:${encodeURIComponent(item.detailPath)}`;
+            watchBtn.href = window.__kibBuildVodItemHref(t, item.subjectId, item.detailPath);
             watchBtn.dataset.mvSubject = item.subjectId;
             watchBtn.dataset.mvPath = item.detailPath;
             watchBtn.dataset.mvType = String(Number(item.subjectType) || 1);

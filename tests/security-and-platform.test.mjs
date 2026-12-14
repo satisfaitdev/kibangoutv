@@ -783,6 +783,46 @@ const parsedHome = fsMod.parseFrenchStreamCardsFromPage(fsHomeSample, false);
 assert.equal(parsedHome.length, 1);
 assert.equal(parsedHome[0].subjectId, "fs:15141840:vff");
 assert.equal(parsedHome[0].title, "Test Film");
+pass("French-Stream 1-season series & homepage direct-card parsers verified");
+
+// ─── 15. Direct VOD URL routing (fs/fsser) & resume poster extraction ─────────
+const builtIndex = fs.readFileSync(path.join(ROOT, "dist-pages", "index.html"), "utf8");
+assert.ok(builtIndex.includes("window.__kibNormalizeDirectVodId"), "dist-pages/index.html must include __kibNormalizeDirectVodId");
+assert.ok(builtIndex.includes("window.__kibBuildVodItemHref"), "dist-pages/index.html must include __kibBuildVodItemHref");
+assert.ok(builtIndex.includes("window.__kibExtractRealCover"), "dist-pages/index.html must include __kibExtractRealCover");
+assert.ok(builtIndex.includes("window.__kibPatchResumePoster"), "dist-pages/index.html must include __kibPatchResumePoster");
+const srcIndexHtml = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+assert.equal(/#\/item\/kibangou-direct\/\$\{[^}]+\}\/movibox:/.test(srcIndexHtml), false, "VOD card links must never unconditionally prepend movibox: to fs:/fsser:/iptv IDs");
+
+const itemMod = await import("../api/item.js");
+const mockRes = () => {
+  const r = {
+    statusCode: 200,
+    headers: {},
+    body: null,
+    setHeader(k, v) { r.headers[String(k).toLowerCase()] = v; },
+    status(c) { r.statusCode = c; return r; },
+    json(d) { r.body = d; return r; },
+    send(d) { r.body = d; return r; },
+    end() { return r; }
+  };
+  return r;
+};
+const badFsRes = mockRes();
+await itemMod.default({ method: "GET", url: "/kibangou-addon/item/video/fs%3A.json", query: {}, headers: {} }, badFsRes);
+assert.equal(badFsRes.statusCode, 400, "fs: without newsId returns 400 instead of 404 or MoviBox routing");
+
+const badUnwrappedRes = mockRes();
+await itemMod.default({ method: "GET", url: "/kibangou-addon/item/video/movibox%3Afs%3A.json", query: {}, headers: {} }, badUnwrappedRes);
+assert.equal(badUnwrappedRes.statusCode, 400, "movibox:fs: legacy prefix unwraps to fs: handler");
+
+const srcRouteCode = fs.readFileSync(path.join(ROOT, "api", "source.js"), "utf8");
+assert.ok(srcRouteCode.includes('segments[0] === "fs" || segments[0] === "fsser"'), "api/source.js handles fs/fsser directly");
+const catRouteCode = fs.readFileSync(path.join(ROOT, "api", "catalog.js"), "utf8");
+assert.ok(catRouteCode.includes('id.startsWith("fs_se__")'), "api/catalog.js serves fs_se__ episode lists");
+const pyServerCode = fs.readFileSync(path.join(ROOT, "server.py"), "utf8");
+assert.ok(pyServerCode.includes('"fs:", "fsser:"'), "server.py forwards fs:/fsser: items to api/item.js");
+pass("Direct fs/fsser item/catalog/source routing and resume poster helpers verified");
 pass("French-Stream 1-season series & direct catalog card parsers verified");
 
 console.log(`\nALL ${passed} SECURITY & PLATFORM CHECKS PASSED.`);

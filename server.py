@@ -2268,7 +2268,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 parts = clean_sub.split("/", 1)
                 req_type = parts[0]
                 req_id = parts[1]
-            if req_id.startswith(("movibox:", "iptv-vod:", "iptv-avod:", "iptv-ser:", "iptv-aser:", "iptv-ep:", "iptv-aep:")):
+            if req_id.startswith(("movibox:", "fs:", "fsser:", "iptv-vod:", "iptv-avod:", "iptv-ser:", "iptv-aser:", "iptv-ep:", "iptv-aep:")):
                 try:
                     hdrs_dict = {k.lower(): v for k, v in self.headers.items()}
                     payload = invoke_node_bridge("express", "./api/item.js", method="GET", url=self.path, headers=hdrs_dict, timeout=30)

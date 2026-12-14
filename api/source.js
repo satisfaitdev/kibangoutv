@@ -12,7 +12,7 @@ import {
   isAdultSubject,
   slugToTitleFallback
 } from "./_movibox.js";
-import { findFrenchStreamSourcesForTitle } from "./_frenchstream.js";
+import { findFrenchStreamSourcesForTitle, resolveFrenchStreamPlaySources } from "./_frenchstream.js";
 import { parseCustomIptvMediaId, resolveCustomIptvMediaSources } from "./_iptv_sources.js";
 import { isProviderEnabled } from "./_providers.js";
 import { checkRateLimitAsync } from "./_security.js";
@@ -122,7 +122,7 @@ export default async function handler(req, res) {
     }
 
     const type = parts[0];
-    const rawId = parts[1];
+    const rawId = String(parts[1] || "").replace(/^movibox:(?=fs(?:ser)?:)/i, "");
     const segments = rawId.split(":");
     const reqStart = Date.now();
     const metrics = { tmdbMs: 0, moviboxMs: 0, vavooMs: 0, timeouts: 0, vavooErrors: 0 };
@@ -137,6 +137,25 @@ export default async function handler(req, res) {
       res.setHeader("X-Kibangou-Source-Provider", "iptv-direct");
       res.setHeader("Cache-Control", "no-store");
       return res.status(200).json({ sources: iptvRes.sources || [] });
+    }
+
+    // 0.5 Direct French-Stream resolution (fs:<newsId>:<ver> or fsser:<newsId>:<ver>:<se>:<ep>)
+    if ((segments[0] === "fs" || segments[0] === "fsser") && segments[1]) {
+      const isFsSeries = segments[0] === "fsser" || type === "series" || segments.length >= 5;
+      const newsId = segments[1];
+      const verTag = segments[2] || (isFsSeries ? "vf" : "vff");
+      const ep = isFsSeries ? Math.max(1, Number(segments[4] || segments[3] || 1)) : 0;
+      let fsSources = await resolveFrenchStreamPlaySources(newsId, verTag, ep);
+      if (!fsSources.length && verTag !== "vf") {
+        fsSources = await resolveFrenchStreamPlaySources(newsId, isFsSeries ? "vf" : "vff", ep);
+      }
+      if (!fsSources.length && verTag !== "vostfr") {
+        fsSources = await resolveFrenchStreamPlaySources(newsId, "vostfr", ep);
+      }
+      const sortedFs = sortAndLabelSources(fsSources, { isFrenchPreferred: true });
+      res.setHeader("X-Kibangou-Source-Provider", "french-stream-direct");
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(200).json({ sources: sortedFs });
     }
 
     // 1. Direct MoviBox subject resolution

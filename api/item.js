@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
-import { fetchMoviboxDetail, fetchMoviboxRecommendations, mapMoviboxSubjectToVumaItem, resolveSeriesSeasonsFallback } from "./_movibox.js";
+import { fetchMoviboxDetail, fetchMoviboxRecommendations, getCachedMoviboxSubject, mapMoviboxSubjectToVumaItem, resolveSeriesSeasonsFallback } from "./_movibox.js";
+import { fetchFrenchStreamItemDetail } from "./_frenchstream.js";
 import { fetchCustomIptvSeriesDetail, fetchCustomIptvVodDetail, parseCustomIptvMediaId } from "./_iptv_sources.js";
 import { isProviderEnabled } from "./_providers.js";
 
@@ -74,18 +75,68 @@ export default async function handler(req, res) {
       return res.status(200).json(itemObj);
     }
 
+    reqId = reqId.replace(/^movibox:(?=fs(?:ser)?:)/i, "");
+
+    if (reqId.startsWith("fs:") || reqId.startsWith("fsser:")) {
+      const segs = reqId.split(":");
+      const isFsSeries = segs[0] === "fsser" || reqType === "series";
+      const newsId = segs[1] || "";
+      const verTag = segs[2] || (isFsSeries ? "vf" : "vff");
+      if (!newsId) {
+        return res.status(400).json({ error: "Identifiant vidéo invalide." });
+      }
+      const fsDetail = await fetchFrenchStreamItemDetail(newsId, isFsSeries);
+      if (!fsDetail?.subject) {
+        return res.status(404).json({ error: "Contenu vidéo introuvable." });
+      }
+      const subj = fsDetail.subject;
+      const poster = (typeof subj.cover === "string" ? subj.cover : subj.cover?.url) || subj.images?.poster || "";
+      const backdrop = subj.backdrop || subj.images?.backdrops?.[0] || poster;
+      const itemObj = {
+        id: reqId,
+        type: isFsSeries ? "series" : "video",
+        name: subj.title || subj.name || `Titre #${newsId}`,
+        description: subj.description || "",
+        releaseDate: subj.releaseDate || "",
+        ratings: { imdb: String(subj.rating || "8.2") },
+        images: { poster, backdrops: backdrop ? [backdrop] : [] },
+        dubs: Array.isArray(fsDetail.dubs) ? fsDetail.dubs : []
+      };
+      if (isFsSeries || (Array.isArray(fsDetail.seasons) && fsDetail.seasons.length > 0)) {
+        const seasons = fsDetail.seasons?.length ? fsDetail.seasons : [{ se: 1, maxEp: 1 }];
+        itemObj.catalogs = seasons.map((s) => {
+          const seNum = Number(s.se || 1);
+          const maxEp = Math.max(1, Number(s.maxEp || 1));
+          return {
+            id: `fs_se__${newsId}__${seNum}__${verTag}`,
+            name: `Saison ${seNum}`,
+            type: "video",
+            season: seNum,
+            count: maxEp,
+            releaseDate: subj.releaseDate || "",
+            images: { poster }
+          };
+        });
+      }
+      itemObj.similar = [];
+      itemObj.recommended = [];
+      return res.status(200).json(itemObj);
+    }
+
     if (reqId.startsWith("movibox:")) {
       const segs = reqId.split(":");
       const subjectId = segs[1] || "";
-      const detailPath = segs[2] || "";
+      const detailPath = segs.slice(2).join(":") || "";
       if (!subjectId || !detailPath) {
         return res.status(400).json({ error: "Identifiant vidéo invalide." });
       }
       const detail = await fetchMoviboxDetail(detailPath, subjectId);
-      if (!detail?.subject) {
+      const cachedSubj = !detail?.subject ? getCachedMoviboxSubject(subjectId, detailPath) : null;
+      const subj = detail?.subject || cachedSubj;
+      if (!subj) {
         return res.status(404).json({ error: "Contenu vidéo introuvable." });
       }
-      const subj = detail.subject;
+      const posterUrl = (typeof subj.cover === "string" ? subj.cover : subj.cover?.url) || subj.images?.poster || "";
       const itemObj = mapMoviboxSubjectToVumaItem(subj, reqType);
       itemObj.id = reqId;
       if (subj.trailer?.videoAddress?.url) {
@@ -94,7 +145,7 @@ export default async function handler(req, res) {
       }
       const rawCast = Array.isArray(subj.cast) && subj.cast.length > 0
         ? subj.cast
-        : (Array.isArray(subj.staffList) ? subj.staffList : (Array.isArray(detail.stars) ? detail.stars : []));
+        : (Array.isArray(subj.staffList) ? subj.staffList : (Array.isArray(detail?.stars) ? detail.stars : []));
       if (rawCast.length > 0) {
         itemObj.cast = rawCast
           .filter((st) => st && st.name)
@@ -115,7 +166,7 @@ export default async function handler(req, res) {
           type: d.type
         }));
       }
-      const validSeasons = await resolveSeriesSeasonsFallback(subj, detail.resource?.seasons, reqType);
+      const validSeasons = await resolveSeriesSeasonsFallback(subj, detail?.resource?.seasons, reqType);
       if (reqType === "series" || validSeasons.length > 0) {
         itemObj.catalogs = validSeasons.map((s) => {
           const seNum = Number(s.se);
@@ -127,7 +178,7 @@ export default async function handler(req, res) {
             season: seNum,
             count: maxEp,
             releaseDate: subj.releaseDate || "",
-            images: { poster: subj.cover?.url || "" }
+            images: { poster: posterUrl }
           };
         });
       }
