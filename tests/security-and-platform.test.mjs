@@ -823,6 +823,14 @@ assert.ok(catRouteCode.includes('id.startsWith("fs_se__")'), "api/catalog.js ser
 const pyServerCode = fs.readFileSync(path.join(ROOT, "server.py"), "utf8");
 assert.ok(pyServerCode.includes('"fs:", "fsser:"'), "server.py forwards fs:/fsser: items to api/item.js");
 pass("Direct fs/fsser item/catalog/source routing and resume poster helpers verified");
+
+// ─── 16. Africa multi-part (se=0,ep=1) fallback & S1E1 player state reset ──────
+const moviboxApiCode = fs.readFileSync(path.join(ROOT, "api", "movibox.js"), "utf8");
+assert.ok(moviboxApiCode.includes("season: 0, episode: 1"), "api/movibox.js probes (se=0, ep=1) for multi-part Made in Africa movies");
+assert.ok(moviboxApiCode.includes("timeoutMs: 12000"), "api/movibox.js gives cold S1E1 fallback >=12s budget");
+assert.ok(/vpState\.userPaused = false;\s+vpState\.isPlayingIntro = false;/.test(srcIndexHtml), "loadMoviboxEpisode/loadVumaEpisode resets paused and intro flags cleanly");
+assert.ok(srcIndexHtml.includes("const mediaBootKey = String(vpState.itemId ||"), "VOD boot animation keys per title instead of re-gating per episode");
+pass("Made in Africa (se=0,ep=1) stream recovery & S1E1 state reset verified");
 pass("French-Stream 1-season series & direct catalog card parsers verified");
 
 console.log(`\nALL ${passed} SECURITY & PLATFORM CHECKS PASSED.`);

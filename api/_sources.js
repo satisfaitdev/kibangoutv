@@ -373,7 +373,7 @@ export async function findAlternativeVodPlaySources({
       season: Math.max(1, Number(season) || 1),
       episode: Math.max(1, Number(episode) || 1)
     }),
-    Math.max(4000, timeoutMs)
+    Math.max(9500, timeoutMs)
   );
 
   const iptvPromise = withBudget(

@@ -20299,7 +20299,7 @@
         };
 
         const isTouchMobileDevice = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
-        const mediaBootKey = `${vpState.itemId}:${vpState.season}:${vpState.episode}`;
+        const mediaBootKey = String(vpState.itemId || `${vpState.mode}:${vpState.title || ''}`);
         const shouldRunVodIntroNow = !isTouchMobileDevice && (vpState.mode === 'live' || (resumeTime <= 2 && !vpState.userSeeked && (vpState.lastValidTime || 0) <= 2)) && vpState.bootPlayedKey !== mediaBootKey;
         if (shouldRunVodIntroNow) {
           vpState.bootPlayedKey = mediaBootKey;
@@ -20307,13 +20307,18 @@
           const elapsedOpen = Date.now() - (vpState.openedAt || Date.now());
           const waitHudMs = Math.max(0, 2000 - elapsedOpen);
           setTimeout(() => {
-            if (mySeq !== vpState.requestSeq) return;
+            if (mySeq !== vpState.requestSeq) {
+              vpState.isPlayingIntro = false;
+              return;
+            }
             overlay.classList.add('hud-hidden');
             triggerVodIntroBeforeStart(() => {
               if (mySeq !== vpState.requestSeq) return;
               safePlay();
             });
           }, waitHudMs);
+        } else {
+          vpState.isPlayingIntro = false;
         }
 
         vpState.watchdogTimer = setTimeout(() => {
@@ -20585,6 +20590,9 @@
 
       async function loadMoviboxEpisode(subjectId, detailPath, se, ep, resumeTime = 0, epOpts = {}) {
         const seq = ++vpState.requestSeq;
+        destroyHls();
+        vpState.userPaused = false;
+        vpState.isPlayingIntro = false;
         const triedDubs = epOpts.triedDubs instanceof Set ? epOpts.triedDubs : new Set();
         triedDubs.add(String(subjectId));
         const nocacheRetried = Boolean(epOpts.nocacheRetried);
@@ -20629,18 +20637,26 @@
               loadMoviboxEpisode(altFsDub.subjectId, altFsDub.detailPath, se, ep, keepAt, { nocacheRetried: false, triedDubs });
               return;
             }
+            if (isFsSid && !nocacheRetried) {
+              setStatus('Actualisation du flux vidéo...');
+              setTimeout(() => {
+                if (seq !== vpState.requestSeq) return;
+                loadMoviboxEpisode(subjectId, detailPath, se, ep, keepAt, { nocacheRetried: true, triedDubs });
+              }, 450);
+              return;
+            }
             if (isFsSid && origDub?.subjectId && origDub?.detailPath && origDub.subjectId !== subjectId && !triedDubs.has(String(origDub.subjectId))) {
               vpState.activeDub = origDub;
               showToastKib('Doublage français indisponible — basculement vers la version originale.');
               loadMoviboxEpisode(origDub.subjectId, origDub.detailPath, se, ep, keepAt, { nocacheRetried: false, triedDubs });
               return;
             }
-            if (!nocacheRetried && !isFsSid && !hasOnlyBlockedVodStreams) {
+            if (!nocacheRetried) {
               setStatus('Actualisation du flux vidéo...');
               setTimeout(() => {
                 if (seq !== vpState.requestSeq) return;
                 loadMoviboxEpisode(subjectId, detailPath, se, ep, keepAt, { nocacheRetried: true, triedDubs });
-              }, 450);
+              }, 500);
               return;
             }
             const nextDub = (vpState.currentDetail?.dubs || []).find((d) => {
@@ -20791,6 +20807,9 @@
 
       async function loadVumaEpisode(idKey, type, se, ep, resumeTime = 0) {
         const seq = ++vpState.requestSeq;
+        destroyHls();
+        vpState.userPaused = false;
+        vpState.isPlayingIntro = false;
         vpState.triedSourceKeys.clear();
         setStatus('Recherche parallèle des serveurs les plus rapides...');
         syncHeaderMeta();

@@ -1072,7 +1072,7 @@ export default async function handler(req, res) {
               season: Math.max(1, se || 1),
               episode: Math.max(1, ep || 1),
               adultAllowed: false,
-              timeoutMs: 6500
+              timeoutMs: 12000
             }).catch(() => [])
           : Promise.resolve([]);
 
@@ -1084,23 +1084,49 @@ export default async function handler(req, res) {
         altPromise
       ]);
       if (sources.length === 0 && se === 0 && ep === 0) {
-        effSe = 1;
-        effEp = 1;
-        [sources, origSources] = await Promise.all([
+        const [s01, o01, s11, o11] = await Promise.all([
+          fetchMoviboxPlaySources({ subjectId, detailPath }, { season: 0, episode: 1, bypassCache }),
+          origSubjectId && origDetailPath && origSubjectId !== subjectId
+            ? fetchMoviboxPlaySources({ subjectId: origSubjectId, detailPath: origDetailPath }, { season: 0, episode: 1, bypassCache }).catch(() => [])
+            : Promise.resolve([]),
           fetchMoviboxPlaySources({ subjectId, detailPath }, { season: 1, episode: 1, bypassCache }),
           origSubjectId && origDetailPath && origSubjectId !== subjectId
             ? fetchMoviboxPlaySources({ subjectId: origSubjectId, detailPath: origDetailPath }, { season: 1, episode: 1, bypassCache }).catch(() => [])
             : Promise.resolve([])
         ]);
+        if (s01.length > 0) {
+          effSe = 0;
+          effEp = 1;
+          sources = s01;
+          origSources = o01;
+        } else if (s11.length > 0) {
+          effSe = 1;
+          effEp = 1;
+          sources = s11;
+          origSources = o11;
+        }
       } else if (sources.length === 0 && se === 1 && ep === 1) {
-        effSe = 0;
-        effEp = 0;
-        [sources, origSources] = await Promise.all([
+        const [s00, o00, s01, o01] = await Promise.all([
           fetchMoviboxPlaySources({ subjectId, detailPath }, { season: 0, episode: 0, bypassCache }),
           origSubjectId && origDetailPath && origSubjectId !== subjectId
             ? fetchMoviboxPlaySources({ subjectId: origSubjectId, detailPath: origDetailPath }, { season: 0, episode: 0, bypassCache }).catch(() => [])
+            : Promise.resolve([]),
+          fetchMoviboxPlaySources({ subjectId, detailPath }, { season: 0, episode: 1, bypassCache }),
+          origSubjectId && origDetailPath && origSubjectId !== subjectId
+            ? fetchMoviboxPlaySources({ subjectId: origSubjectId, detailPath: origDetailPath }, { season: 0, episode: 1, bypassCache }).catch(() => [])
             : Promise.resolve([])
         ]);
+        if (s00.length > 0) {
+          effSe = 0;
+          effEp = 0;
+          sources = s00;
+          origSources = o00;
+        } else if (s01.length > 0) {
+          effSe = 0;
+          effEp = 1;
+          sources = s01;
+          origSources = o01;
+        }
       }
 
       const captionSources = [...sources, ...origSources];
@@ -1145,7 +1171,7 @@ export default async function handler(req, res) {
           season: Math.max(1, effSe || 1),
           episode: Math.max(1, effEp || 1),
           adultAllowed: false,
-          timeoutMs: 6000
+          timeoutMs: 11000
         }).catch(() => []);
       }
 
