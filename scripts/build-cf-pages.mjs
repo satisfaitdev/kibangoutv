@@ -335,7 +335,11 @@ export default {
     }
 
     const streamOrigin = (env && env.STREAM_ORIGIN) || DEFAULT_STREAM_ORIGIN;
-    const vodStreamOrigin = (env && env.VOD_STREAM_ORIGIN) || DEFAULT_VOD_STREAM_ORIGIN;
+    const rawVodOrigins = (env && env.VOD_STREAM_ORIGIN) || DEFAULT_VOD_STREAM_ORIGIN;
+    const vodStreamOrigins = String(rawVodOrigins || "")
+      .split(",")
+      .map((s) => s.trim().replace(/\\/+$/, ""))
+      .filter((s) => /^https?:\\/\\//i.test(s));
     const backendOrigin = (env && env.BACKEND_ORIGIN) || DEFAULT_BACKEND_ORIGIN;
 
     if (p.startsWith("/api/stream")) {
@@ -343,10 +347,12 @@ export default {
         return forwardUpstream(request, backendOrigin, urlObj.pathname + urlObj.search);
       }
       if (isBlockedCfVodStream(urlObj)) {
-        if (vodStreamOrigin) {
+        for (const vodOrigin of vodStreamOrigins) {
           try {
-            const vodRes = await forwardUpstream(request, vodStreamOrigin, urlObj.pathname + urlObj.search);
-            if (vodRes.status !== 402 && vodRes.status < 500) return vodRes;
+            const vodRes = await forwardUpstream(request, vodOrigin, urlObj.pathname + urlObj.search);
+            if (![402, 403, 426, 427, 429].includes(vodRes.status) && vodRes.status < 500) {
+              return vodRes;
+            }
           } catch {}
         }
         return forwardUpstream(request, backendOrigin, urlObj.pathname + urlObj.search);

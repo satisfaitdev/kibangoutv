@@ -1,0 +1,9 @@
+{
+  "name": "kibangoutv-vod-relay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --check lib/stream-core.mjs && node --check api/stream.js && node --check netlify/functions/stream.mjs"
+  }
+}

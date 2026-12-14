@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "regions": ["cdg1"],
+  "functions": {
+    "api/stream.js": {
+      "maxDuration": 60
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/stream/h_([^/]+)",
+      "destination": "/api/stream?h=$1"
+    }
+  ]
+}

@@ -831,6 +831,28 @@ assert.ok(moviboxApiCode.includes("timeoutMs: 12000"), "api/movibox.js gives col
 assert.ok(/vpState\.userPaused = false;\s+vpState\.isPlayingIntro = false;/.test(srcIndexHtml), "loadMoviboxEpisode/loadVumaEpisode resets paused and intro flags cleanly");
 assert.ok(srcIndexHtml.includes("const mediaBootKey = String(vpState.itemId ||"), "VOD boot animation keys per title instead of re-gating per episode");
 pass("Made in Africa (se=0,ep=1) stream recovery & S1E1 state reset verified");
+
+// ─── 17. Lightweight vod-relay (Vercel Hobby / Netlify Free) & multi-origin failover ─
+const relayCore = await import("../vod-relay/lib/stream-core.mjs");
+assert.equal(await relayCore.validatePublicUrlAsync("http://127.0.0.1/test.mp4"), null, "vod-relay rejects loopback SSRF");
+assert.equal(await relayCore.validatePublicUrlAsync("http://169.254.169.254/latest/meta-data/"), null, "vod-relay rejects cloud metadata SSRF");
+const badOriginRes = await relayCore.handleRelayRequest(
+  new Request("https://relay.example.com/api/stream?u=https%3A%2F%2Fexample.com%2Fv.mp4", {
+    headers: { origin: "https://evil-scraper.example" }
+  })
+);
+assert.equal(badOriginRes.status, 403, "vod-relay blocks untrusted cross-origin hotlinking");
+const missingUrlRes = await relayCore.handleRelayRequest(
+  new Request("https://relay.example.com/api/stream", {
+    headers: { origin: "https://kibangoutv.online" }
+  })
+);
+assert.equal(missingUrlRes.status, 400, "vod-relay returns 400 when target URL is missing");
+execFileSync(process.execPath, ["--check", path.join(ROOT, "vod-relay", "api", "stream.js")], { stdio: "pipe" });
+execFileSync(process.execPath, ["--check", path.join(ROOT, "vod-relay", "netlify", "functions", "stream.mjs")], { stdio: "pipe" });
+const workerFailover = fs.readFileSync(path.join(ROOT, "dist-pages", "_worker.js"), "utf8");
+assert.ok(workerFailover.includes("for (const vodOrigin of vodStreamOrigins)"), "CF Pages _worker.js supports multi-origin VOD_STREAM_ORIGIN failover");
+pass("vod-relay SSRF/hotlink protections and multi-origin failover verified");
 pass("French-Stream 1-season series & direct catalog card parsers verified");
 
 console.log(`\nALL ${passed} SECURITY & PLATFORM CHECKS PASSED.`);

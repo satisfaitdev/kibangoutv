@@ -1,0 +1,14 @@
+[functions]
+  node_bundler = "esbuild"
+
+[[redirects]]
+  from = "/api/stream/h_:htok"
+  to = "/.netlify/functions/stream?h=:htok"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/stream"
+  to = "/.netlify/functions/stream"
+  status = 200
+  force = true
