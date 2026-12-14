@@ -538,7 +538,7 @@ async function extractMediaFromEmbed(embedUrl) {
         "Referer": `${FRENCH_STREAM_ORIGIN}/`
       },
       redirect: "follow",
-      signal: AbortSignal.timeout(5500)
+      signal: AbortSignal.timeout(4000)
     });
     if (!res.ok) return null;
 
@@ -619,12 +619,12 @@ export async function resolveFrenchStreamPlaySources(newsId, versionKey = "vff",
   }
   if (!embeds.length) return [];
 
-  // Prefer Vidzy HLS first (Edge-compatible globally), then fsvid (Render-pinned), then others/uqload
+  // Always keep our 3 real HLS extractors first (vidzy, uqload, fsvid/premium) before voe/dood/filmoon
   const ordered = [
     ...embeds.filter((e) => e.host === "vidzy"),
+    ...embeds.filter((e) => e.host === "uqload"),
     ...embeds.filter((e) => e.host === "premium" || e.host === "fsvid"),
-    ...embeds.filter((e) => e.host !== "premium" && e.host !== "fsvid" && e.host !== "vidzy" && e.host !== "uqload"),
-    ...embeds.filter((e) => e.host === "uqload")
+    ...embeds.filter((e) => e.host !== "premium" && e.host !== "fsvid" && e.host !== "vidzy" && e.host !== "uqload")
   ].slice(0, 4);
 
   const verLabel =
