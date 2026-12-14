@@ -7,11 +7,14 @@ const CHROME_UA =
 const SEARCH_CACHE_TTL_MS = 10 * 60_000;
 const FILM_API_CACHE_TTL_MS = 10 * 60_000;
 const STREAM_CACHE_TTL_MS = 20 * 60_000;
+const HOME_FS_CACHE_TTL_MS = 12 * 60_000;
 const MAX_CACHE_SIZE = 200;
 
 const searchCache = new Map();
 const filmApiCache = new Map();
 const streamCache = new Map();
+const homeFsMetaCache = new Map();
+let homeFsCatalogCache = null;
 
 function getBounded(map, key) {
   const entry = map.get(key);
@@ -152,7 +155,7 @@ function extractSeriesSeasonEntries(attrsChunk) {
   return seasons.sort((a, b) => a.season - b.season);
 }
 
-function parseSearchResultsHtml(html) {
+export function parseSearchResultsHtml(html) {
   const items = [];
   const raw = String(html || "");
   const startRe = /<div\s+class=['"]([^'"]*search-item[^'"]*)['"]([^>]*)>/gi;
@@ -177,10 +180,12 @@ function parseSearchResultsHtml(html) {
     const rawTitle = decodeHtmlEntities((titleMatch?.[1] || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
     const yearMatch = rawTitle.match(/\((\d{4})\)\s*$/);
     const year = yearMatch ? yearMatch[1] : "";
-    const cleanTitle = rawTitle.replace(/\(\d{4}\)\s*$/, "").replace(/\s*-\s*s[ée]rie\s*$/i, "").trim();
+    const posterMatch = chunk.match(/<img[^>]+src=['"]([^'"]+)['"]/i);
+    const poster = posterMatch?.[1] || "";
 
     if (isSeries) {
       const seasons = extractSeriesSeasonEntries(cur.attrs);
+      const cleanTitle = rawTitle.replace(/\(\d{4}\)\s*$/, "").replace(/\s*-\s*s[ée]rie\s*$/i, "").trim();
       if (seasons.length > 0) {
         items.push({
           newsId: seasons[0].newsId,
@@ -188,19 +193,40 @@ function parseSearchResultsHtml(html) {
           seasons,
           title: cleanTitle || rawTitle,
           year,
+          poster,
           isSeries: true
         });
       }
     } else if (locMatch?.[1]) {
       const href = locMatch[1];
       const idMatch = href.match(/\/(\d+)-[^/]+\.html/i) || href.match(/newsid=(\d+)/i);
-      if (idMatch?.[1]) {
+      const seasonTitleMatch = rawTitle.match(/\s*-\s*saison\s*(\d+)\s*$/i);
+      const seasonHrefMatch = href.match(/-saison-(\d+)(?:-|\.)/i);
+      const detectedSe = Number(seasonTitleMatch?.[1] || seasonHrefMatch?.[1] || 0);
+      if (idMatch?.[1] && detectedSe > 0) {
+        const cleanSerTitle = rawTitle
+          .replace(/\(\d{4}\)\s*$/, "")
+          .replace(/\s*-\s*saison\s*\d+\s*$/i, "")
+          .replace(/\s*-\s*s[ée]rie\s*$/i, "")
+          .trim();
+        items.push({
+          newsId: idMatch[1],
+          href,
+          seasons: [{ season: detectedSe, newsId: idMatch[1], href }],
+          title: cleanSerTitle || rawTitle,
+          year,
+          poster,
+          isSeries: true
+        });
+      } else if (idMatch?.[1]) {
+        const cleanTitle = rawTitle.replace(/\(\d{4}\)\s*$/, "").replace(/\s*-\s*s[ée]rie\s*$/i, "").trim();
         items.push({
           newsId: idMatch[1],
           href,
           seasons: [],
           title: cleanTitle || rawTitle,
           year,
+          poster,
           isSeries: false
         });
       }
@@ -665,4 +691,248 @@ export async function findFrenchStreamSourcesForTitle(titles, year = "", opts = 
     sources = await resolveFrenchStreamPlaySources(hit.newsId, "vostfr", 0);
   }
   return sources;
+}
+
+export function parseFrenchStreamCardsFromPage(html, isSeries = false) {
+  const blocks = String(html || "").split('<div class="short">').slice(1);
+  const items = [];
+  const seenIds = new Set();
+  for (const blk of blocks) {
+    const idMatch = blk.match(/openModal\(['"](\d+)['"]\)/) || blk.match(/newsid=(\d+)/i);
+    const newsId = idMatch?.[1] || "";
+    if (!newsId || seenIds.has(newsId)) continue;
+    seenIds.add(newsId);
+
+    const titleMatch = blk.match(/<div class="short-title"[^>]*>([\s\S]*?)<\/div>/i) || blk.match(/\balt="([^"]+)"/i);
+    const rawTitle = decodeHtmlEntities((titleMatch?.[1] || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+    const cleanTitle = rawTitle.replace(/\s*-\s*saison\s*\d+\s*$/i, "").trim();
+    if (!cleanTitle) continue;
+
+    const yearMatch = blk.match(/class="short-year"[^>]*>[\s\S]*?(19\d\d|20\d\d)/i);
+    const year = yearMatch?.[1] || "";
+    const descMatch = blk.match(/id="desc-\d+"[^>]*>([\s\S]*?)<\/span>/i);
+    const description = decodeHtmlEntities((descMatch?.[1] || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+    const verMatch = blk.match(/class="film-version"[^>]*>([\s\S]*?)<\/span>/i);
+    const verText = decodeHtmlEntities((verMatch?.[1] || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+    const imgMatch = blk.match(/<img[^>]+(?:data-src|src)=["']([^"']+)["']/i);
+    let cover = imgMatch?.[1] || "";
+    if (cover.startsWith("/")) cover = `${FRENCH_STREAM_ORIGIN}${cover}`;
+    if (!cover || /data:image|loading\.gif/i.test(cover)) continue;
+    const backdrop = cover.replace(/\/w(?:200|300|342|400|500)\//, "/w780/");
+
+    const isVostfrOnly = /^vostfr$/i.test(verText);
+    const verTag = isSeries ? (isVostfrOnly ? "vostfr" : "vf") : (isVostfrOnly ? "vostfr" : "vff");
+    const sid = isSeries ? `fsser:${newsId}:${verTag}` : `fs:${newsId}:${verTag}`;
+    const dp = isSeries ? `frenchstream-ser:${newsId}:${verTag}` : `frenchstream:${newsId}:${verTag}`;
+
+    const card = {
+      id: sid,
+      subjectId: sid,
+      detailPath: dp,
+      type: isSeries ? "series" : "video",
+      subjectType: isSeries ? 2 : 1,
+      name: cleanTitle,
+      title: cleanTitle,
+      description,
+      releaseDate: year ? `${year}-01-01` : "",
+      genre: isSeries ? "Série VF · Direct" : "Cinéma VF · Direct",
+      cover,
+      backdrop,
+      images: { poster: cover, backdrops: [backdrop] },
+      rating: "8.2",
+      corner: verText || "VF Direct",
+      hasResource: true,
+      dubsCount: 2,
+      hasFrDub: true
+    };
+    homeFsMetaCache.set(`${isSeries ? "ser" : "mov"}:${newsId}`, card);
+    items.push(card);
+  }
+  return items;
+}
+
+export async function fetchFrenchStreamHomeCatalogs() {
+  if (homeFsCatalogCache && Date.now() < homeFsCatalogCache.expiresAt) {
+    return homeFsCatalogCache.data;
+  }
+  try {
+    const [movRes, serRes] = await Promise.allSettled([
+      fetch(`${FRENCH_STREAM_ORIGIN}/`, { headers: { "User-Agent": CHROME_UA, Accept: "text/html" }, signal: AbortSignal.timeout(5500) }),
+      fetch(`${FRENCH_STREAM_ORIGIN}/s-tv/`, { headers: { "User-Agent": CHROME_UA, Accept: "text/html" }, signal: AbortSignal.timeout(5500) })
+    ]);
+    const movies = movRes.status === "fulfilled" && movRes.value.ok
+      ? parseFrenchStreamCardsFromPage(await movRes.value.text(), false)
+      : [];
+    const series = serRes.status === "fulfilled" && serRes.value.ok
+      ? parseFrenchStreamCardsFromPage(await serRes.value.text(), true)
+      : [];
+    const data = { movies: movies.slice(0, 40), series: series.slice(0, 40) };
+    if (data.movies.length > 0 || data.series.length > 0) {
+      homeFsCatalogCache = { data, expiresAt: Date.now() + HOME_FS_CACHE_TTL_MS };
+    }
+    return data;
+  } catch {
+    return homeFsCatalogCache?.data || { movies: [], series: [] };
+  }
+}
+
+export async function searchFrenchStreamDirectCards(query) {
+  const cleanQ = stripTitleNoise(query);
+  if (!cleanQ || cleanQ.length < 2) return [];
+  try {
+    const res = await fetch(`${FRENCH_STREAM_ORIGIN}/engine/ajax/search.php`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": CHROME_UA,
+        "Origin": FRENCH_STREAM_ORIGIN,
+        "Referer": `${FRENCH_STREAM_ORIGIN}/`
+      },
+      body: `query=${encodeURIComponent(cleanQ)}&page=1`,
+      signal: AbortSignal.timeout(4500)
+    });
+    if (!res.ok) return [];
+    const parsed = parseSearchResultsHtml(await res.text());
+    return parsed.slice(0, 12).map((it) => {
+      const sid = it.isSeries ? `fsser:${it.newsId}:vf` : `fs:${it.newsId}:vff`;
+      const dp = it.isSeries ? `frenchstream-ser:${it.newsId}:vf` : `frenchstream:${it.newsId}:vff`;
+      const card = {
+        id: sid,
+        subjectId: sid,
+        detailPath: dp,
+        type: it.isSeries ? "series" : "video",
+        subjectType: it.isSeries ? 2 : 1,
+        name: it.title,
+        title: it.title,
+        description: "",
+        releaseDate: it.year ? `${it.year}-01-01` : "",
+        genre: it.isSeries ? "Série VF · Direct" : "Cinéma VF · Direct",
+        cover: it.poster || "/logo.webp",
+        backdrop: (it.poster || "").replace(/\/w(?:200|300|342|400|500)\//, "/w780/"),
+        images: { poster: it.poster || "/logo.webp" },
+        rating: "8.0",
+        corner: "VF Direct HD",
+        hasResource: true,
+        dubsCount: 2,
+        hasFrDub: true
+      };
+      homeFsMetaCache.set(`${it.isSeries ? "ser" : "mov"}:${it.newsId}`, card);
+      return card;
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchFrenchStreamItemDetail(newsId, isSeries = false) {
+  const cleanId = String(newsId || "").replace(/\D+/g, "");
+  if (!cleanId) return null;
+
+  let baseCard = homeFsMetaCache.get(`${isSeries ? "ser" : "mov"}:${cleanId}`) || null;
+  if (!baseCard) {
+    await fetchFrenchStreamHomeCatalogs().catch(() => null);
+    baseCard = homeFsMetaCache.get(`${isSeries ? "ser" : "mov"}:${cleanId}`) || null;
+  }
+
+  let title = baseCard?.title || `Titre VF #${cleanId}`;
+  let description = baseCard?.description || "";
+  let cover = baseCard?.cover || "/logo.webp";
+  let backdrop = baseCard?.backdrop || cover;
+  let releaseDate = baseCard?.releaseDate || "";
+
+  if (!baseCard) {
+    try {
+      const pageRes = await fetch(`${FRENCH_STREAM_ORIGIN}/index.php?newsid=${encodeURIComponent(cleanId)}`, {
+        headers: { "User-Agent": CHROME_UA, Accept: "text/html" },
+        signal: AbortSignal.timeout(4500)
+      });
+      if (pageRes.ok) {
+        const html = await pageRes.text();
+        const tM = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i) || html.match(/<title>([^<]+)<\/title>/i);
+        if (tM?.[1]) {
+          title = decodeHtmlEntities(tM[1].replace(/<[^>]+>/g, " ").replace(/\s*en streaming.*$/i, "").replace(/\s*-\s*saison\s*\d+.*$/i, "").replace(/\s+/g, " ").trim());
+        }
+        const imgM = html.match(/property="og:image"\s+content="([^"]+)"/i) || html.match(/class="dvd-thumbnail"[^>]+src="([^"]+)"/i);
+        if (imgM?.[1]) {
+          cover = imgM[1].startsWith("/") ? `${FRENCH_STREAM_ORIGIN}${imgM[1]}` : imgM[1];
+          backdrop = cover.replace(/\/w(?:200|300|342|400|500)\//, "/w780/");
+        }
+        const dM = html.match(/class="fdesc"[^>]*>([\s\S]*?)<\/div>/i);
+        if (dM?.[1]) {
+          description = decodeHtmlEntities(dM[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+        }
+      }
+    } catch {}
+  }
+
+  const dubs = [];
+  const seasons = [];
+
+  if (isSeries) {
+    const api = await fetchFrenchStreamSeriesApi(cleanId);
+    let maxEp = 1;
+    if (api?.vf && Object.keys(api.vf).length > 0) {
+      maxEp = Math.max(maxEp, ...Object.keys(api.vf).map((n) => Number(n) || 0));
+      dubs.push({
+        subjectId: `fsser:${cleanId}:vf`,
+        detailPath: `frenchstream-ser:${cleanId}:vf`,
+        lanName: "🇫🇷 Français (TrueFrench · Direct)",
+        lanCode: "fr",
+        original: false,
+        type: 0
+      });
+    }
+    if (api?.vostfr && Object.keys(api.vostfr).length > 0) {
+      maxEp = Math.max(maxEp, ...Object.keys(api.vostfr).map((n) => Number(n) || 0));
+      dubs.push({
+        subjectId: `fsser:${cleanId}:vostfr`,
+        detailPath: `frenchstream-ser:${cleanId}:vostfr`,
+        lanName: "💬 VOSTFR (Direct)",
+        lanCode: "fr",
+        original: false,
+        type: 1
+      });
+    }
+    seasons.push({ se: 1, maxEp });
+  } else {
+    const api = await fetchFrenchStreamFilmApi(cleanId);
+    const players = api?.players || {};
+    if (collectVersionEmbeds(players, "vff").length > 0) {
+      dubs.push({ subjectId: `fs:${cleanId}:vff`, detailPath: `frenchstream:${cleanId}:vff`, lanName: "🇫🇷 Français (TrueFrench · Direct)", lanCode: "fr", original: false, type: 0 });
+    }
+    if (collectVersionEmbeds(players, "vfq").length > 0) {
+      dubs.push({ subjectId: `fs:${cleanId}:vfq`, detailPath: `frenchstream:${cleanId}:vfq`, lanName: "🇫🇷 Français (VFQ · Direct)", lanCode: "fr", original: false, type: 0 });
+    }
+    if (collectVersionEmbeds(players, "vostfr").length > 0) {
+      dubs.push({ subjectId: `fs:${cleanId}:vostfr`, detailPath: `frenchstream:${cleanId}:vostfr`, lanName: "💬 VOSTFR (Direct)", lanCode: "fr", original: false, type: 1 });
+    }
+  }
+
+  return {
+    subject: {
+      id: dubs[0]?.subjectId || (isSeries ? `fsser:${cleanId}:vf` : `fs:${cleanId}:vff`),
+      subjectId: dubs[0]?.subjectId || (isSeries ? `fsser:${cleanId}:vf` : `fs:${cleanId}:vff`),
+      detailPath: dubs[0]?.detailPath || (isSeries ? `frenchstream-ser:${cleanId}:vf` : `frenchstream:${cleanId}:vff`),
+      type: isSeries ? "series" : "video",
+      subjectType: isSeries ? 2 : 1,
+      title,
+      name: title,
+      description,
+      releaseDate,
+      genre: isSeries ? "Série VF · Lecture Directe" : "Cinéma VF · Lecture Directe",
+      cover,
+      backdrop,
+      images: { poster: cover, backdrops: [backdrop] },
+      rating: baseCard?.rating || "8.2",
+      corner: "VF Direct HD",
+      duration: 0,
+      countryName: "France",
+      trailer: "",
+      cast: []
+    },
+    seasons,
+    dubs,
+    similar: [],
+    recommended: []
+  };
 }

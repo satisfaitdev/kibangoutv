@@ -20343,7 +20343,8 @@
           if (mySeq !== vpState.requestSeq) return;
           if (vpState.watchdogTimer) { clearTimeout(vpState.watchdogTimer); vpState.watchdogTimer = null; }
           const resumeAt = getPreserveTime();
-          const maxRetries = settled ? 2 : 1;
+          const isBlockedVodMp4 = /hakunaymatata\.com|aoneroom\.com|themoviebox\.xyz/i.test(String(finalUrl || ''));
+          const maxRetries = settled ? 1 : (isBlockedVodMp4 ? 0 : 1);
           if (!looksHls && nativeRetryCount < maxRetries) {
             nativeRetryCount++;
             setStatus(settled ? 'Reprise de la lecture...' : 'Nouvelle tentative de connexion...');
@@ -20556,6 +20557,7 @@
           syncHeaderMeta();
 
           const isFsSid = /^fs(?:ser)?:/i.test(String(subjectId || ''));
+          const hasOnlyBlockedVodStreams = vpState.streams.length > 0 && vpState.streams.every((s) => /hakunaymatata\.com|aoneroom\.com|themoviebox\.xyz/i.test(String(s?.url || '')));
           const recoverOrFail = (keepAt, unavailableMsg) => {
             if (seq !== vpState.requestSeq) return;
             const altFsDub = (vpState.currentDetail?.dubs || []).find((d) => d?.subjectId && d?.detailPath && /^fs(?:ser)?:/i.test(String(d.subjectId)) && !triedDubs.has(String(d.subjectId)));
@@ -20571,7 +20573,7 @@
               loadMoviboxEpisode(origDub.subjectId, origDub.detailPath, se, ep, keepAt, { nocacheRetried: false, triedDubs });
               return;
             }
-            if (!nocacheRetried && !isFsSid) {
+            if (!nocacheRetried && !isFsSid && !hasOnlyBlockedVodStreams) {
               setStatus('Actualisation du flux vidéo...');
               setTimeout(() => {
                 if (seq !== vpState.requestSeq) return;
@@ -20579,14 +20581,18 @@
               }, 450);
               return;
             }
-            const nextDub = (vpState.currentDetail?.dubs || []).find((d) => d?.subjectId && d?.detailPath && !triedDubs.has(String(d.subjectId)));
+            const nextDub = (vpState.currentDetail?.dubs || []).find((d) => {
+              if (!d?.subjectId || !d?.detailPath || triedDubs.has(String(d.subjectId))) return false;
+              if (hasOnlyBlockedVodStreams && !/^fs(?:ser)?:/i.test(String(d.subjectId))) return false;
+              return true;
+            });
             if (nextDub) {
               vpState.activeDub = nextDub;
               showToastKib(`Source indisponible — basculement vers ${nextDub.lanName || 'une autre piste'}...`);
               loadMoviboxEpisode(nextDub.subjectId, nextDub.detailPath, se, ep, keepAt, { nocacheRetried: false, triedDubs });
               return;
             }
-            setStatus(unavailableMsg, false);
+            setStatus(hasOnlyBlockedVodStreams ? "Titre temporairement bloqué sur navigateur web — essayez « Ciné / Séries VF · Lecture Directe » ou l'app KibangouTV." : unavailableMsg, false);
           };
 
           if (vpState.streams.length === 0) {

@@ -571,34 +571,39 @@ assert.equal(iptvMod.isAdultIptvContent("XX: GIRLS OUT WEST 4K", "ADULT 18+", 0)
 assert.equal(iptvMod.isAdultIptvContent("[FR] TF1 FHD", "FRANCE FHD | TV", 0), false, "Family channel never tagged as adult");
 
 const savedIptvList = await iptvMod.listIptvSourcesRaw();
-if (savedIptvList.some((s) => s.id === "src_liondns_1")) {
-  const s1Rec = savedIptvList.find((s) => s.id === "src_liondns_1");
+const s1Rec = savedIptvList.find((s) => s.id === "src_liondns_1");
+if (s1Rec) {
   assert.ok((s1Rec.stats?.totalChannels || 0) >= 20000, `Expected 20,000+ Live channels indexed, got ${s1Rec.stats?.totalChannels}`);
   assert.ok((s1Rec.stats?.totalVod || 0) + (s1Rec.stats?.totalSeries || 0) >= 80000, `Expected 80,000+ VOD & Series indexed, got ${(s1Rec.stats?.totalVod || 0) + (s1Rec.stats?.totalSeries || 0)}`);
   assert.ok((s1Rec.stats?.totalAdultLive || 0) >= 150, `Expected 150+ Adult Live channels, got ${s1Rec.stats?.totalAdultLive}`);
   assert.ok((s1Rec.stats?.totalAdultVod || 0) >= 1500, `Expected 1,500+ Adult VOD movies, got ${s1Rec.stats?.totalAdultVod}`);
 
-  const familyLive = await iptvMod.getActiveCustomIptvCatalogItems("iptv_all");
-  assert.ok(familyLive.length >= 19000, `Expected 19,000+ non-adult Live channels in iptv_all, got ${familyLive.length}`);
-  assert.equal(familyLive.some((c) => c.isAdult || /iptv-adult-src/i.test(c.url)), false, "ZERO adult channels allowed in family iptv_all catalog");
+  if (iptvMod.isIptvSourceActive(s1Rec)) {
+    const familyLive = await iptvMod.getActiveCustomIptvCatalogItems("iptv_all");
+    assert.ok(familyLive.length >= 19000, `Expected 19,000+ non-adult Live channels in iptv_all, got ${familyLive.length}`);
+    assert.equal(familyLive.some((c) => c.isAdult || /iptv-adult-src/i.test(c.url)), false, "ZERO adult channels allowed in family iptv_all catalog");
 
-  const adultLive = await iptvMod.getActiveCustomIptvCatalogItems("adult-channels");
-  assert.ok(adultLive.length >= 150, `Expected 150+ Adult Live channels in adult-addon, got ${adultLive.length}`);
+    const adultLive = await iptvMod.getActiveCustomIptvCatalogItems("adult-channels");
+    assert.ok(adultLive.length >= 150, `Expected 150+ Adult Live channels in adult-addon, got ${adultLive.length}`);
 
-  const familyVod = await iptvMod.queryActiveCustomIptvVodCatalog({ kind: "vod", adultOnly: false, limit: 50 });
-  assert.ok(familyVod.items.length === 50 && familyVod.total > 50000, `Expected >50,000 non-adult VOD movies, got ${familyVod.total}`);
-  assert.equal(familyVod.items.some((v) => v.id.startsWith("iptv-avod:")), false, "ZERO adult VOD allowed in family VOD catalog");
+    const familyVod = await iptvMod.queryActiveCustomIptvVodCatalog({ kind: "vod", adultOnly: false, limit: 50 });
+    assert.ok(familyVod.items.length === 50 && familyVod.total > 50000, `Expected >50,000 non-adult VOD movies, got ${familyVod.total}`);
+    assert.equal(familyVod.items.some((v) => v.id.startsWith("iptv-avod:")), false, "ZERO adult VOD allowed in family VOD catalog");
 
-  const adultVod = await iptvMod.queryActiveCustomIptvVodCatalog({ kind: "vod", adultOnly: true, limit: 50 });
-  assert.ok(adultVod.items.length === 50 && adultVod.total >= 1500, `Expected >=1,500 adult VOD movies, got ${adultVod.total}`);
-  assert.ok(adultVod.items.every((v) => v.id.startsWith("iptv-avod:")), "All adult VOD items strictly prefixed iptv-avod:");
+    const adultVod = await iptvMod.queryActiveCustomIptvVodCatalog({ kind: "vod", adultOnly: true, limit: 50 });
+    assert.ok(adultVod.items.length === 50 && adultVod.total >= 1500, `Expected >=1,500 adult VOD movies, got ${adultVod.total}`);
+    assert.ok(adultVod.items.every((v) => v.id.startsWith("iptv-avod:")), "All adult VOD items strictly prefixed iptv-avod:");
 
-  const sampleMediaSrc = await iptvMod.resolveCustomIptvMediaSources(familyVod.items[0].id);
-  assert.equal(sampleMediaSrc.ok, true);
-  const resolvedVodUrl = sampleMediaSrc.sources[0]?.url || "";
-  assert.ok(resolvedVodUrl.startsWith("/api/stream?itok="), "VOD playback URL uses opaque AES-GCM itok");
-  if (s1Rec.username) assert.equal(resolvedVodUrl.includes(s1Rec.username), false, "Username never leaked in VOD source URL");
-  if (s1Rec.password) assert.equal(resolvedVodUrl.includes(s1Rec.password), false, "Password never leaked in VOD source URL");
+    const sampleMediaSrc = await iptvMod.resolveCustomIptvMediaSources(familyVod.items[0].id);
+    assert.equal(sampleMediaSrc.ok, true);
+    const resolvedVodUrl = sampleMediaSrc.sources[0]?.url || "";
+    assert.ok(resolvedVodUrl.startsWith("/api/stream?itok="), "VOD playback URL uses opaque AES-GCM itok");
+    if (s1Rec.username) assert.equal(resolvedVodUrl.includes(s1Rec.username), false, "Username never leaked in VOD source URL");
+    if (s1Rec.password) assert.equal(resolvedVodUrl.includes(s1Rec.password), false, "Password never leaked in VOD source URL");
+  } else {
+    const expiredAll = await iptvMod.getActiveCustomIptvCatalogItems("iptv_all");
+    assert.equal(expiredAll.some((c) => String(c.id || "").includes("src_liondns_1")), false, "Expired IPTV trial source must not emit active channels");
+  }
 }
 pass("Full IPTV 20k+ Live / 200k+ VOD & Series / Adult +18 strict isolation & AES-GCM sealed stream URLs");
 
@@ -763,5 +768,21 @@ for (let m = 0; m < 65; m++) {
 assert.ok(maxMobileLevel < 4, `Legitimate mobile browsing must NEVER hit Level 4 ban (got level=${maxMobileLevel})`);
 antibot.resetInMemorySecurityStateForTests();
 pass("Legitimate mobile catalog browsing isolated from 429 false positives");
+
+// ─── 14. French-Stream 1-season series & homepage direct-card parsers ───────
+const fsMod = await import("../api/_frenchstream.js");
+const oneSeasonSample = `<div class='search-item' onclick="location.href='/15138140-neagley-saison-1-2026.html'"><div class='search-poster'><img src='https://image.tmdb.org/t/p/w342/abc.jpg' alt='Neagley'></div><div class='search-info'><div class='search-title'>Neagley - Saison 1</div></div></div>`;
+const parsedOneSeason = fsMod.parseSearchResultsHtml(oneSeasonSample);
+assert.equal(parsedOneSeason.length, 1);
+assert.equal(parsedOneSeason[0].isSeries, true, "1-season FrenchStream series must be detected as series");
+assert.equal(parsedOneSeason[0].newsId, "15138140");
+assert.equal(parsedOneSeason[0].title, "Neagley");
+
+const fsHomeSample = `<div class="short"><div class="short-in nl"><div class="short-year">2026</div><span class="info-button" onclick="openModal('15141840')"></span><span id="desc-15141840">Action</span><span class="film-version">VF+VOSTFR</span><img src="https://image.tmdb.org/t/p/w300/xyz.jpg" alt="Test Film"><div class="short-title">Test Film</div></div></div>`;
+const parsedHome = fsMod.parseFrenchStreamCardsFromPage(fsHomeSample, false);
+assert.equal(parsedHome.length, 1);
+assert.equal(parsedHome[0].subjectId, "fs:15141840:vff");
+assert.equal(parsedHome[0].title, "Test Film");
+pass("French-Stream 1-season series & direct catalog card parsers verified");
 
 console.log(`\nALL ${passed} SECURITY & PLATFORM CHECKS PASSED.`);

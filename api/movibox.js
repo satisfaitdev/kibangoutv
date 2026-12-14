@@ -25,9 +25,12 @@ import {
   sortMoviboxVodItems
 } from "./_movibox.js";
 import {
+  fetchFrenchStreamHomeCatalogs,
+  fetchFrenchStreamItemDetail,
   findFrenchStreamDubs,
   hasFrenchAudioTrack,
-  resolveFrenchStreamPlaySources
+  resolveFrenchStreamPlaySources,
+  searchFrenchStreamDirectCards
 } from "./_frenchstream.js";
 import {
   findAlternativeVodPlaySources,
@@ -182,7 +185,9 @@ async function computeMoviboxHomePayload(isKidsMode) {
   const jsonHeaders = { ...headers, "Content-Type": "application/json" };
 
   const searchQueries = token ? ["Spider-Man", "Avatar"] : [];
-  const [homeRes, trendRes, moviesRes, seriesRes, recent2026Res, recent2025Res, ...searchRecentRes] = await Promise.allSettled([
+  const fsHomePromise = fetchFrenchStreamHomeCatalogs().catch(() => ({ movies: [], series: [] }));
+  const [fsHome, homeRes, trendRes, moviesRes, seriesRes, recent2026Res, recent2025Res, ...searchRecentRes] = await Promise.allSettled([
+    fsHomePromise,
     fetch(`${MOVIEBOX_BFF}/home?host=themoviebox.xyz`, { headers, signal: AbortSignal.timeout(4500) }),
     fetch(`${MOVIEBOX_BFF}/subject/trending?page=0&perPage=36`, { headers, signal: AbortSignal.timeout(4500) }),
     fetch(`${MOVIEBOX_BFF}/subject/filter`, {
@@ -356,6 +361,13 @@ async function computeMoviboxHomePayload(isKidsMode) {
   if (kidsQuick.rails.length > 0) {
     pushHomeRail(kidsQuick.rails[0].title, kidsQuick.rails[0].items, false, kidsQuick.rails[0].catalogKey);
   }
+  const fsHomeData = fsHome?.status === "fulfilled" ? fsHome.value : { movies: [], series: [] };
+  if (Array.isArray(fsHomeData?.series) && fsHomeData.series.length > 0) {
+    pushHomeRail("🍿 Séries VF · Lecture Directe", fsHomeData.series, true, "fs_series");
+  }
+  if (Array.isArray(fsHomeData?.movies) && fsHomeData.movies.length > 0) {
+    pushHomeRail("🇫🇷 Ciné VF · Lecture Directe", fsHomeData.movies, true, "fs_movies");
+  }
 
   if (banners.length === 0) {
     const fallbackBannerSource = topRecentMovies.length > 0
@@ -402,6 +414,8 @@ async function computeMoviboxHomePayload(isKidsMode) {
     }
   }
   const extraBuiltins = [
+    { key: "fs_movies", title: "🇫🇷 Ciné VF · Lecture Directe" },
+    { key: "fs_series", title: "🍿 Séries VF · Lecture Directe" },
     { key: "vf", title: "Cinéma & Séries VF (Archive complète)" },
     { key: "all_movies", title: "Tous les Films MoviBox" },
     { key: "all_series", title: "Toutes les Séries MoviBox" },
@@ -574,6 +588,18 @@ export default async function handler(req, res) {
           });
         }).filter(Boolean);
         return res.status(200).json({ items: mapped, hasMore: Boolean(adultRes.nextCursor), page });
+      }
+
+      if (key === "fs_movies" || key === "fs_series") {
+        const fsCat = await fetchFrenchStreamHomeCatalogs().catch(() => ({ movies: [], series: [] }));
+        const pool = key === "fs_series" ? (fsCat.series || []) : (fsCat.movies || []);
+        const start = (page - 1) * perPage;
+        return res.status(200).json({
+          items: pool.slice(start, start + perPage),
+          hasMore: start + perPage < pool.length,
+          page,
+          total: pool.length
+        });
       }
 
       if (key === "animation" || key === "music" || key === "gaming" || key === "audiobooks") {
@@ -803,12 +829,19 @@ export default async function handler(req, res) {
       const q = (req.query?.q || parsedUrl.searchParams.get("q") || "").trim();
       const adultOnly = (req.query?.adult || parsedUrl.searchParams.get("adult") || "").trim() === "1";
       if (!q) return res.status(200).json({ items: [] });
-      const [liveRaw, localRaw] = await Promise.all([
+      const [fsSearchCards, liveRaw, localRaw] = await Promise.all([
+        adultOnly ? Promise.resolve([]) : searchFrenchStreamDirectCards(q).catch(() => []),
         searchMoviboxCatalog(q).catch(() => []),
         Promise.resolve(searchLocalMovieboxIndex(q, { limit: 140, includeAdult: adultOnly }))
       ]);
       const seenIds = new Set();
       const combined = [];
+      for (const c of fsSearchCards) {
+        const sid = String(c?.subjectId || "");
+        if (!sid || seenIds.has(sid)) continue;
+        seenIds.add(sid);
+        combined.push(c);
+      }
       for (const s of [...liveRaw, ...localRaw]) {
         if (!adultOnly && isAdultSubject(s)) continue;
         const sid = String(s?.subjectId || "");
@@ -820,13 +853,31 @@ export default async function handler(req, res) {
       if (adultOnly) {
         combined.sort((a, b) => Number(isAdultSubject(b)) - Number(isAdultSubject(a)));
       }
-      return res.status(200).json({ items: adultOnly ? combined : sortMoviboxVodItems(combined) });
+      return res.status(200).json({ items: adultOnly ? combined : [...fsSearchCards.filter((c) => combined.includes(c)), ...sortMoviboxVodItems(combined.filter((c) => !String(c.subjectId || "").startsWith("fs")))] });
     }
 
     if (action === "detail") {
       const detailPath = (req.query?.detailPath || parsedUrl.searchParams.get("detailPath") || "").trim();
       const subjectId = (req.query?.subjectId || parsedUrl.searchParams.get("subjectId") || "").trim();
       if (!detailPath) return res.status(400).json({ error: "detailPath requis" });
+
+      if (
+        subjectId.startsWith("fs:") ||
+        subjectId.startsWith("fsser:") ||
+        detailPath.startsWith("frenchstream:") ||
+        detailPath.startsWith("frenchstream-ser:")
+      ) {
+        const isFsSeries = subjectId.startsWith("fsser:") || detailPath.startsWith("frenchstream-ser:");
+        const fsRaw = subjectId.startsWith("fs:")
+          ? subjectId.slice(3)
+          : subjectId.startsWith("fsser:")
+            ? subjectId.slice(6)
+            : detailPath.replace(/^frenchstream(?:-ser)?:/i, "");
+        const [fsNewsId] = fsRaw.split(":");
+        const fsDetail = await fetchFrenchStreamItemDetail(fsNewsId, isFsSeries);
+        if (!fsDetail) return res.status(404).json({ error: "Contenu French-Stream introuvable" });
+        return res.status(200).json(fsDetail);
+      }
 
       const detail = await fetchMoviboxDetail(detailPath, subjectId);
       if (!detail?.subject) {
