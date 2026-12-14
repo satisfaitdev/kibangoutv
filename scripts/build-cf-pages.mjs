@@ -202,11 +202,11 @@ fs.writeFileSync(path.join(OUT_DIR, "_routes.json"), JSON.stringify(routesJson, 
 
 const pagesWorkerJs = `const DEFAULT_BACKEND_ORIGIN = "https://kibangoutv.onrender.com";
 const DEFAULT_STREAM_ORIGIN = "https://kibangou-stream.satisfait-dev.workers.dev";
-const DEFAULT_VOD_STREAM_ORIGIN = "";
+const DEFAULT_VOD_STREAM_ORIGIN = "https://vod-relay-beta.vercel.app";
 
 const CLIENT_ALLOWED_PUBLIC_ADMIN_ACTIONS = new Set(["public_ads", "ads_global", "public_plans", "ad_event"]);
 
-function isBlockedCfVodStream(urlObj) {
+function isMoviboxRelayHost(urlObj) {
   try {
     const raw = urlObj.searchParams.get("u") || urlObj.searchParams.get("url") || "";
     if (!raw) return false;
@@ -215,10 +215,20 @@ function isBlockedCfVodStream(urlObj) {
       h === "hakunaymatata.com" || h.endsWith(".hakunaymatata.com") ||
       h === "aoneroom.com" || h.endsWith(".aoneroom.com") ||
       h === "themoviebox.xyz" || h.endsWith(".themoviebox.xyz") ||
-      h === "moviebox01.com" || h.endsWith(".moviebox01.com") ||
-      h === "fsvid.lol" || h.endsWith(".fsvid.lol") ||
-      h.includes("uqload.")
+      h === "moviebox01.com" || h.endsWith(".moviebox01.com")
     );
+  } catch {
+    return false;
+  }
+}
+
+function isBlockedCfVodStream(urlObj) {
+  try {
+    if (isMoviboxRelayHost(urlObj)) return true;
+    const raw = urlObj.searchParams.get("u") || urlObj.searchParams.get("url") || "";
+    if (!raw) return false;
+    const h = new URL(raw).hostname.toLowerCase();
+    return h === "fsvid.lol" || h.endsWith(".fsvid.lol") || h.includes("uqload.");
   } catch {
     return false;
   }
@@ -346,15 +356,18 @@ export default {
       if (urlObj.searchParams.has("itok")) {
         return forwardUpstream(request, backendOrigin, urlObj.pathname + urlObj.search);
       }
-      if (isBlockedCfVodStream(urlObj)) {
+      if (isMoviboxRelayHost(urlObj)) {
         for (const vodOrigin of vodStreamOrigins) {
           try {
             const vodRes = await forwardUpstream(request, vodOrigin, urlObj.pathname + urlObj.search);
-            if (![402, 403, 426, 427, 429].includes(vodRes.status) && vodRes.status < 500) {
+            if (![401, 402, 403, 426, 427, 429].includes(vodRes.status) && vodRes.status < 500) {
               return vodRes;
             }
           } catch {}
         }
+        return forwardUpstream(request, backendOrigin, urlObj.pathname + urlObj.search);
+      }
+      if (isBlockedCfVodStream(urlObj)) {
         return forwardUpstream(request, backendOrigin, urlObj.pathname + urlObj.search);
       }
       if (isNonStandardPortStream(urlObj)) {
