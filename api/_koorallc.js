@@ -6,9 +6,11 @@ const CHROME_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 const LIST_CACHE_TTL_MS = 45_000;
+const SERVERS_CACHE_TTL_MS = 60_000;
 const STREAM_CACHE_TTL_MS = 90_000;
 
 let fixturesCache = { ts: 0, list: [] };
+const serversListCache = new Map();
 const streamCache = new Map();
 
 // Dictionnaire arabe -> mots-clés latins pour apparier les affiches sans dépendre d'un fournisseur externe
@@ -102,20 +104,28 @@ function normalizeTeamLatinTokens(raw) {
 export function normalizeKoorallcChannelName(rawCh, slug = "") {
   const ch = String(rawCh || "").trim();
   const sLow = String(slug || "").toLowerCase();
+  const slugNum = sLow.replace(/\D+/g, "");
+
   if (/^on\s*sport\s*max/i.test(ch) || sLow === "o2") return "On Sport Max";
-  if (/^on\s*sport/i.test(ch) || sLow === "o1") return "On Sport";
-  if (/ثمانية/i.test(ch) || /^s\d+$/i.test(sLow)) return `Thamanya ${sLow.replace(/\D+/g, "") || "1"}`;
+  if (/^on\s*sport/i.test(ch) || sLow === "o1") return slugNum && slugNum !== "1" ? `On Sport ${slugNum}` : "On Sport 1";
+  if (/ثمانية/i.test(ch) || /^s\d+$/i.test(sLow)) return `Thamanya ${slugNum || "1"}`;
   if (/الجزائرية\s*السادسة/i.test(ch)) return "TV6 Algérie";
   if (/بي\s*إن\s*سبورت|بي\s*ان\s*سبورت/i.test(ch)) {
-    const num = ch.match(/\d+/)?.[0] || sLow.replace(/\D+/g, "") || "1";
+    const num = ch.match(/\d+/)?.[0] || slugNum || "1";
     return `beIN Sports ${num}`;
   }
-  if (/mbc\s*شاهد/i.test(ch)) return "MBC Shahid Sport";
+  if (/mbc\s*شاهد/i.test(ch)) {
+    if (/^bx\d+$/i.test(sLow)) return `Shahid Xtra ${slugNum || "1"}`;
+    if (/^b\d+$/i.test(sLow) && slugNum) return `Shahid Sport ${slugNum}`;
+    return slug ? `Shahid Sport (${sLow.toUpperCase()})` : "MBC Shahid Sport";
+  }
   if (/mbc\s*action/i.test(ch) || sLow === "a1") return "MBC Action";
-  if (ch && !/[\u0600-\u06FF]/.test(ch)) return ch;
-  if (/^bx\d+$/i.test(sLow)) return `beIN Xtra ${sLow.replace(/\D+/g, "") || "1"}`;
-  if (/^b\d+$/i.test(sLow)) return `beIN Sports ${sLow.replace(/\D+/g, "")}`;
-  return "Direct Sport HD";
+  if (ch && !/[\u0600-\u06FF]/.test(ch)) {
+    return slugNum && !new RegExp(`\\b${slugNum}\\b`).test(ch) ? `${ch} ${slugNum}` : ch;
+  }
+  if (/^bx\d+$/i.test(sLow)) return `beIN Xtra ${slugNum || "1"}`;
+  if (/^b\d+$/i.test(sLow)) return `beIN Sports ${slugNum}`;
+  return slugNum ? `Direct Sport ${slugNum}` : "Direct Sport HD";
 }
 
 function parseMatchesHtml(html) {
@@ -241,6 +251,82 @@ function decodeHexEscapes(raw) {
   return String(raw).replace(/\\x([0-9a-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
 }
 
+function serverExtractRank(sv) {
+  if (!sv || typeof sv.url !== "string") return 99;
+  const u = sv.url.toLowerCase();
+  if (sv.type === "video" && u.includes(".m3u8")) return 0;
+  if (u.includes("blogspot.com")) return 1;
+  if (u.includes("yalla--shoots.live")) return 2;
+  if (u.includes("yallashoot")) return 3;
+  if (u.includes("koora.site")) return 4;
+  return 99;
+}
+
+/**
+ * Fetches ordered data-servers array for a watch slug (cached 60s).
+ */
+async function fetchWatchDataServers(slug) {
+  const cleanSlug = String(slug || "").trim().toLowerCase();
+  if (!cleanSlug || !/^[a-z0-9_-]{1,24}$/.test(cleanSlug)) return [];
+
+  const cached = serversListCache.get(cleanSlug);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.servers;
+  }
+
+  const watchUrl = `${KOORA2_WATCH_ORIGIN}/watch/${encodeURIComponent(cleanSlug)}/?serv=1`;
+  const watchRes = await fetch(watchUrl, {
+    headers: {
+      "User-Agent": CHROME_UA,
+      "Referer": `${KOORA2_WATCH_ORIGIN}/${encodeURIComponent(cleanSlug)}/`
+    },
+    signal: AbortSignal.timeout(4500)
+  });
+  if (!watchRes.ok) return cached?.servers || [];
+  const html = await watchRes.text();
+  const dsMatch = html.match(/data-servers="([^"]+)"/i);
+  if (!dsMatch) return [];
+
+  let rawServers = [];
+  try {
+    rawServers = JSON.parse(unescapeHtmlEntities(dsMatch[1]));
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(rawServers)) return [];
+
+  const indexed = rawServers
+    .map((sv, idx) => ({ ...sv, idx, rank: serverExtractRank(sv) }))
+    .filter((sv) => sv && typeof sv.url === "string" && /^https?:\/\//i.test(sv.url) && sv.rank < 99);
+
+  serversListCache.set(cleanSlug, { servers: indexed, expiresAt: Date.now() + SERVERS_CACHE_TTL_MS });
+  return indexed;
+}
+
+/**
+ * Returns selectable clean server descriptors (with actual data-servers index) for a slug,
+ * avoiding heavy upstream probing during catalog generation while hiding dead/unextractable wrappers.
+ */
+export async function fetchKoorallcServerSlots(slug) {
+  try {
+    const list = await fetchWatchDataServers(slug);
+    const ordered = [...list].sort((a, b) => a.rank - b.rank || a.idx - b.idx);
+    // Avoid showing duplicate fastly.live.brightcove.com when a direct video server is already listed first
+    const hasDirectVideo = ordered.some((s) => s.type === "video");
+    const deduped = [];
+    for (const sv of ordered) {
+      if (hasDirectVideo && sv.type !== "video" && /21\.yallashoot111\.store\/albaplayer\/time/i.test(sv.url)) {
+        continue;
+      }
+      deduped.push({ idx: sv.idx, rank: sv.rank });
+      if (deduped.length >= 4) break;
+    }
+    return deduped;
+  } catch {
+    return [];
+  }
+}
+
 async function probeM3u8Playable(m3u8Url, refererOrigin) {
   try {
     const res = await fetch(m3u8Url, {
@@ -250,7 +336,7 @@ async function probeM3u8Playable(m3u8Url, refererOrigin) {
         "Referer": `${refererOrigin}/`,
         "Accept": "*/*"
       },
-      signal: AbortSignal.timeout(4500)
+      signal: AbortSignal.timeout(4200)
     });
     if (!res.ok) return false;
     const text = await res.text();
@@ -272,97 +358,122 @@ function buildProxiedPlayable(validM3u8, refererOrigin) {
   };
 }
 
+async function extractPlayableFromServer(sv) {
+  if (!sv || typeof sv.url !== "string") return null;
+
+  if (sv.type === "video" && /\.m3u8/i.test(sv.url)) {
+    const valid = validatePublicStreamUrl(sv.url);
+    if (valid && (await probeM3u8Playable(valid, KOORA2_WATCH_ORIGIN))) {
+      return buildProxiedPlayable(valid, KOORA2_WATCH_ORIGIN);
+    }
+    return null;
+  }
+
+  const embedUrl = validatePublicStreamUrl(sv.url);
+  if (!embedUrl) return null;
+  let embedOrigin = "";
+  try {
+    embedOrigin = new URL(embedUrl).origin;
+  } catch {
+    return null;
+  }
+
+  try {
+    const embRes = await fetch(embedUrl, {
+      headers: {
+        "User-Agent": CHROME_UA,
+        "Referer": `${KOORA2_WATCH_ORIGIN}/`
+      },
+      signal: AbortSignal.timeout(4800)
+    });
+    if (!embRes.ok) return null;
+    const rawEmb = await embRes.text();
+    const combined = `${rawEmb}\n${decodeHexEscapes(rawEmb)}`;
+    const directM3u8s = [...combined.matchAll(/https?:\/\/[^\s"'<>\\]+\.m3u8(?:[^\s"'<>\\]*)/gi)].map((m) => m[0]);
+    for (const rawM3u8 of directM3u8s) {
+      const validM3u8 = validatePublicStreamUrl(rawM3u8);
+      if (validM3u8 && (await probeM3u8Playable(validM3u8, embedOrigin))) {
+        return buildProxiedPlayable(validM3u8, embedOrigin);
+      }
+    }
+
+    // 1-hop inner iframe / channel switch (e.g. CH1.php -> goodgame.ru, yallashoot -> syria-player)
+    const innerCandidates = [
+      ...[...combined.matchAll(/<iframe[^>]+src=["']([^"']+)["']/gi)].map((m) => m[1]),
+      ...[...combined.matchAll(/setURL\(\s*["']([^"']+)["']/gi)].map((m) => m[1])
+    ];
+    for (const rawInner of innerCandidates.slice(0, 3)) {
+      if (!rawInner || /^\+|^(?:about:|javascript:|data:)/i.test(rawInner.trim())) continue;
+      let innerUrl = "";
+      try {
+        innerUrl = new URL(rawInner.trim(), embedUrl).href;
+      } catch {
+        continue;
+      }
+      const validInner = validatePublicStreamUrl(innerUrl);
+      if (!validInner || validInner === embedUrl) continue;
+      let innerOrigin = embedOrigin;
+      try {
+        innerOrigin = new URL(validInner).origin;
+      } catch {}
+
+      try {
+        const inRes = await fetch(validInner, {
+          headers: { "User-Agent": CHROME_UA, "Referer": embedUrl },
+          signal: AbortSignal.timeout(4500)
+        });
+        if (!inRes.ok) continue;
+        const inRaw = await inRes.text();
+        const inCombined = `${inRaw}\n${decodeHexEscapes(inRaw)}`;
+        const inM3u8s = [...inCombined.matchAll(/https?:\/\/[^\s"'<>\\]+\.m3u8(?:[^\s"'<>\\]*)/gi)].map((m) => m[0]);
+        for (const rawM3u8 of inM3u8s) {
+          const validM3u8 = validatePublicStreamUrl(rawM3u8);
+          if (validM3u8 && (await probeM3u8Playable(validM3u8, innerOrigin))) {
+            return buildProxiedPlayable(validM3u8, innerOrigin);
+          }
+        }
+      } catch {}
+    }
+  } catch {}
+
+  return null;
+}
+
 /**
- * Resolves a live HLS stream for a koorallc channel slug (e.g. "o1", "b1", "s1", "a1")
- * by inspecting direct video servers first, then lightweight blogspot/embed HLS players.
+ * Resolves a live HLS stream for a koorallc token ("<slug>" or "<slug>:<serverIdx>").
+ * Tries the requested server index first and automatically fails over to other healthy servers of the channel.
  */
-export async function resolveKoorallcStream(slugRaw) {
-  const slug = String(slugRaw || "").trim().toLowerCase();
+export async function resolveKoorallcStream(tokenRaw) {
+  const parts = String(tokenRaw || "").trim().toLowerCase().split(":");
+  const slug = (parts[0] || "").trim();
+  const hasIdx = parts.length > 1 && /^\d+$/.test(parts[1]);
+  const preferredIdx = hasIdx ? Number(parts[1]) : -1;
   if (!slug || !/^[a-z0-9_-]{1,24}$/.test(slug)) return null;
 
-  const cached = streamCache.get(slug);
+  const cacheKey = hasIdx ? `${slug}:${preferredIdx}` : slug;
+  const cached = streamCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.value;
   }
 
   try {
-    const watchUrl = `${KOORA2_WATCH_ORIGIN}/watch/${encodeURIComponent(slug)}/?serv=1`;
-    const watchRes = await fetch(watchUrl, {
-      headers: {
-        "User-Agent": CHROME_UA,
-        "Referer": `${KOORA2_WATCH_ORIGIN}/${encodeURIComponent(slug)}/`
-      },
-      signal: AbortSignal.timeout(6000)
+    const servers = await fetchWatchDataServers(slug);
+    if (!servers.length) return null;
+
+    const ordered = [...servers].sort((a, b) => {
+      if (hasIdx) {
+        if (a.idx === preferredIdx && b.idx !== preferredIdx) return -1;
+        if (b.idx === preferredIdx && a.idx !== preferredIdx) return 1;
+      }
+      return a.rank - b.rank || a.idx - b.idx;
     });
-    if (!watchRes.ok) return null;
-    const html = await watchRes.text();
-    const dsMatch = html.match(/data-servers="([^"]+)"/i);
-    if (!dsMatch) return null;
 
-    let servers = [];
-    try {
-      servers = JSON.parse(unescapeHtmlEntities(dsMatch[1]));
-    } catch {
-      return null;
-    }
-    if (!Array.isArray(servers) || !servers.length) return null;
-
-    // 1. Direct video (.m3u8) servers (Brightcove / direct CDN)
-    const videoServers = servers.filter((s) => s && s.type === "video" && typeof s.url === "string" && /\.m3u8/i.test(s.url));
-    for (const sv of videoServers) {
-      const valid = validatePublicStreamUrl(sv.url);
-      if (!valid) continue;
-      if (await probeM3u8Playable(valid, KOORA2_WATCH_ORIGIN)) {
-        const payload = buildProxiedPlayable(valid, KOORA2_WATCH_ORIGIN);
-        streamCache.set(slug, { value: payload, expiresAt: Date.now() + STREAM_CACHE_TTL_MS });
+    for (const sv of ordered.slice(0, 5)) {
+      const payload = await extractPlayableFromServer(sv);
+      if (payload) {
+        streamCache.set(cacheKey, { value: payload, expiresAt: Date.now() + STREAM_CACHE_TTL_MS });
         return payload;
       }
-    }
-
-    // 2. Embed iframe servers sorted cleanly: blogspot/superkpra & albaplayer first (cleanest HLS)
-    const iframeServers = servers
-      .filter((s) => s && typeof s.url === "string" && /^https?:\/\//i.test(s.url) && s.type !== "video")
-      .sort((a, b) => {
-        const rank = (u) => {
-          if (/blogspot\.com/i.test(u)) return 0;
-          if (/yallashoot/i.test(u)) return 1;
-          if (/matchlivehd/i.test(u)) return 2;
-          return 3;
-        };
-        return rank(a.url) - rank(b.url);
-      });
-
-    for (const sv of iframeServers.slice(0, 4)) {
-      const embedUrl = validatePublicStreamUrl(sv.url);
-      if (!embedUrl) continue;
-      let embedOrigin = "";
-      try {
-        embedOrigin = new URL(embedUrl).origin;
-      } catch {
-        continue;
-      }
-      try {
-        const embRes = await fetch(embedUrl, {
-          headers: {
-            "User-Agent": CHROME_UA,
-            "Referer": `${KOORA2_WATCH_ORIGIN}/`
-          },
-          signal: AbortSignal.timeout(5500)
-        });
-        if (!embRes.ok) continue;
-        const rawEmb = await embRes.text();
-        const combined = `${rawEmb}\n${decodeHexEscapes(rawEmb)}`;
-        const m3u8Matches = [...combined.matchAll(/https?:\/\/[^\s"'<>\\]+\.m3u8(?:[^\s"'<>\\]*)/gi)].map((m) => m[0]);
-        for (const rawM3u8 of m3u8Matches) {
-          const validM3u8 = validatePublicStreamUrl(rawM3u8);
-          if (!validM3u8) continue;
-          if (await probeM3u8Playable(validM3u8, embedOrigin)) {
-            const payload = buildProxiedPlayable(validM3u8, embedOrigin);
-            streamCache.set(slug, { value: payload, expiresAt: Date.now() + STREAM_CACHE_TTL_MS });
-            return payload;
-          }
-        }
-      } catch {}
     }
   } catch {}
 

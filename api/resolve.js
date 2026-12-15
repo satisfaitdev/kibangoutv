@@ -97,7 +97,7 @@ export default async function handler(req, res) {
       if (!(await isProviderEnabled("koorallc"))) {
         return res.status(503).json({ error: "Source directe désactivée par l'administrateur." });
       }
-      const slug = String(playUrl).slice("koorallc:".length).replace(/[^a-zA-Z0-9_-]/g, "");
+      const slug = String(playUrl).slice("koorallc:".length).replace(/[^a-zA-Z0-9_:-]/g, "");
       const resolvedKc = await resolveKoorallcStream(slug);
       res.setHeader("Content-Type", "application/json; charset=utf-8");
       res.setHeader("Cache-Control", "no-store");

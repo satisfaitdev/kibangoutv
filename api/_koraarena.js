@@ -101,7 +101,14 @@ const TEAM_NAME_MAP = new Map([
   ["زامورا", { display: "Zamora CF", norm: "zamora" }],
   ["يوروبا", { display: "Europa FC", norm: "europa" }],
   ["مالقا", { display: "Málaga CF", norm: "malaga" }],
-  ["أنتيكيرا", { display: "Antequera CF", norm: "antequera" }]
+  ["أنتيكيرا", { display: "Antequera CF", norm: "antequera" }],
+  ["برادفورد سيتي", { display: "Bradford City", norm: "bradford" }],
+  ["برادفورد", { display: "Bradford City", norm: "bradford" }],
+  ["بولونيا", { display: "Bologne", norm: "bologna" }],
+  ["باليرمو", { display: "Palerme", norm: "palermo" }],
+  ["الاتفاق", { display: "Al Ettifaq", norm: "ettifaq" }],
+  ["اتحاد العاصمة", { display: "USM Alger", norm: "usm alger" }],
+  ["أولمبي الشلف", { display: "ASO Chlef", norm: "chlef" }]
 ]);
 
 function normalizeLatinKey(raw) {

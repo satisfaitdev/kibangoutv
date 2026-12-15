@@ -15,7 +15,7 @@ import {
 } from "./_iptv_sources.js";
 import { fetchMobikoraFixtures, findMobikoraMatchForEvent } from "./_mobikora.js";
 import { fetchKoraArenaFixtures, findKoraArenaMatchForEvent } from "./_koraarena.js";
-import { fetchKoorallcFixtures, findKoorallcMatchForEvent } from "./_koorallc.js";
+import { fetchKoorallcFixtures, fetchKoorallcServerSlots, findKoorallcMatchForEvent } from "./_koorallc.js";
 import { buildTrendingRadar } from "./_trending_radar.js";
 import { archiveMoviboxMetadata, buildAdultLiveChannelsCatalog, fetchMoviboxAdultCatalogPage, fetchMoviboxCatalog, fetchMoviboxDetail, fetchMoviboxRecommendations, fetchMoviboxSubjectFilterPage, getCachedMoviboxSubject, getLocalMovieboxPool, isAdultSubject, loadLocalMovieboxIndex, mapMoviboxSubjectToVumaItem, rankCatalogSearchItems, resolveSeriesSeasonsFallback, searchLocalMovieboxIndex, searchMoviboxCatalog } from "./_movibox.js";
 import { fetchFrenchStreamItemDetail } from "./_frenchstream.js";
@@ -730,6 +730,28 @@ export default async function handler(req, res) {
         }
       }
 
+      const matchedKoorallcSlugs = new Set();
+      for (const m of baseCombinedMatches) {
+        const hit = koorallcList.length ? findKoorallcMatchForEvent(m, koorallcList) : null;
+        if (hit?.slug) matchedKoorallcSlugs.add(hit.slug);
+      }
+      const koorallcSlotsBySlug = new Map();
+      if (matchedKoorallcSlugs.size > 0) {
+        const slugArr = [...matchedKoorallcSlugs];
+        const slotResults = await Promise.race([
+          Promise.allSettled(slugArr.map((sl) => fetchKoorallcServerSlots(sl))),
+          new Promise((resolve) => setTimeout(() => resolve([]), 2600))
+        ]);
+        if (Array.isArray(slotResults)) {
+          slugArr.forEach((sl, idx) => {
+            const sr = slotResults[idx];
+            if (sr?.status === "fulfilled" && Array.isArray(sr.value) && sr.value.length > 0) {
+              koorallcSlotsBySlug.set(sl, sr.value);
+            }
+          });
+        }
+      }
+
       const matches = baseCombinedMatches
         .map((m) => {
           let mergedChannels = Array.isArray(m.channels)
@@ -762,24 +784,30 @@ export default async function handler(req, res) {
             }
           }
 
-          // 3. Flux diffuseurs gratuits du match (HLS direct)
+          // 3. Flux diffuseurs gratuits du match (HLS direct multi-serveurs)
           const kcHit = koorallcList.length ? findKoorallcMatchForEvent(m, koorallcList) : null;
           if (kcHit && kcHit.slug) {
             const kcChName = kcHit.channelName || "Direct Sport HD";
-            const kcChannel = {
-              id: `koorallc:${kcHit.slug}`,
-              key: `koorallc:${kcHit.slug}`,
-              name: mergedChannels.some((c) => String(c.name || "").toLowerCase() === kcChName.toLowerCase())
-                ? `${kcChName} · HD`
-                : kcChName,
-              group: m.league || "Couverture Direct",
-              url: `koorallc:${kcHit.slug}`,
-              src: "koorallc",
-              isReference: true,
-              logo: "/logo.webp"
-            };
-            if (!mergedChannels.some((c) => String(c.id || "") === kcChannel.id)) {
-              mergedChannels = [kcChannel, ...mergedChannels];
+            const slots = koorallcSlotsBySlug.get(kcHit.slug) || [{ idx: -1 }];
+            const kcEntries = slots.map((slot, sPos) => {
+              const token = slot.idx >= 0 ? `koorallc:${kcHit.slug}:${slot.idx}` : `koorallc:${kcHit.slug}`;
+              const label = slots.length > 1 ? `${kcChName} · Serveur ${sPos + 1}` : kcChName;
+              return {
+                id: token,
+                key: token,
+                name: label,
+                group: m.league || "Couverture Direct",
+                url: token,
+                src: "koorallc",
+                isReference: true,
+                logo: "/logo.webp"
+              };
+            });
+            for (let k = kcEntries.length - 1; k >= 0; k--) {
+              const kcChannel = kcEntries[k];
+              if (!mergedChannels.some((c) => String(c.id || "") === kcChannel.id)) {
+                mergedChannels = [kcChannel, ...mergedChannels];
+              }
             }
           }
 
