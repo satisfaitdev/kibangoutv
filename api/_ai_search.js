@@ -1,6 +1,7 @@
 import { storeGet, storeSet } from "./_store.js";
 import { isAdultIptvContent, queryActiveCustomIptvVodCatalog } from "./_iptv_sources.js";
 import { isAdultSubject, loadLocalMovieboxIndex, resizeMoviboxImageUrl, searchMoviboxCatalog } from "./_movibox.js";
+import { searchFrenchStreamDirectCards } from "./_frenchstream.js";
 
 export const KEY_VISION_AI_CONFIG = "kibangou_vision_ai_config";
 
@@ -273,29 +274,39 @@ function searchLocalMovieboxByDescription(keywords, guessedTitles = [], { isKids
     const nTitle = normalizeText(s.title || "");
     const nDesc = normalizeText(s.description || "");
     const nGenre = normalizeText(`${s.genre || ""} ${s.countryName || ""}`);
+    if (!nTitle && !nDesc) continue;
 
     let score = 0;
-    for (const g of normGuesses) {
-      if (nTitle === g) score += 260;
-      else if (nTitle.includes(g) || g.includes(nTitle)) score += 140;
+    let exactTitleMatch = false;
+    if (nTitle.length >= 2) {
+      for (const g of normGuesses) {
+        if (!g || g.length < 2) continue;
+        if (nTitle === g) {
+          score += 280;
+          exactTitleMatch = true;
+        } else if (nTitle.includes(g) || (nTitle.length >= 4 && g.includes(nTitle))) {
+          score += 140;
+          exactTitleMatch = true;
+        }
+      }
     }
 
     let descHits = 0;
     let titleHits = 0;
     for (const kw of keywords) {
-      if (nTitle.includes(kw)) {
+      if (nTitle && nTitle.includes(kw)) {
         score += 36;
         titleHits += 1;
-      } else if (nDesc.includes(kw)) {
+      } else if (nDesc && nDesc.includes(kw)) {
         score += 18;
         descHits += 1;
-      } else if (nGenre.includes(kw)) {
+      } else if (nGenre && nGenre.includes(kw)) {
         score += 10;
       }
     }
-    if (titleHits + descHits >= 2 || score >= 100) {
+    if (exactTitleMatch || titleHits >= 1 || descHits >= 2 || score >= 100) {
       score += (descHits >= 2 ? descHits * 10 : 0) + (Number(s.imdbRatingValue) || 0) * 1.5;
-      scored.push({ s, score, matchedBy: titleHits > 0 || normGuesses.length > 0 ? "Titre / IA" : "Synopsis & Scène" });
+      scored.push({ s, score, matchedBy: exactTitleMatch || titleHits > 0 ? "Titre / IA" : "Synopsis & Scène" });
     }
   }
 
@@ -358,7 +369,7 @@ export async function smartIdentifyAndSearchMovies({
       ok: true,
       needsVisionKeyForUnlabeledImage: true,
       explanationFr:
-        "Image reçue ! Pour reconnaître une capture d'écran sans texte automatiquement, configurez une clé Vision IA (Gemini) dans l'Admin ou ajoutez quelques mots sur la scène / l'acteur ci-dessous.",
+        "Image reçue ! Pour affiner la reconnaissance de cette capture, ajoutez quelques mots-clés (nom d'un acteur, ambiance, décor ou réplique).",
       identifiedHints: { guessedTitles: [], actors: [], genres: [], year: "", engine: "none" },
       items: []
     };
@@ -398,6 +409,7 @@ export async function smartIdentifyAndSearchMovies({
   const remoteQueries = searchTerms.slice(0, 4).map((qTerm) =>
     Promise.all([
       searchMoviboxCatalog(qTerm).catch(() => []),
+      searchFrenchStreamDirectCards(qTerm).catch(() => []),
       !isKids ? queryActiveCustomIptvVodCatalog({ kind: "vod", query: qTerm, adultOnly: false, limit: 8 }).catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
       !isKids ? queryActiveCustomIptvVodCatalog({ kind: "series", query: qTerm, adultOnly: false, limit: 6 }).catch(() => ({ items: [] })) : Promise.resolve({ items: [] })
     ])
@@ -414,11 +426,10 @@ export async function smartIdentifyAndSearchMovies({
     finalItems.push(card);
   };
 
-  for (const hit of localPlotMatches) {
-    pushCard(formatMoviboxResult(hit.s, hit.matchedBy));
-  }
-
-  for (const [mbList, iptvVodRes, iptvSerRes] of remoteSets) {
+  for (const [mbList, fsList, iptvVodRes, iptvSerRes] of remoteSets) {
+    for (const fsCard of fsList || []) {
+      pushCard({ ...fsCard, matchReason: visionRes ? "Reconnu par Vision IA · VF Direct" : "French-Stream Direct" });
+    }
     for (const s of mbList || []) {
       if (!s || isAdultSubject(s)) continue;
       if (isKids && /horror|horreur|crime|thriller|erotic|18\+/i.test(`${s.title || ""} ${s.genre || ""}`)) continue;
@@ -431,6 +442,30 @@ export async function smartIdentifyAndSearchMovies({
       pushCard({ ...iser, cover: iser.images?.poster || "/logo.webp", title: iser.name, matchReason: "Catalogue IPTV Séries" });
     }
   }
+
+  for (const hit of localPlotMatches) {
+    pushCard(formatMoviboxResult(hit.s, hit.matchedBy));
+  }
+
+  const normGuessesForSort = guessedTitles.map(normalizeText).filter((g) => g.length >= 2);
+  finalItems.sort((a, b) => {
+    const scoreCard = (c) => {
+      const nt = normalizeText(c?.title || c?.name || "");
+      let sc = 0;
+      if (nt.length >= 2) {
+        for (let i = 0; i < normGuessesForSort.length; i++) {
+          const g = normGuessesForSort[i];
+          const weight = Math.max(1, 5 - i);
+          if (nt === g) sc += 400 * weight;
+          else if (nt.includes(g) || (nt.length >= 4 && g.includes(nt))) sc += 160 * weight;
+        }
+      }
+      if (c?.hasFrDub || /^fs(?:ser)?:/i.test(String(c?.id || ""))) sc += 60;
+      sc += (Number(c?.rating) || 0) * 6;
+      return sc;
+    };
+    return scoreCard(b) - scoreCard(a);
+  });
 
   let explanationFr = visionRes?.explanationFr || "";
   if (!explanationFr) {

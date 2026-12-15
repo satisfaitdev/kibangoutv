@@ -86,7 +86,7 @@ for (const d of PLAN_DURATION_PRESETS) {
     badge: d.key === "1m" ? "Recommandé" : (d.key === "1y" ? "Meilleure offre" : d.discount),
     active: true,
     order: _ord++,
-    features: ["no_ads", "hd_4k", "offline_download", "multi_profile", "watch_party", "family_share"]
+    features: ["no_ads", "hd_4k", "offline_download", "multi_profile", "watch_party", "family_share", "visual_search"]
   };
 }
 for (const d of PLAN_DURATION_PRESETS) {
@@ -1104,7 +1104,7 @@ export function getUserSubscriptionTier(uRec, sharedAccess = null) {
     if (Array.isArray(uRec?.planFeatures) && uRec.planFeatures.length > 0 && Number(uRec?.activePlanUntil || effectiveNoAds || ownAdult) > now) {
       features = Array.from(new Set(uRec.planFeatures));
     } else if (tier === "vip_noads") {
-      features = ["no_ads", "hd_4k", "offline_download", "multi_profile", "watch_party", "family_share"];
+      features = ["no_ads", "hd_4k", "offline_download", "multi_profile", "watch_party", "family_share", "visual_search"];
     } else if (tier === "pro") {
       features = ["no_ads", "hd_4k", "offline_download", "multi_profile", "watch_party"];
     } else {

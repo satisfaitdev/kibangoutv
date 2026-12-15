@@ -644,20 +644,39 @@ function callNodeApiHandler(modHandler, { method = "POST", url, body = null, hea
   });
 }
 
-const badImgApiRes = await callNodeApiHandler(moviboxMod.default, {
-  method: "POST",
-  url: "https://kibangoutv.online/api/movibox?action=smart_search",
-  headers: { "x-forwarded-for": "198.51.100.222" },
-  body: { imageBase64: fakeHtmlBase64, mimeType: "image/jpeg", description: "test" }
-});
-assert.equal(badImgApiRes.status, 400, "smart_search rejects fake image payload with 400");
+const prevTest11Sec = process.env.AUTH_SECRET;
+process.env.AUTH_SECRET = "kibangou-test-secret-smart-search-11";
+const test11Users = (await store.storeGet(store.KEY_USERS, {})) || {};
+test11Users["vip_smart11@test.local"] = {
+  email: "vip_smart11@test.local",
+  name: "VIP Smart 11",
+  noAdsVipUntil: Date.now() + 10 * 86400_000,
+  activePlanTier: "vip",
+  activePlanId: "vip_1m"
+};
+await store.storeSet(store.KEY_USERS, test11Users);
+const vipSmartCookie = `kibangou_session=${sec.signHmacToken({ email: "vip_smart11@test.local", sid: "s11" }, { aud: "kibangoutv-app", ttlSec: 3600 })}`;
 
-const smartDescRes = await callNodeApiHandler(moviboxMod.default, {
-  method: "POST",
-  url: "https://kibangoutv.online/api/movibox?action=smart_search",
-  headers: { "x-forwarded-for": "198.51.100.223" },
-  body: { description: "Spider Man super heros araignee New York", isKids: true }
-});
+let badImgApiRes, smartDescRes;
+try {
+  badImgApiRes = await callNodeApiHandler(moviboxMod.default, {
+    method: "POST",
+    url: "https://kibangoutv.online/api/movibox?action=smart_search",
+    headers: { "x-forwarded-for": "198.51.100.222", cookie: vipSmartCookie },
+    body: { imageBase64: fakeHtmlBase64, mimeType: "image/jpeg", description: "test" }
+  });
+  assert.equal(badImgApiRes.status, 400, "smart_search rejects fake image payload with 400");
+
+  smartDescRes = await callNodeApiHandler(moviboxMod.default, {
+    method: "POST",
+    url: "https://kibangoutv.online/api/movibox?action=smart_search",
+    headers: { "x-forwarded-for": "198.51.100.223", cookie: vipSmartCookie },
+    body: { description: "Spider Man super heros araignee New York", isKids: true }
+  });
+} finally {
+  if (prevTest11Sec !== undefined) process.env.AUTH_SECRET = prevTest11Sec;
+  else delete process.env.AUTH_SECRET;
+}
 assert.equal(smartDescRes.status, 200, `smart_search failed: ${smartDescRes.text}`);
 assert.equal(smartDescRes.json?.ok, true);
 assert.ok(typeof smartDescRes.json?.explanationFr === "string" && smartDescRes.json.explanationFr.length > 5);
@@ -853,6 +872,66 @@ execFileSync(process.execPath, ["--check", path.join(ROOT, "vod-relay", "netlify
 const workerFailover = fs.readFileSync(path.join(ROOT, "dist-pages", "_worker.js"), "utf8");
 assert.ok(workerFailover.includes("for (const vodOrigin of vodStreamOrigins)"), "CF Pages _worker.js supports multi-origin VOD_STREAM_ORIGIN failover");
 pass("vod-relay SSRF/hotlink protections and multi-origin failover verified");
+
+// ─── 18. VIP-only Visual Search gating & search-bar button (banner removed) ───
+assert.equal(srcIndexHtml.includes("Titre oublié ?"), false, "Legacy 'Titre oublié ?' banner must be removed");
+assert.equal(srcIndexHtml.includes("id=\"kib-smart-finder-panel\""), false, "Legacy smart-finder banner panel must be removed");
+assert.ok(builtIndex.includes("kib-search-img-btn"), "Search bar image button class must exist in dist-pages/index.html");
+
+const prevAuthSec = process.env.AUTH_SECRET;
+process.env.AUTH_SECRET = "kibangou-test-secret-vip-visual-search-9999";
+
+try {
+  // 18a. Unauthenticated caller -> 401
+  const rUnauth = mockRes();
+  await moviboxMod.default(
+    { method: "POST", url: "/api/movibox?action=smart_search", headers: {}, body: { description: "Home Alone" } },
+    rUnauth
+  );
+  assert.equal(rUnauth.statusCode, 401, "Unauthenticated smart_search must return 401");
+  assert.equal(rUnauth.body?.requiresVip, true);
+
+  // Seed Free, Pro, Adult-only, and VIP users in memory store
+  const nowTs = Date.now();
+  const futureExp = nowTs + 15 * 86400_000;
+  const testUsersMap = (await store.storeGet(store.KEY_USERS, {})) || {};
+  testUsersMap["free_vis@test.local"] = { email: "free_vis@test.local", name: "Free User" };
+  testUsersMap["pro_vis@test.local"] = { email: "pro_vis@test.local", name: "Pro User", noAdsVipUntil: futureExp, activePlanTier: "pro", activePlanId: "pro_1m" };
+  testUsersMap["adult_vis@test.local"] = { email: "adult_vis@test.local", name: "Adult User", adultVipUntil: futureExp, activePlanTier: "adult_vip", activePlanId: "adult_1m" };
+  testUsersMap["vip_vis@test.local"] = { email: "vip_vis@test.local", name: "VIP User", noAdsVipUntil: futureExp, activePlanTier: "vip", activePlanId: "vip_1m" };
+  await store.storeSet(store.KEY_USERS, testUsersMap);
+
+  const mkCookie = (email) => {
+    const tok = sec.signHmacToken({ email, sid: `s_${email}` }, { aud: "kibangoutv-app", ttlSec: 3600 });
+    return `kibangou_session=${tok}`;
+  };
+
+  for (const [label, mail] of [["Free", "free_vis@test.local"], ["Pro", "pro_vis@test.local"], ["Adult-only", "adult_vis@test.local"]]) {
+    const rLow = mockRes();
+    await moviboxMod.default(
+      { method: "POST", url: "/api/movibox?action=smart_search", headers: { cookie: mkCookie(mail) }, body: { description: "Home Alone" } },
+      rLow
+    );
+    assert.equal(rLow.statusCode, 403, `${label} account must be blocked from VIP image/scene search (got ${rLow.statusCode})`);
+    assert.equal(rLow.body?.requiresVip, true);
+  }
+
+  const rVip = mockRes();
+  await moviboxMod.default(
+    { method: "POST", url: "/api/movibox?action=smart_search", headers: { cookie: mkCookie("vip_vis@test.local") }, body: { description: "un garçon oublié seul chez lui à Noël", filenameHint: "home-alone.png" } },
+    rVip
+  );
+  assert.equal(rVip.statusCode, 200, "VIP account must be allowed to use smart_search");
+  assert.equal(rVip.body?.ok, true);
+  if (Array.isArray(rVip.body?.items) && rVip.body.items.length > 0) {
+    const topTitle = String(rVip.body.items[0]?.title || "");
+    assert.equal(/[^\u0000-\u024F]/.test(topTitle), false, `Top search match must not be an empty-normalized Cyrillic/Arabic string (got: ${topTitle})`);
+  }
+} finally {
+  if (prevAuthSec !== undefined) process.env.AUTH_SECRET = prevAuthSec;
+  else delete process.env.AUTH_SECRET;
+}
+pass("VIP+ server/client visual search gating and search ranking verified");
 pass("French-Stream 1-season series & direct catalog card parsers verified");
 
 console.log(`\nALL ${passed} SECURITY & PLATFORM CHECKS PASSED.`);

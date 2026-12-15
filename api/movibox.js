@@ -37,8 +37,9 @@ import {
   isMoviboxCdnBlockedUrl
 } from "./_sources.js";
 import { smartIdentifyAndSearchMovies } from "./_ai_search.js";
-import { checkRateLimitAsync, sanitizeErrorForClient } from "./_security.js";
+import { checkRateLimitAsync, getSessionFromRequest, sanitizeErrorForClient } from "./_security.js";
 import { evaluateBehavioralRisk } from "./_antibot_fraud.js";
+import { getActiveSharedAccessForMember, getUserByEmail, getUserSubscriptionTier } from "./_store.js";
 
 const CHROME_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
@@ -489,6 +490,29 @@ export default async function handler(req, res) {
     const isKidsMode = (req.query?.kids || parsedUrl.searchParams.get("kids") || "") === "1";
 
     if (action === "smart_search") {
+      const sess = getSessionFromRequest(req);
+      if (!sess?.email) {
+        return res.status(401).json({
+          ok: false,
+          requiresAuth: true,
+          requiresVip: true,
+          error: "Connectez-vous avec un abonnement VIP (ou supérieur) pour utiliser la recherche par image."
+        });
+      }
+      const uRec = await getUserByEmail(sess.email);
+      const sharedAccess = uRec ? await getActiveSharedAccessForMember(sess.email) : null;
+      const tierInfo = getUserSubscriptionTier(uRec || {}, sharedAccess);
+      const hasVipVisualSearch =
+        tierInfo.tier === "vip_noads" ||
+        (Array.isArray(tierInfo.features) && tierInfo.features.includes("visual_search"));
+      if (!hasVipVisualSearch) {
+        return res.status(403).json({
+          ok: false,
+          requiresVip: true,
+          currentTier: tierInfo.tierLabel || "Gratuit",
+          error: "La recherche par image et scène IA est réservée aux abonnements à partir de VIP."
+        });
+      }
       const rl = await checkRateLimitAsync(req, "smart_search", 24, 60_000);
       if (!rl.ok) {
         return res.status(429).json({ ok: false, error: "Trop de recherches visuelles/descriptives. Patientez quelques secondes." });
