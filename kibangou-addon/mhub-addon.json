@@ -13,6 +13,11 @@
   ],
   "urlPatterns": [
     "*easyapi.sh/easyplay/*",
+    "koraarena:*",
+    "mobikora:*",
+    "iptv-src:*",
+    "iptv-adult-src:*",
+    "movibox-live:*",
     "*/live/play/*",
     "*vavoo*",
     "*dood*",
@@ -45,6 +50,15 @@
     "iptv-ep"
   ],
   "catalogs": [
+    {
+      "id": "match_direct",
+      "name": "Chaînes du Match",
+      "type": "live",
+      "options": {
+        "shape": "landscape",
+        "displayName": true
+      }
+    },
     {
       "id": "canal_congo",
       "name": "Canal+ Congo",

@@ -438,7 +438,7 @@ export default async function handler(req, res) {
         : []).filter((ch) => !isChannelDisabledOrDead(ch));
 
       const localBouquetChannels = [];
-      for (const rel of ["kibangou-addon/catalog/live/bein.json", "kibangou-addon/catalog/live/canal_congo.json"]) {
+      for (const rel of ["kibangou-addon/catalog/live/canal_congo.json"]) {
         try {
           const p = path.join(process.cwd(), rel);
           if (fs.existsSync(p)) {
@@ -447,7 +447,7 @@ export default async function handler(req, res) {
               if (it && it.id && !isChannelDisabledOrDead(it)) {
                 localBouquetChannels.push({
                   ...it,
-                  src: rel.includes("bein") ? "bein" : "canal_congo",
+                  src: "canal_congo",
                   logo: it.images?.logo || "/logo.webp",
                   _healthOnline: onlineChannelIds.has(it.id)
                 });
@@ -772,11 +772,18 @@ export default async function handler(req, res) {
               }
             }
             if (kaHit.broadcaster && fullEpgMatchingPool.length) {
-              const bNorm = kaHit.broadcaster.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-              if (bNorm.length >= 3) {
+              const bStopwords = new Set(["sport", "sports", "tv", "hd", "fhd", "uhd", "live", "direct", "channel", "plus", "the", "max"]);
+              const bTokens = kaHit.broadcaster
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, " ")
+                .trim()
+                .split(/\s+/)
+                .filter((t) => t.length >= 2 && !bStopwords.has(t));
+              if (bTokens.length > 0) {
                 const matchedTv = fullEpgMatchingPool.find((ch) => {
                   const nLow = String(ch?.name || "").toLowerCase();
-                  return bNorm.split(" ").filter((t) => t.length >= 3).every((tok) => nLow.includes(tok));
+                  if (!nLow) return false;
+                  return bTokens.every((tok) => new RegExp(`(?:^|[^a-z0-9])${tok.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:[^a-z0-9]|$)`, "i").test(nLow));
                 });
                 if (matchedTv && !mergedChannels.some((c) => String(c.id || "") === String(matchedTv.id))) {
                   mergedChannels.push(matchedTv);
@@ -785,10 +792,24 @@ export default async function handler(req, res) {
             }
           }
 
+          const attachSourceLabel = (ch, isSug = false) => {
+            if (!ch) return ch;
+            const s = String(ch.src || "").toLowerCase();
+            let sourceLabel = "Bouquet IPTV";
+            if (isSug || ch.suggested) sourceLabel = "Suggestion Sport (EPG non vérifié)";
+            else if (s === "koraarena" || String(ch.url || "").startsWith("koraarena:")) sourceLabel = "KoraArena (Direct gratuit)";
+            else if (s === "mobikora" || String(ch.url || "").startsWith("mobikora:")) sourceLabel = "Mobikora (Direct gratuit)";
+            else if (ch.epgConfirmed) sourceLabel = "Guide TV EPG (IPTV)";
+            else if (ch.iptvSourceId || s.startsWith("iptv-")) sourceLabel = "Source IPTV M3U (Admin)";
+            else if (s === "easyplay_live" || s === "easyplay_sports" || s === "easyplay") sourceLabel = "Popflix / EasyPlay Sports";
+            else if (s === "canal_congo") sourceLabel = "Canal+ Congo (IPTV)";
+            return { ...ch, sourceLabel };
+          };
+
           return {
             ...m,
             epgMatched: epgMatchedChs.length > 0,
-            channels: mergedChannels
+            channels: mergedChannels.map((c) => attachSourceLabel(c, false))
           };
         })
         .sort((a, b) => {
@@ -803,7 +824,13 @@ export default async function handler(req, res) {
         .map((m) => (
           Array.isArray(m.channels) && m.channels.length > 0
             ? m
-            : { ...m, suggestedChannels: suggestSportChannels(m) }
+            : {
+                ...m,
+                suggestedChannels: suggestSportChannels(m).map((c) => ({
+                  ...c,
+                  sourceLabel: "Suggestion Sport (EPG non vérifié)"
+                }))
+              }
         ));
 
       const settleAction = String(q.action || sp.get("action") || "").trim().toLowerCase();
@@ -981,6 +1008,10 @@ export default async function handler(req, res) {
     }
 
     id = String(id).replace(/\.json$/i, "");
+
+    if (id === "match_direct") {
+      return res.status(200).json({ items: [] });
+    }
 
     if (id.startsWith("iptv_se__")) {
       const isAdultSe = id.endsWith("__18");

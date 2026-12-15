@@ -4645,6 +4645,20 @@
       }
 
       const kidsOn = window.__kibIsKidsActiveSync();
+      if (urlStr.includes("/catalog/live/match_direct.json")) {
+        let matchPayload = window.__kibMatchDirectCatalog;
+        if (!matchPayload || !Array.isArray(matchPayload.items)) {
+          try {
+            matchPayload = JSON.parse(sessionStorage.getItem("kib_match_direct_catalog") || '{"items":[]}');
+          } catch {
+            matchPayload = { items: [] };
+          }
+        }
+        return Promise.resolve(new Response(JSON.stringify({ items: Array.isArray(matchPayload?.items) ? matchPayload.items : [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        }));
+      }
       if (kidsOn && urlStr.includes("/adult-addon/")) {
         const emptyPayload = urlStr.includes("mhub-addon.json")
           ? { id: "kibangou-adult-pro", name: "Bloqué", catalogs: [], dashboard: [] }
@@ -12575,11 +12589,12 @@
             <div style="font-size:0.82rem;color:${chList.length > 0 ? "#4ADE80" : (sugList.length > 0 ? "#FBBF24" : "#94A3B8")};margin-bottom:12px;font-weight:600;">${covMsg}</div>
             <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;">
               ${displayChList.map((ch) => `
-                <button type="button" class="fb-ch-launch" data-xtream-id="${escapeHtml(ch.xtreamId || "")}" data-ch-url="${escapeHtml(ch.url || "")}" data-ch-group="${escapeHtml(ch.group || "")}" data-ch-logo="${escapeHtml(ch.logo || "/logo.webp")}" data-ch-src="${escapeHtml(ch.src || "easyplay_live")}" data-ch-name="${escapeHtml(ch.name)}" style="display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:14px;border:1px solid ${chList.length > 0 && (ch.xtreamId || ch.src === "mobikora" || ch.src === "koraarena") ? "rgba(229,9,20,0.45)" : "rgba(255,255,255,0.14)"};background:rgba(255,255,255,0.06);color:#fff;font-weight:700;font-size:0.84rem;cursor:pointer;text-align:left;">
+                <button type="button" class="fb-ch-launch" data-xtream-id="${escapeHtml(ch.xtreamId || "")}" data-ch-url="${escapeHtml(ch.url || "")}" data-ch-group="${escapeHtml(ch.group || "")}" data-ch-logo="${escapeHtml(ch.logo || "/logo.webp")}" data-ch-src="${escapeHtml(ch.src || "easyplay_live")}" data-ch-name="${escapeHtml(ch.name)}" style="display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:14px;border:1px solid ${chList.length > 0 && (ch.xtreamId || ch.src === "mobikora" || ch.src === "koraarena" || ch.epgConfirmed) ? "rgba(229,9,20,0.45)" : "rgba(255,255,255,0.14)"};background:rgba(255,255,255,0.06);color:#fff;font-weight:700;font-size:0.84rem;cursor:pointer;text-align:left;">
                   <img src="${escapeHtml(ch.logo || "/logo.webp")}" onerror="this.onerror=null;this.src='/logo.webp';" alt="${escapeHtml(ch.name)}" style="width:28px;height:28px;border-radius:8px;object-fit:contain;background:#0E1318;flex-shrink:0;">
-                  <div style="min-width:0;display:flex;flex-direction:column;">
+                  <div style="min-width:0;display:flex;flex-direction:column;gap:2px;">
                     <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(ch.name)}</span>
                     ${ch.group ? `<span style="font-size:0.68rem;color:#94A3B8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(ch.group)}</span>` : ""}
+                    ${ch.sourceLabel ? `<span style="font-size:0.63rem;font-weight:700;color:${ch.suggested ? "#FBBF24" : "#86EFAC"};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(ch.sourceLabel)}</span>` : ""}
                   </div>
                 </button>
               `).join("")}
@@ -12623,33 +12638,67 @@
                   }
                 }
 
-                // Lancement direct de la lecture dans le lecteur Live intégré avec chaînes de secours
-                if (typeof window.__kibOpenLiveStreamPlayer === "function" && (/^\d+$/.test(chXtreamId) || chUrl)) {
-                  const fallbackChannels = displayChList
-                    .filter((c) => {
-                      if (!c) return false;
-                      const cXid = String(c.xtreamId || "").replace(/^xtream:/i, "");
-                      const cUrl = String(c.url || "");
-                      if (/^\d+$/.test(chXtreamId) && cXid === chXtreamId) return false;
-                      if (chUrl && cUrl === chUrl) return false;
-                      return Boolean(/^\d+$/.test(cXid) || cUrl);
-                    })
-                    .map((c) => ({
-                      xtreamId: String(c.xtreamId || "").replace(/^xtream:/i, ""),
-                      streamUrl: c.url || "",
-                      channelName: c.name,
-                      channelGroup: c.group || chGroup,
-                      poster: c.logo || "/logo.webp"
-                    }));
-                  window.__kibOpenLiveStreamPlayer({
-                    xtreamId: /^\d+$/.test(chXtreamId) ? chXtreamId : "",
-                    streamUrl: chUrl,
-                    channelName: chName,
-                    channelGroup: chGroup,
-                    matchTitle: matchObj.title || `${matchObj.home} vs ${matchObj.away}`,
-                    poster: chLogo,
-                    fallbackChannels
+                // Ouvrir le lecteur natif des Chaînes TV (.player-root dans #/channels) avec les diffuseurs du match
+                const matchLabel = matchObj.title || `${matchObj.home || ""} vs ${matchObj.away || ""}`.trim() || "Match en direct";
+                const startIso = matchObj.date || new Date(Date.now() - 1800000).toISOString();
+                const endIso = new Date((Date.parse(startIso) || Date.now()) + 2 * 3600000).toISOString();
+                const matchItems = displayChList
+                  .filter((c) => c && (c.url || c.xtreamId))
+                  .map((c) => {
+                    const cXid = String(c.xtreamId || "").replace(/^xtream:/i, "").trim();
+                    const cName = String(c.name || "Chaîne Sport").trim();
+                    const cGroup = String(c.group || chGroup || "Sport en direct").trim();
+                    const playU = String(c.url || "").trim() || (cXid ? `https://easyapi.sh/easyplay/live/xtream:${cXid}?name=${encodeURIComponent(cName)}&group=${encodeURIComponent(cGroup)}` : "");
+                    const logoUrl = String(c.logo || "/logo.webp").trim();
+                    return {
+                      id: String(c.id || c.key || (cXid ? `xtream:${cXid}` : playU)),
+                      name: cName,
+                      type: "live",
+                      group: cGroup,
+                      category: cGroup,
+                      url: playU,
+                      images: { logo: logoUrl, poster: logoUrl },
+                      epg: [{ title: matchLabel, start: startIso, end: endIso }]
+                    };
                   });
+
+                if (matchItems.length > 0) {
+                  window.__kibMatchDirectCatalog = { items: matchItems, ts: Date.now(), matchId: matchObj.id || "live" };
+                  try { sessionStorage.setItem("kib_match_direct_catalog", JSON.stringify(window.__kibMatchDirectCatalog)); } catch {}
+                  window.__kibangouPendingChannelKey = /^\d+$/.test(chXtreamId) ? `xtream:${chXtreamId}` : (chUrl || chName);
+                  window.__kibangouPendingChannelName = chName;
+                  window.__kibangouPendingChannelGroup = chGroup;
+                  window.__kibangouPendingChannelTs = Date.now();
+                  window.__kibangouPendingSearchTried = false;
+                  window.__kibReturnHash = "#/football";
+                  window.__kibPlayerWasOpenForReturn = false;
+                  window.__kibReopenMatchOnPlayerClose = null;
+                  document.querySelectorAll('.channels-view input[type="search"], .channels-view .glass-input').forEach((inp) => {
+                    if (inp.value) {
+                      inp.value = "";
+                      try { inp.dispatchEvent(new Event("input", { bubbles: true })); } catch {}
+                    }
+                  });
+                  page.remove();
+                  location.hash = `#/channels?src=${encodeURIComponent("kibangou-direct/match_direct")}&m=${encodeURIComponent(String(matchObj.id || Date.now()))}`;
+                  if (window.__kibChannelAutoplayInterval) {
+                    clearInterval(window.__kibChannelAutoplayInterval);
+                    window.__kibChannelAutoplayInterval = null;
+                  }
+                  const startedAt = Date.now();
+                  window.__kibTriggerChannelAutoplay?.();
+                  window.__kibChannelAutoplayInterval = setInterval(() => {
+                    const elapsed = Date.now() - startedAt;
+                    const pendingActive = Boolean(window.__kibangouPendingChannelKey || window.__kibangouPendingChannelName);
+                    const onChannels = (location.hash || "").startsWith("#/channels");
+                    const prOpen = Boolean(document.querySelector(".cached-view.view-active .player-root"));
+                    if (!pendingActive || !onChannels || prOpen || elapsed > 6500) {
+                      clearInterval(window.__kibChannelAutoplayInterval);
+                      window.__kibChannelAutoplayInterval = null;
+                      return;
+                    }
+                    window.__kibTriggerChannelAutoplay?.();
+                  }, 150);
                   return;
                 }
 

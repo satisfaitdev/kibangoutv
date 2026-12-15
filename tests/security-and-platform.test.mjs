@@ -993,6 +993,7 @@ assert.ok(serverPySrc.includes('play_url.startswith("koraarena:")'), "server.py 
 const buildCfSrc = fs.readFileSync(path.join(ROOT, "scripts", "build-cf-pages.mjs"), "utf8");
 assert.ok(buildCfSrc.includes("sisi20.top") && buildCfSrc.includes("/broadcast/"), "CF Pages stream worker must bypass edge hop for IP-bound KoraArena HLS streams");
 assert.ok(srcIndexHtml.includes("kib-mode-live") && srcIndexHtml.includes("window.__kibDetectMediaKind"), "Live TV player mode (EN DIRECT, zero film controls) & 3-player smart router (vod/live/dramaj) must be wired");
+assert.ok(srcIndexHtml.includes("match_direct") && (mhubManifest.urlPatterns || []).includes("koraarena:*"), "Match popup channels must launch directly in native Channels player (.player-root) with koraarena:* urlPattern");
 pass("KoraArena public fixtures, SSRF-safe HLS resolver & Live/VOD/DramaJ smart routing verified");
 
 console.log(`\nALL ${passed} SECURITY & PLATFORM CHECKS PASSED.`);
