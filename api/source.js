@@ -12,7 +12,7 @@ import {
   isAdultSubject,
   slugToTitleFallback
 } from "./_movibox.js";
-import { findFrenchStreamSourcesForTitle, resolveFrenchStreamPlaySources } from "./_frenchstream.js";
+import { fetchFrenchStreamItemDetail, findFrenchStreamSourcesForTitle, resolveFrenchStreamPlaySources } from "./_frenchstream.js";
 import { parseCustomIptvMediaId, resolveCustomIptvMediaSources } from "./_iptv_sources.js";
 import { isProviderEnabled } from "./_providers.js";
 import { checkRateLimitAsync } from "./_security.js";
@@ -151,6 +151,32 @@ export default async function handler(req, res) {
       }
       if (!fsSources.length && verTag !== "vostfr") {
         fsSources = await resolveFrenchStreamPlaySources(newsId, "vostfr", ep);
+      }
+      if (!fsSources.length) {
+        const fsMeta = await fetchFrenchStreamItemDetail(newsId, isFsSeries).catch(() => null);
+        const titleHint = fsMeta?.subject?.title && !/^Titre VF #/i.test(fsMeta.subject.title) ? fsMeta.subject.title : "";
+        if (titleHint && moviboxOn) {
+          const yearHint = String(fsMeta?.subject?.releaseDate || "").slice(0, 4);
+          const [mbSubj, altSources] = await Promise.all([
+            findMoviboxSubject({ titles: [titleHint], year: yearHint, isSeries: isFsSeries }).catch(() => null),
+            findAlternativeVodPlaySources({
+              titles: [titleHint],
+              year: yearHint,
+              isSeries: isFsSeries,
+              season: isFsSeries ? Math.max(1, Number(segments[3] || 1)) : 1,
+              episode: Math.max(1, ep || 1),
+              adultAllowed: false,
+              timeoutMs: 6500
+            }).catch(() => [])
+          ]);
+          const mbSources = mbSubj
+            ? await fetchMoviboxAllDubSources(mbSubj, {
+                season: isFsSeries ? Math.max(1, Number(segments[3] || 1)) : 0,
+                episode: isFsSeries ? Math.max(1, ep || 1) : 0
+              }).catch(() => [])
+            : [];
+          fsSources = [...altSources, ...mbSources];
+        }
       }
       const sortedFs = sortAndLabelSources(fsSources, { isFrenchPreferred: true });
       res.setHeader("X-Kibangou-Source-Provider", "french-stream-direct");

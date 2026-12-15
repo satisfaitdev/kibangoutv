@@ -6,16 +6,19 @@ import {
   fetchMoviboxAdultCatalogPage,
   fetchMoviboxChannelCatalogPage,
   fetchMoviboxDetail,
+  fetchMoviboxAllDubSources,
   fetchMoviboxMidnightHome,
   fetchMoviboxPlaySources,
   fetchMoviboxRankingListPage,
   fetchMoviboxRecommendations,
   fetchMoviboxSubjectFilterPage,
+  findMoviboxSubject,
   getActiveMovieboxToken,
   getCachedMoviboxSubject,
   getLocalMovieboxPool,
   isAdultSubject,
   loadLocalMovieboxIndex,
+  rankCatalogSearchItems,
   rememberMoviboxSubjects,
   resizeMoviboxImageUrl,
   resolveSeriesSeasonsFallback,
@@ -876,8 +879,21 @@ export default async function handler(req, res) {
       }
       if (adultOnly) {
         combined.sort((a, b) => Number(isAdultSubject(b)) - Number(isAdultSubject(a)));
+        return res.status(200).json({ items: combined });
       }
-      return res.status(200).json({ items: adultOnly ? combined : [...fsSearchCards.filter((c) => combined.includes(c)), ...sortMoviboxVodItems(combined.filter((c) => !String(c.subjectId || "").startsWith("fs")))] });
+      const rankedMovibox = rankCatalogSearchItems(
+        combined.filter((c) => !String(c.subjectId || "").startsWith("fs")),
+        q
+      );
+      const fsList = combined.filter((c) => String(c.subjectId || "").startsWith("fs"));
+      const mergedOrdered = [];
+      let mi = 0;
+      let fi = 0;
+      while (mi < rankedMovibox.length || fi < fsList.length) {
+        for (let k = 0; k < 2 && mi < rankedMovibox.length; k++) mergedOrdered.push(rankedMovibox[mi++]);
+        if (fi < fsList.length) mergedOrdered.push(fsList[fi++]);
+      }
+      return res.status(200).json({ items: mergedOrdered });
     }
 
     if (action === "detail") {
@@ -900,6 +916,49 @@ export default async function handler(req, res) {
         const [fsNewsId] = fsRaw.split(":");
         const fsDetail = await fetchFrenchStreamItemDetail(fsNewsId, isFsSeries);
         if (!fsDetail) return res.status(404).json({ error: "Contenu French-Stream introuvable" });
+        const rawTitle = fsDetail.subject?.title || "";
+        if (rawTitle && !/^Titre VF #/i.test(rawTitle)) {
+          try {
+            const mbSubj = await Promise.race([
+              findMoviboxSubject({
+                titles: [rawTitle],
+                year: String(fsDetail.subject?.releaseDate || "").slice(0, 4),
+                isSeries: isFsSeries
+              }),
+              new Promise((resolve) => setTimeout(() => resolve(null), 3200))
+            ]);
+            if (mbSubj?.subjectId && mbSubj?.detailPath) {
+              const mbDet = await Promise.race([
+                fetchMoviboxDetail(mbSubj.detailPath, mbSubj.subjectId).catch(() => null),
+                new Promise((resolve) => setTimeout(() => resolve(null), 2200))
+              ]);
+              const mbDubs = [
+                ...(Array.isArray(mbDet?.subject?.dubs) ? mbDet.subject.dubs : []),
+                {
+                  subjectId: mbSubj.subjectId,
+                  detailPath: mbSubj.detailPath,
+                  lanName: /version fran[cç]aise|\bvf\b/i.test(mbSubj.title || "")
+                    ? "🇫🇷 Français (Serveur Principal)"
+                    : "🌐 Serveur Principal (VO / Multi)",
+                  lanCode: /version fran[cç]aise|\bvf\b/i.test(mbSubj.title || "") ? "fr" : "en",
+                  original: true,
+                  type: 0
+                }
+              ];
+              fsDetail.dubs = Array.isArray(fsDetail.dubs) ? fsDetail.dubs : [];
+              for (const d of mbDubs) {
+                if (d?.subjectId && d?.detailPath && !fsDetail.dubs.some((x) => String(x.subjectId) === String(d.subjectId))) {
+                  fsDetail.dubs.push(d);
+                }
+              }
+              if (isFsSeries && Array.isArray(mbDet?.resource?.seasons) && mbDet.resource.seasons.length > (fsDetail.seasons?.length || 0)) {
+                fsDetail.seasons = mbDet.resource.seasons
+                  .filter((se) => Number(se.se) > 0 && Number(se.maxEp) > 0)
+                  .map((se) => ({ se: Number(se.se), maxEp: Number(se.maxEp) }));
+              }
+            }
+          } catch {}
+        }
         return res.status(200).json(fsDetail);
       }
 
@@ -1056,6 +1115,7 @@ export default async function handler(req, res) {
             : detailPath.replace(/^frenchstream(?:-ser)?:/i, "");
         const [fsNewsId, fsVersion = isFsSeries ? "vf" : "vff"] = fsRaw.split(":");
         const epArg = isFsSeries ? Math.max(1, ep || 1) : 0;
+        const reqTitleHintFs = (req.query?.title || parsedUrl.searchParams.get("title") || "").trim();
         const [fsSources, origSources] = await Promise.all([
           resolveFrenchStreamPlaySources(fsNewsId, fsVersion, epArg),
           origSubjectId && origDetailPath
@@ -1067,7 +1127,57 @@ export default async function handler(req, res) {
           url: src.url,
           label: src.name
         }));
-        const captions = normalizeCaptionsList(origSources);
+        let captionPool = origSources;
+        if (streams.length === 0) {
+          const fsMetaFallback = reqTitleHintFs
+            ? null
+            : await fetchFrenchStreamItemDetail(fsNewsId, isFsSeries).catch(() => null);
+          const candidateTitle = reqTitleHintFs || (fsMetaFallback?.subject?.title && !/^Titre VF #/i.test(fsMetaFallback.subject.title) ? fsMetaFallback.subject.title : "");
+          if (candidateTitle) {
+            const seLookup = isFsSeries ? Math.max(1, se || 1) : 0;
+            const epLookup = isFsSeries ? Math.max(1, ep || 1) : 0;
+            const [mbSubj, altSources] = await Promise.all([
+              findMoviboxSubject({
+                titles: [candidateTitle],
+                year: String(fsMetaFallback?.subject?.releaseDate || "").slice(0, 4),
+                isSeries: isFsSeries
+              }).catch(() => null),
+              findAlternativeVodPlaySources({
+                titles: [candidateTitle],
+                year: String(fsMetaFallback?.subject?.releaseDate || "").slice(0, 4),
+                isSeries: isFsSeries,
+                season: Math.max(1, seLookup || 1),
+                episode: Math.max(1, epLookup || 1),
+                adultAllowed: false,
+                timeoutMs: 7000
+              }).catch(() => [])
+            ]);
+            let mbFallbackSources = [];
+            if (mbSubj?.subjectId && mbSubj?.detailPath) {
+              mbFallbackSources = await fetchMoviboxAllDubSources(mbSubj, { season: seLookup, episode: epLookup }).catch(() => []);
+              if (mbFallbackSources.length === 0 && !isFsSeries) {
+                mbFallbackSources = await fetchMoviboxAllDubSources(mbSubj, { season: 0, episode: 1 }).catch(() => []);
+              }
+            }
+            const seenFsFb = new Set();
+            for (const src of [...altSources, ...mbFallbackSources, ...origSources]) {
+              if (!src?.url || seenFsFb.has(src.url)) continue;
+              seenFsFb.add(src.url);
+              streams.push({
+                quality: src.quality || "HD",
+                url: src.url,
+                label: src.name || src.label || "Serveur Secours"
+              });
+            }
+            captionPool = [...mbFallbackSources, ...origSources];
+          } else {
+            for (const src of origSources) {
+              if (!src?.url) continue;
+              streams.push({ quality: src.quality || "HD", url: src.url, label: src.name || src.label });
+            }
+          }
+        }
+        const captions = normalizeCaptionsList(captionPool);
         return res.status(200).json({ streams, captions });
       }
 

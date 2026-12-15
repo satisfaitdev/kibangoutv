@@ -224,6 +224,158 @@ async function analyzeWithVisionProvider(cfg, { imagePayload, description }) {
   return null;
 }
 
+function cleanVisualCandidateTitle(raw) {
+  let s = String(raw || "")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#0*39;/g, "'")
+    .replace(/\s*[-–|•:]\s*(?:IMDb|Wikip[ée]dia|Wikipedia|Rotten Tomatoes|AlloCin[ée]|SensCritique|TMDB|The Movie Database|YouTube|TikTok|Instagram|Facebook|Pinterest|Kinopoisk|JustWatch|Streaming).*$/i, "")
+    .replace(/\s*\((?:\d{4}\s+)?(?:film|movie|tv series|s[ée]rie[^)]*|vf|vostfr|hd)\)\s*$/i, "")
+    .replace(/\b(?:movie poster|film poster|poster|wallpaper|screenshot|full movie|cast|actors?|review|trailer|streaming|vf|hd|4k)\b/gi, " ")
+    .replace(/\b(19\d{2}|20[0-2]\d)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (s.length < 2 || /[^\u0000-\u024F\s0-9:'"&!?,.-]/.test(s)) return "";
+  if (/\.(?:jpe?g|png|webp|gif|svg|mp4)\b/i.test(s)) return "";
+  if (/^(?:yandex|pikuco|h[ıi]zl[ıi]\s*resim|pinterest|tumblr|reddit|imgur|google|bing|unknown|untitled|image|getty|shutterstock|alamy|depositphotos)$/i.test(s) || /h[ıi]zl[ıi]\s*resim/i.test(s)) return "";
+  return s;
+}
+
+async function recognizeViaYandexCbir(imagePayload) {
+  if (!imagePayload?.base64) return { titles: [], keywords: [] };
+  try {
+    const buf = Buffer.from(imagePayload.base64, "base64");
+    const fd = new FormData();
+    const ext = imagePayload.mimeType === "image/png" ? "png" : imagePayload.mimeType === "image/webp" ? "webp" : "jpg";
+    fd.append("upfile", new Blob([buf], { type: imagePayload.mimeType || "image/jpeg" }), `scene.${ext}`);
+    const upRes = await fetch(
+      "https://yandex.com/images/touch/search?rpt=imageview&format=json&request=%7B%22blocks%22%3A%5B%7B%22block%22%3A%22cbir-uploader__get-cbir-id%22%7D%5D%7D",
+      {
+        method: "POST",
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+        },
+        body: fd,
+        signal: AbortSignal.timeout(6500)
+      }
+    );
+    if (!upRes.ok) return { titles: [], keywords: [] };
+    const upJson = await upRes.json().catch(() => null);
+    const cbirId = upJson?.blocks?.[0]?.params?.cbirId;
+    if (!cbirId) return { titles: [], keywords: [] };
+
+    const pageRes = await fetch(
+      `https://yandex.com/images/search?rpt=imageview&cbir_id=${encodeURIComponent(cbirId)}&lang=en`,
+      {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+          "Accept-Language": "en-US,en;q=0.9,fr;q=0.8"
+        },
+        signal: AbortSignal.timeout(6500)
+      }
+    );
+    if (!pageRes.ok) return { titles: [], keywords: [] };
+    const html = await pageRes.text();
+    if (/captcha|smartcaptcha/i.test(html) && !html.includes("cbir-tags-title")) {
+      return { titles: [], keywords: [] };
+    }
+
+    const titles = [];
+    const keywords = [];
+    const seen = new Set();
+    const pushT = (val) => {
+      const cleaned = cleanVisualCandidateTitle(val);
+      if (!cleaned) return;
+      const low = cleaned.toLowerCase();
+      if (!seen.has(low)) {
+        seen.add(low);
+        titles.push(cleaned);
+      }
+    };
+
+    const sitesSec = html.match(/id="cbir-sites-title"[\s\S]{0,7500}/)?.[0] || "";
+    for (const m of sitesSec.matchAll(/class="CbirSites-ItemTitle"[^>]*>([\s\S]*?)<\/div>/g)) {
+      const rawSiteTitle = (m[1] || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      if (rawSiteTitle && rawSiteTitle.length <= 72) pushT(rawSiteTitle);
+    }
+
+    const tagsSec = html.match(/id="cbir-tags-title"[\s\S]{0,3500}/)?.[0] || "";
+    for (const m of tagsSec.matchAll(/<a[^>]*href="\/images\/search\?text=([^"&]+)"[^>]*>/g)) {
+      let decoded = "";
+      try { decoded = decodeURIComponent(m[1]).replace(/\+/g, " "); } catch {}
+      if (!decoded || /[^\u0000-\u024F\s0-9:'"&!?,.-]/.test(decoded)) continue;
+      pushT(decoded);
+      for (const tok of normalizeText(decoded).split(" ")) {
+        if (tok.length >= 3 && !STOPWORDS.has(tok) && !keywords.includes(tok)) {
+          keywords.push(tok);
+        }
+      }
+    }
+
+    return { titles: titles.slice(0, 6), keywords: keywords.slice(0, 10) };
+  } catch {
+    return { titles: [], keywords: [] };
+  }
+}
+
+async function recognizeViaTraceMoe(imagePayload) {
+  if (!imagePayload?.base64) return [];
+  try {
+    const buf = Buffer.from(imagePayload.base64, "base64");
+    const r = await fetch("https://api.trace.moe/search?anilistInfo", {
+      method: "POST",
+      headers: { "Content-Type": imagePayload.mimeType || "image/jpeg" },
+      body: buf,
+      signal: AbortSignal.timeout(6000)
+    });
+    if (!r.ok) return [];
+    const json = await r.json().catch(() => null);
+    const out = [];
+    const seen = new Set();
+    for (const hit of Array.isArray(json?.result) ? json.result : []) {
+      if (Number(hit?.similarity || 0) < 0.78) continue;
+      const tObj = hit?.anilist?.title || {};
+      for (const cand of [tObj.english, tObj.romaji, ...(Array.isArray(hit?.anilist?.synonyms) ? hit.anilist.synonyms.slice(0, 2) : [])]) {
+        const clean = cleanVisualCandidateTitle(cand);
+        if (clean && !seen.has(clean.toLowerCase())) {
+          seen.add(clean.toLowerCase());
+          out.push(clean);
+        }
+      }
+      if (out.length >= 4) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+async function recognizeViaOcrSpace(imagePayload) {
+  if (!imagePayload?.base64) return [];
+  try {
+    const fd = new FormData();
+    fd.append("apikey", "helloworld");
+    fd.append("language", "eng");
+    fd.append("isOverlayRequired", "false");
+    fd.append("base64Image", `data:${imagePayload.mimeType || "image/jpeg"};base64,${imagePayload.base64}`);
+    const r = await fetch("https://api.ocr.space/parse/image", {
+      method: "POST",
+      body: fd,
+      signal: AbortSignal.timeout(5500)
+    });
+    if (!r.ok) return [];
+    const j = await r.json().catch(() => null);
+    const rawTxt = String(j?.ParsedResults?.[0]?.ParsedText || "");
+    const lines = rawTxt
+      .split(/\r?\n/)
+      .map((l) => cleanVisualCandidateTitle(l))
+      .filter((l) => l && l.length >= 3 && l.length <= 45);
+    return [...new Set(lines)].slice(0, 4);
+  } catch {
+    return [];
+  }
+}
+
 async function resolveTitlesFromWikipedia(keywords) {
   if (!Array.isArray(keywords) || keywords.length === 0) return [];
   const qCore = keywords.slice(0, 7).join(" ");
@@ -357,23 +509,15 @@ export async function smartIdentifyAndSearchMovies({
   const usableFileHint = extractMeaningfulFileHint(filenameHint);
   const effectiveText = [cleanDesc, usableFileHint].filter(Boolean).join(" ").trim();
 
-  const [visionRes, extracted] = await Promise.all([
+  const [visionRes, yandexRes, traceTitles, ocrLines, extracted] = await Promise.all([
     visionCfg.apiKey && (imagePayload || cleanDesc)
       ? analyzeWithVisionProvider(visionCfg, { imagePayload, description: cleanDesc })
       : Promise.resolve(null),
+    imagePayload ? recognizeViaYandexCbir(imagePayload) : Promise.resolve({ titles: [], keywords: [] }),
+    imagePayload ? recognizeViaTraceMoe(imagePayload) : Promise.resolve([]),
+    imagePayload ? recognizeViaOcrSpace(imagePayload) : Promise.resolve([]),
     Promise.resolve(extractDescriptiveTokens(effectiveText, ""))
   ]);
-
-  if (imagePayload && !visionRes && !effectiveText) {
-    return {
-      ok: true,
-      needsVisionKeyForUnlabeledImage: true,
-      explanationFr:
-        "Image reçue ! Pour affiner la reconnaissance de cette capture, ajoutez quelques mots-clés (nom d'un acteur, ambiance, décor ou réplique).",
-      identifiedHints: { guessedTitles: [], actors: [], genres: [], year: "", engine: "none" },
-      items: []
-    };
-  }
 
   const guessedTitles = [];
   const pushGuess = (t) => {
@@ -383,23 +527,61 @@ export async function smartIdentifyAndSearchMovies({
     }
   };
   for (const t of visionRes?.guessedTitles || []) pushGuess(t);
+  for (const t of traceTitles || []) pushGuess(t);
+  for (const t of yandexRes?.titles || []) pushGuess(t);
+  for (const t of ocrLines || []) {
+    if (t.split(" ").length <= 5) pushGuess(t);
+  }
 
   const combinedKeywords = [...new Set([
     ...extracted.keywords,
+    ...(yandexRes?.keywords || []),
     ...(visionRes?.actors || []).flatMap((a) => normalizeText(a).split(" ").filter((w) => w.length >= 2)),
-    ...(visionRes?.genres || []).flatMap((g) => normalizeText(g).split(" ").filter((w) => w.length >= 2))
+    ...(visionRes?.genres || []).flatMap((g) => normalizeText(g).split(" ").filter((w) => w.length >= 2)),
+    ...ocrLines.flatMap((l) => normalizeText(l).split(" ").filter((w) => w.length >= 3 && !STOPWORDS.has(w)))
   ])].slice(0, 16);
 
-  // If no Vision AI guessed titles yet (or as extra corroboration), query Wikipedia for scene/actor resolution
+  if (imagePayload && guessedTitles.length === 0 && combinedKeywords.length === 0 && !effectiveText) {
+    return {
+      ok: true,
+      needsVisionKeyForUnlabeledImage: true,
+      explanationFr:
+        "Aucun texte ou correspondance exacte détecté sur cette image. Ajoutez un mot-clé (nom d'un acteur, lieu ou phrase d'une scène) pour obtenir des résultats précis.",
+      identifiedHints: { guessedTitles: [], actors: [], genres: [], year: "", engine: "visual-multi" },
+      items: []
+    };
+  }
+
+  // If no strong guessed titles yet (or as extra corroboration), query Wikipedia + TVMaze
   if (combinedKeywords.length > 0 && guessedTitles.length < 2) {
     const wikiTitles = await resolveTitlesFromWikipedia(combinedKeywords).catch(() => []);
     for (const wt of wikiTitles) pushGuess(wt);
   }
 
-  const searchTerms = [
-    ...guessedTitles.slice(0, 4),
-    ...(guessedTitles.length === 0 && combinedKeywords.length > 0 ? [combinedKeywords.slice(0, 4).join(" ")] : [])
-  ].filter(Boolean);
+  const buildTrimmedSearchTerms = () => {
+    const terms = [];
+    const seenTerm = new Set();
+    const addTerm = (raw) => {
+      const c = String(raw || "").replace(/\s+/g, " ").trim();
+      if (c.length < 2) return;
+      const low = c.toLowerCase();
+      if (!seenTerm.has(low)) {
+        seenTerm.add(low);
+        terms.push(c);
+      }
+    };
+    for (const g of guessedTitles.slice(0, 4)) {
+      addTerm(g);
+      const words = g.split(" ").filter(Boolean);
+      if (words.length >= 3) addTerm(words.slice(0, 2).join(" "));
+    }
+    if (terms.length === 0 && combinedKeywords.length > 0) {
+      addTerm(combinedKeywords.slice(0, 4).join(" "));
+      if (combinedKeywords.length >= 2) addTerm(combinedKeywords.slice(0, 2).join(" "));
+    }
+    return terms.slice(0, 5);
+  };
+  const searchTerms = buildTrimmedSearchTerms();
 
   const localPlotMatches = searchLocalMovieboxByDescription(combinedKeywords, guessedTitles, {
     isKids,
@@ -486,7 +668,7 @@ export async function smartIdentifyAndSearchMovies({
       actors: Array.isArray(visionRes?.actors) ? visionRes.actors.slice(0, 5) : [],
       genres: Array.isArray(visionRes?.genres) ? visionRes.genres.slice(0, 4) : [],
       year: String(visionRes?.year || extracted.year || ""),
-      engine: visionRes?.engine || "scene-nlp-wiki"
+      engine: visionRes?.engine || (traceTitles.length || yandexRes.titles.length ? "visual-reverse-search" : "scene-nlp-wiki")
     },
     items: finalItems.slice(0, 24)
   };

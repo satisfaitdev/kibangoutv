@@ -20696,7 +20696,7 @@
           const origQs = origDub?.subjectId && origDub?.detailPath && origDub.subjectId !== subjectId
             ? `&origSubjectId=${encodeURIComponent(origDub.subjectId)}&origDetailPath=${encodeURIComponent(origDub.detailPath)}`
             : '';
-          const subjTitleHint = vpState.currentDetail?.subject?.title || vpState.currentDetail?.subject?.name || '';
+          const subjTitleHint = vpState.currentDetail?.subject?.title || vpState.currentDetail?.subject?.name || vpState.title || '';
           const titleQs = subjTitleHint ? `&title=${encodeURIComponent(subjTitleHint)}` : '';
           const nocacheQs = nocacheRetried ? '&nocache=1' : '';
           const playUrl = `/api/movibox?action=play&subjectId=${encodeURIComponent(subjectId)}&detailPath=${encodeURIComponent(detailPath)}&se=${se}&ep=${ep}${origQs}${titleQs}${nocacheQs}`;
@@ -23928,7 +23928,11 @@
         ];
         const expl = String(data?.explanationFr || '').trim();
         const items = Array.isArray(data?.items) ? data.items : [];
+        const guessedList = Array.isArray(hints.guessedTitles) ? hints.guessedTitles.filter(Boolean).slice(0, 4) : [];
         const safeExpl = `${expl}${extraBits.length ? ` (${extraBits.join(' · ')})` : ''}`.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const guessPillsHtml = guessedList.length
+          ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">${guessedList.map((g) => `<a href="#/search?q=${encodeURIComponent(g)}" style="padding:4px 10px;border-radius:999px;background:rgba(229,9,20,0.14);border:1px solid rgba(229,9,20,0.38);color:#FCA5A5;font-size:0.74rem;font-weight:700;text-decoration:none;">${String(g).replace(/</g, '&lt;').replace(/>/g, '&gt;')}</a>`).join('')}</div>`
+          : '';
 
         const cardsHtml = items.map((it) => {
           const rawTitle = String(it.title || it.name || 'Sans titre');
@@ -23951,6 +23955,7 @@
             </div>
             <button type="button" id="kib-smart-res-close" aria-label="Fermer les résultats image" style="width:28px;height:28px;border-radius:50%;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.06);color:#CBD5E1;cursor:pointer;flex-shrink:0;">&times;</button>
           </div>
+          ${guessPillsHtml}
           ${items.length > 0 ? `<div class="kib-mv-row">${cardsHtml}</div>` : `<div style="font-size:0.8rem;color:#94A3B8;">Aucun titre correspondant trouvé dans le catalogue pour le moment.</div>`}
         `;
         sec.querySelector('#kib-smart-res-close')?.addEventListener('click', () => sec.remove());

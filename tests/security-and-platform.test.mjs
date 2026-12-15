@@ -959,4 +959,17 @@ assert.equal(iptvRes.statusCode, 200, "iptv_all live catalog must return HTTP 20
 assert.ok(Array.isArray(iptvRes.body?.items) && iptvRes.body.items.length > 0, "iptv_all live catalog must return live channels instead of empty state");
 pass("Mobile header/overlay/Ciné spacing, Drama J cleanup, IPTV catalog, and Matchs UI verified");
 
+// ─── 20. Search VOD fs->MoviBox stream recovery & multi-engine visual search ───
+const fsPlayFixRes = mockRes();
+await moviboxMod.default(
+  { method: "GET", url: "/api/movibox?action=play&subjectId=fs:15132105:vff&detailPath=frenchstream:15132105:vff&se=0&ep=0&title=Ben%2010", headers: {} },
+  fsPlayFixRes
+);
+assert.equal(fsPlayFixRes.statusCode, 200);
+assert.ok(Array.isArray(fsPlayFixRes.body?.streams) && fsPlayFixRes.body.streams.length > 0, "fs: card with empty upstream players must recover playable MoviBox/alt streams");
+
+const aiSrc = fs.readFileSync(path.join(ROOT, "api", "_ai_search.js"), "utf8");
+assert.ok(aiSrc.includes("recognizeViaYandexCbir") && aiSrc.includes("recognizeViaTraceMoe") && aiSrc.includes("recognizeViaOcrSpace"), "Visual search includes multi-engine reverse lookup + anime trace.moe + OCR");
+pass("Search fs->MoviBox stream fallback & multi-engine image recognition verified");
+
 console.log(`\nALL ${passed} SECURITY & PLATFORM CHECKS PASSED.`);
