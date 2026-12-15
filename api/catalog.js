@@ -15,6 +15,7 @@ import {
 } from "./_iptv_sources.js";
 import { fetchMobikoraFixtures, findMobikoraMatchForEvent } from "./_mobikora.js";
 import { fetchKoraArenaFixtures, findKoraArenaMatchForEvent } from "./_koraarena.js";
+import { fetchKoorallcFixtures, findKoorallcMatchForEvent } from "./_koorallc.js";
 import { buildTrendingRadar } from "./_trending_radar.js";
 import { archiveMoviboxMetadata, buildAdultLiveChannelsCatalog, fetchMoviboxAdultCatalogPage, fetchMoviboxCatalog, fetchMoviboxDetail, fetchMoviboxRecommendations, fetchMoviboxSubjectFilterPage, getCachedMoviboxSubject, getLocalMovieboxPool, isAdultSubject, loadLocalMovieboxIndex, mapMoviboxSubjectToVumaItem, rankCatalogSearchItems, resolveSeriesSeasonsFallback, searchLocalMovieboxIndex, searchMoviboxCatalog } from "./_movibox.js";
 import { fetchFrenchStreamItemDetail } from "./_frenchstream.js";
@@ -364,7 +365,7 @@ export default async function handler(req, res) {
       const isDefaultToday = requestedDate === new Date().toISOString().slice(0, 10);
       const espnDateParam = requestedDate.replace(/-/g, "");
 
-      const [espnRes, popflixRes, sportRes, customIptvRes, epgMapRes, mobikoraRes, koraarenaRes] = await Promise.allSettled([
+      const [espnRes, popflixRes, sportRes, customIptvRes, epgMapRes, mobikoraRes, koraarenaRes, koorallcRes] = await Promise.allSettled([
         fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=${encodeURIComponent(espnDateParam)}`, {
           headers: { "Accept": "application/json", "User-Agent": "Mozilla/5.0" },
           signal: AbortSignal.timeout(7000)
@@ -401,7 +402,13 @@ export default async function handler(req, res) {
               fetchKoraArenaFixtures(),
               new Promise((resolve) => setTimeout(() => resolve({ byDate: new Map(), list: [] }), 4800))
             ])
-          : Promise.resolve({ byDate: new Map(), list: [] })
+          : Promise.resolve({ byDate: new Map(), list: [] }),
+        isDefaultToday && providersCfg.koorallc?.enabled !== false
+          ? Promise.race([
+              fetchKoorallcFixtures(),
+              new Promise((resolve) => setTimeout(() => resolve([]), 4800))
+            ])
+          : Promise.resolve([])
       ]);
       const [adminDisabledRaw, healthReportRaw] = await Promise.all([
         storeGet(KEY_DISABLED_CHANNELS, {}),
@@ -471,6 +478,9 @@ export default async function handler(req, res) {
         : { byDate: new Map(), list: [] };
       const koraAllList = Array.isArray(koraStore.list) ? koraStore.list : [];
       const koraDayList = koraStore.byDate?.get?.(requestedDate) || [];
+      const koorallcList = koorallcRes.status === "fulfilled" && Array.isArray(koorallcRes.value)
+        ? koorallcRes.value
+        : [];
 
       let popflixSports = [];
       let popflixMatches = [];
@@ -752,7 +762,27 @@ export default async function handler(req, res) {
             }
           }
 
-          // 3. Flux diffuseur gratuit du match (HLS direct)
+          // 3. Flux diffuseurs gratuits du match (HLS direct)
+          const kcHit = koorallcList.length ? findKoorallcMatchForEvent(m, koorallcList) : null;
+          if (kcHit && kcHit.slug) {
+            const kcChName = kcHit.channelName || "Direct Sport HD";
+            const kcChannel = {
+              id: `koorallc:${kcHit.slug}`,
+              key: `koorallc:${kcHit.slug}`,
+              name: mergedChannels.some((c) => String(c.name || "").toLowerCase() === kcChName.toLowerCase())
+                ? `${kcChName} · HD`
+                : kcChName,
+              group: m.league || "Couverture Direct",
+              url: `koorallc:${kcHit.slug}`,
+              src: "koorallc",
+              isReference: true,
+              logo: "/logo.webp"
+            };
+            if (!mergedChannels.some((c) => String(c.id || "") === kcChannel.id)) {
+              mergedChannels = [kcChannel, ...mergedChannels];
+            }
+          }
+
           const kaHit = koraAllList.length ? findKoraArenaMatchForEvent(m, koraAllList) : null;
           if (kaHit && !matchedKoraIds.has(kaHit.id)) {
             matchedKoraIds.add(kaHit.id);
@@ -797,7 +827,12 @@ export default async function handler(req, res) {
             const s = String(ch.src || "").toLowerCase();
             let sourceLabel = "Chaîne TV Direct";
             if (isSug || ch.suggested) sourceLabel = "Suggestion Sport (non confirmé)";
-            else if (s === "koraarena" || s === "mobikora" || String(ch.url || "").startsWith("koraarena:") || String(ch.url || "").startsWith("mobikora:")) sourceLabel = "Direct HD vérifié";
+            else if (
+              s === "koraarena" || s === "koorallc" || s === "mobikora" ||
+              String(ch.url || "").startsWith("koraarena:") ||
+              String(ch.url || "").startsWith("koorallc:") ||
+              String(ch.url || "").startsWith("mobikora:")
+            ) sourceLabel = "Direct HD vérifié";
             else if (ch.epgConfirmed) sourceLabel = "Confirmé Guide TV (EPG)";
             else if (ch.iptvSourceId || s.startsWith("iptv-")) sourceLabel = "TV Direct HD";
             else if (s === "easyplay_live" || s === "easyplay_sports" || s === "easyplay") sourceLabel = "Chaîne Sport HD";
@@ -805,10 +840,20 @@ export default async function handler(req, res) {
             return { ...ch, sourceLabel };
           };
 
+          const seenLabelCounts = new Map();
+          const finalChannels = mergedChannels.map((c) => {
+            const labeled = attachSourceLabel(c, false);
+            const baseName = String(labeled?.name || "Chaîne Sport").trim();
+            const key = baseName.toLowerCase();
+            const cnt = (seenLabelCounts.get(key) || 0) + 1;
+            seenLabelCounts.set(key, cnt);
+            return cnt > 1 ? { ...labeled, name: `${baseName} · Serveur ${cnt}` } : labeled;
+          });
+
           return {
             ...m,
             epgMatched: epgMatchedChs.length > 0,
-            channels: mergedChannels.map((c) => attachSourceLabel(c, false))
+            channels: finalChannels
           };
         })
         .sort((a, b) => {

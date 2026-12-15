@@ -60,10 +60,18 @@ export const DEFAULT_PROVIDERS_STATE = Object.freeze({
   },
   koraarena: {
     id: "koraarena",
-    name: "KoraArena (Matchs & Directs)",
+    name: "Source Directs Sport 1",
     kind: "builtin",
     category: "Sports Direct",
     description: "Programme des matchs du jour et flux directs HLS gratuits",
+    enabled: true
+  },
+  koorallc: {
+    id: "koorallc",
+    name: "Source Directs Sport 2 (HD)",
+    kind: "builtin",
+    category: "Sports Direct",
+    description: "Flux directs multi-serveurs CDN pour les affiches football du jour",
     enabled: true
   },
   adult_addon: {

@@ -6,6 +6,7 @@ import { getActiveCustomIptvCatalogItems, parseCustomIptvPlayToken, resolveCusto
 import { normalizeResolvedPlayback, resolveVavooWithCache } from "./_sources.js";
 import { resolveMobikoraStream } from "./_mobikora.js";
 import { resolveKoraArenaStream } from "./_koraarena.js";
+import { resolveKoorallcStream } from "./_koorallc.js";
 import { resolveMoviboxLiveChannel } from "./_movibox.js";
 import { isProviderEnabled } from "./_providers.js";
 import { buildCorsHeaders, checkRateLimitAsync, isTrustedAppRequest, sanitizeErrorForClient } from "./_security.js";
@@ -90,6 +91,20 @@ export default async function handler(req, res) {
         return res.status(502).json({ error: "Flux Mobikora temporairement indisponible" });
       }
       return res.status(200).json(resolvedMk);
+    }
+
+    if (String(playUrl).startsWith("koorallc:")) {
+      if (!(await isProviderEnabled("koorallc"))) {
+        return res.status(503).json({ error: "Source directe désactivée par l'administrateur." });
+      }
+      const slug = String(playUrl).slice("koorallc:".length).replace(/[^a-zA-Z0-9_-]/g, "");
+      const resolvedKc = await resolveKoorallcStream(slug);
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store");
+      if (!resolvedKc?.url) {
+        return res.status(502).json({ error: "Flux direct temporairement indisponible" });
+      }
+      return res.status(200).json(resolvedKc);
     }
 
     if (String(playUrl).startsWith("koraarena:")) {

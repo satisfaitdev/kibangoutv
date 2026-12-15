@@ -1015,6 +1015,18 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         itok_val = (qs.get("itok") or [""])[0].strip()
         unsealed_hdrs = {}
         raw_target = (qs.get("u") or qs.get("url") or [""])[0]
+        # Dédoublonnage défensif si un lecteur encapsule /api/stream?u=/api/stream/...
+        if raw_target.startswith("/api/stream") and "?" in raw_target:
+            try:
+                inner_parsed = urllib.parse.urlparse(raw_target)
+                inner_qs = urllib.parse.parse_qs(inner_parsed.query)
+                inner_target = (inner_qs.get("u") or inner_qs.get("url") or [""])[0]
+                if inner_target:
+                    raw_target = inner_target
+                    parsed = inner_parsed
+                    qs = inner_qs
+            except Exception:
+                pass
         if itok_val:
             try:
                 unsealed = self._unseal_itok_cached(itok_val)
@@ -2125,7 +2137,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 return
             bypass = (qs.get("nocache") or [""])[0] == "1"
             try:
-                if "easyapi.sh/live/play/" in play_url or "easyapi.sh/easyplay/" in play_url or "iptv-src:" in play_url or "iptv-adult-src:" in play_url or play_url.startswith("mobikora:") or play_url.startswith("movibox-live:") or play_url.startswith("koraarena:"):
+                if "easyapi.sh/live/play/" in play_url or "easyapi.sh/easyplay/" in play_url or "iptv-src:" in play_url or "iptv-adult-src:" in play_url or play_url.startswith("mobikora:") or play_url.startswith("movibox-live:") or play_url.startswith("koraarena:") or play_url.startswith("koorallc:"):
                     hdrs_dict = {k.lower(): v for k, v in self.headers.items()}
                     payload = invoke_node_bridge(
                         "express",

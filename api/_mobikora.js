@@ -179,8 +179,7 @@ export async function resolveMobikoraStream(matchId) {
       if (!valid) continue;
       const hToken = Buffer.from(JSON.stringify({ Referer: `${MOBIKORA_ORIGIN}/`, Origin: MOBIKORA_ORIGIN })).toString("base64url");
       const payload = {
-        url: `/api/stream/h_${hToken}?u=${encodeURIComponent(valid)}`,
-        headers: { Referer: `${MOBIKORA_ORIGIN}/`, Origin: MOBIKORA_ORIGIN },
+        url: `/api/stream/h_${hToken}/live.m3u8?u=${encodeURIComponent(valid)}`,
         proxy: false,
         streamFormat: "hls"
       };
@@ -278,8 +277,7 @@ export async function resolveMobikoraStream(matchId) {
       if (!valid) continue;
       const hToken = Buffer.from(JSON.stringify({ Referer: `${MOBIKORA_ORIGIN}/`, Origin: MOBIKORA_ORIGIN })).toString("base64url");
       const payload = {
-        url: `/api/stream/h_${hToken}?u=${encodeURIComponent(valid)}`,
-        headers: { Referer: `${MOBIKORA_ORIGIN}/`, Origin: MOBIKORA_ORIGIN },
+        url: `/api/stream/h_${hToken}/live.m3u8?u=${encodeURIComponent(valid)}`,
         proxy: false,
         streamFormat: "hls"
       };
@@ -320,8 +318,7 @@ export async function resolveMobikoraStream(matchId) {
               JSON.stringify({ Referer: `${albaOrigin}/`, Origin: albaOrigin })
             ).toString("base64url");
             const payload = {
-              url: `/api/stream/h_${hToken}?u=${encodeURIComponent(valid)}`,
-              headers: { Referer: `${albaOrigin}/`, Origin: albaOrigin },
+              url: `/api/stream/h_${hToken}/live.m3u8?u=${encodeURIComponent(valid)}`,
               proxy: false,
               streamFormat: "hls"
             };

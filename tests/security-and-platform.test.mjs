@@ -989,15 +989,30 @@ await resolveMod.default(
 );
 assert.equal(kaInvalidRes.statusCode, 502, "Unknown KoraArena match ID fails closed with 502 (no arbitrary URL SSRF)");
 const serverPySrc = fs.readFileSync(path.join(ROOT, "server.py"), "utf8");
-assert.ok(serverPySrc.includes('play_url.startswith("koraarena:")'), "server.py /resolve bridge must dispatch koraarena: URLs to api/resolve.js");
+assert.ok(serverPySrc.includes('play_url.startswith("koraarena:")') && serverPySrc.includes('play_url.startswith("koorallc:")'), "server.py /resolve bridge must dispatch koraarena: and koorallc: URLs to api/resolve.js");
 const buildCfSrc = fs.readFileSync(path.join(ROOT, "scripts", "build-cf-pages.mjs"), "utf8");
 assert.ok(buildCfSrc.includes("sisi20.top") && buildCfSrc.includes("/broadcast/"), "CF Pages stream worker must bypass edge hop for IP-bound KoraArena HLS streams");
 assert.ok(srcIndexHtml.includes("kib-mode-live") && srcIndexHtml.includes("window.__kibDetectMediaKind"), "Live TV player mode (EN DIRECT, zero film controls) & 3-player smart router (vod/live/dramaj) must be wired");
-assert.ok(srcIndexHtml.includes("match_direct") && (mhubManifest.urlPatterns || []).includes("koraarena:*"), "Match popup channels must launch directly in native Channels player (.player-root) with koraarena:* urlPattern");
+assert.ok(srcIndexHtml.includes("match_direct") && (mhubManifest.urlPatterns || []).includes("koraarena:*") && (mhubManifest.urlPatterns || []).includes("koorallc:*"), "Match popup channels must launch directly in native Channels player (.player-root) with koraarena:* and koorallc:* urlPatterns");
+assert.ok(srcIndexHtml.includes("return Promise.resolve({ base: null, entry: absEntry })"), "openStream must return base:null for already-proxied /api/stream URLs to avoid Vuma UH() double-proxy HTTP 400");
 const kaSrc = fs.readFileSync(path.join(ROOT, "api", "_koraarena.js"), "utf8");
 assert.ok(kaSrc.includes("/live.m3u8?u="), "KoraArena stream URL pathname must end in .m3u8 so .player-root activates HLS.js cleanly");
+const kcMod = await import("../api/_koorallc.js");
+const kcList = await kcMod.fetchKoorallcFixtures();
+assert.ok(Array.isArray(kcList), "Koorallc fixtures list must be an array");
+const kcInvalidRes = mockRes();
+await resolveMod.default(
+  {
+    method: "GET",
+    url: "/kibangou-addon/resolve?url=koorallc%3A..%2Fbad",
+    query: { url: "koorallc:../bad" },
+    headers: { host: "kibangoutv.online", origin: "https://kibangoutv.online" }
+  },
+  kcInvalidRes
+);
+assert.equal(kcInvalidRes.statusCode, 502, "Invalid koorallc slug fails closed with 502 (no path traversal / SSRF)");
 const catJsSrc = fs.readFileSync(path.join(ROOT, "api", "catalog.js"), "utf8");
 assert.equal(catJsSrc.includes("KoraArena ·") || catJsSrc.includes("Mobikora Live HD"), false, "Client match channel labels must not expose third-party supplier names");
-pass("KoraArena public fixtures, SSRF-safe HLS resolver & Live/VOD/DramaJ smart routing verified");
+pass("KoraArena & Koorallc fixtures, SSRF-safe HLS resolvers, no-double-proxy openStream & Live/VOD/DramaJ routing verified");
 
 console.log(`\nALL ${passed} SECURITY & PLATFORM CHECKS PASSED.`);
