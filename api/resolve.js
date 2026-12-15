@@ -207,16 +207,28 @@ export default async function handler(req, res) {
             }
           }
             const vList = Array.isArray(vJson?.items) ? vJson.items : [];
+            const vStop = new Set(["sport", "sports", "tv", "hd", "fhd", "uhd", "4k", "sd", "hevc", "live", "direct", "plus", "max", "channel", "fr", "uk", "us", "es", "ar"]);
+            const distinctTokens = tokens.filter((t) => !vStop.has(t) && !/^\d+$/.test(t));
+            const numTokens = tokens.filter((t) => /^\d+$/.test(t));
             const vScore = (it) => {
               const nm = String(it?.name || "").toLowerCase();
-              let s = 0;
-              for (const t of tokens) if (nm.includes(t)) s += 3;
-              if (s > 0 && Array.isArray(it?.tags) && it.tags.some((tg) => /france|french|sport/i.test(String(tg)))) s += 2;
+              if (!nm || /\b(cinema|cin[ée]|film|movie|series|s[ée]rie|music|musique|mtv|mcm|trace|nrj|jeunesse|kids|cartoon|disney|junior|gulli|mangas|docu|histoire)\b/i.test(nm)) {
+                return -1;
+              }
+              if (distinctTokens.length === 0) return -1;
+              if (!distinctTokens.every((t) => new RegExp(`(?:^|[^a-z0-9])${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:[^a-z0-9]|$)`, "i").test(nm))) {
+                return -1;
+              }
+              if (numTokens.length > 0 && !numTokens.every((n) => new RegExp(`(?:^|[^0-9])${n}(?:[^0-9]|$)`).test(nm))) {
+                return -1;
+              }
+              let s = distinctTokens.length * 4 + numTokens.length * 3;
+              if (Array.isArray(it?.tags) && it.tags.some((tg) => /france|french|sport/i.test(String(tg)))) s += 2;
               return s;
             };
             const best = vList
               .map((it) => ({ it, s: vScore(it) }))
-              .filter((x) => x.s >= 3 && x.it?.url)
+              .filter((x) => x.s >= 4 && x.it?.url)
               .sort((a, b) => b.s - a.s)[0];
             if (best?.it?.url) {
               const vUrl = `https://vavoo.top/live/resolve?url=${encodeURIComponent(best.it.url)}`;

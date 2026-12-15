@@ -119,6 +119,12 @@ const headersTxt = `/
   Cache-Control: no-cache, no-store, must-revalidate
   Service-Worker-Allowed: /
   Access-Control-Allow-Origin: https://kibangoutv.online
+/kibangou-addon/mhub-addon.json
+  Cache-Control: no-cache, no-store, must-revalidate
+/french-addon/mhub-addon.json
+  Cache-Control: no-cache, no-store, must-revalidate
+/adult-addon/mhub-addon.json
+  Cache-Control: no-cache, no-store, must-revalidate
 /manifest.webmanifest
   Content-Type: application/manifest+json; charset=utf-8
   Access-Control-Allow-Origin: *

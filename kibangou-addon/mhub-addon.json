@@ -2,7 +2,7 @@
   "id": "kibangou-direct",
   "name": "Kibangou TV",
   "specVersion": 2,
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "Bouquet complet KibangouTV : Canal+ Congo (A-I), Chaînes Locales (Congo, Info), beIN Sports & DAZN, Films et Séries",
   "icon": "/logo.webp",
   "resources": [
@@ -57,6 +57,16 @@
       "options": {
         "shape": "landscape",
         "displayName": true
+      },
+      "features": {
+        "search": true,
+        "filter": [
+          {
+            "id": "match",
+            "name": "Match",
+            "values": []
+          }
+        ]
       }
     },
     {

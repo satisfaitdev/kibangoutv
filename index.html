@@ -4268,10 +4268,12 @@
           h === "aoneroom.com" || h.endsWith(".aoneroom.com") ||
           h === "themoviebox.xyz" || h.endsWith(".themoviebox.xyz") ||
           h === "fsvid.lol" || h.endsWith(".fsvid.lol") ||
-          h.includes("uqload.")
+          h.includes("uqload.") ||
+          h === "sisi20.top" || h.endsWith(".sisi20.top") ||
+          u.pathname.includes("/broadcast/")
         );
       } catch {
-        return /hakunaymatata\.com|aoneroom\.com|themoviebox\.xyz|fsvid\.lol|uqload\./i.test(String(rawUrl || ""));
+        return /hakunaymatata\.com|aoneroom\.com|themoviebox\.xyz|fsvid\.lol|uqload\.|sisi20\.top|\/broadcast\//i.test(String(rawUrl || ""));
       }
     }
     function getStreamGatewayOrigin(rawTargetUrl) {
@@ -12305,6 +12307,18 @@
       }
 
       if (window.__kibangouPendingChannelKey || window.__kibangouPendingChannelName) {
+        const isMatchDirectHash = (location.hash || "").includes("match_direct");
+        const pendingMatchItems = isMatchDirectHash && Array.isArray(window.__kibMatchDirectCatalog?.items)
+          ? window.__kibMatchDirectCatalog.items
+          : null;
+        if (isMatchDirectHash && pendingMatchItems && pendingMatchItems.length > 0) {
+          const validNames = new Set(pendingMatchItems.map((it) => String(it?.name || "").toLowerCase().trim()).filter(Boolean));
+          const listMatchesTarget = rows.some((r) => {
+            const rn = String(r.querySelector(".ch-name, .ch-title, strong")?.textContent || r.textContent || "").toLowerCase().trim();
+            return rn && validNames.has(rn);
+          });
+          if (!listMatchesTarget) return;
+        }
         const pendingKey = String(window.__kibangouPendingChannelKey || "").trim();
         const pendingNumMatch = pendingKey.match(/^xtream:(\d+)$/i);
         const pendingNum = pendingNumMatch ? pendingNumMatch[1] : "";
@@ -12333,15 +12347,17 @@
             const rawText = String(r.querySelector(".ch-name, .ch-title, strong")?.textContent || r.textContent || "").toLowerCase().trim();
             return rawTarget && rawText === rawTarget;
           }) ||
-          rows.find((r) => {
-            const t = norm(r.querySelector(".ch-name, .ch-title, strong")?.textContent || r.textContent || "");
-            return t && target && (t === target || t.includes(target) || target.includes(t));
-          }) ||
-          (tokens.length > 0
+          (!isMatchDirectHash
             ? rows.find((r) => {
                 const t = norm(r.querySelector(".ch-name, .ch-title, strong")?.textContent || r.textContent || "");
-                return tokens.every((tok) => t.includes(tok));
-              })
+                return t && target && (t === target || t.includes(target) || target.includes(t));
+              }) ||
+              (tokens.length > 0
+                ? rows.find((r) => {
+                    const t = norm(r.querySelector(".ch-name, .ch-title, strong")?.textContent || r.textContent || "");
+                    return tokens.every((tok) => t.includes(tok));
+                  })
+                : null)
             : null);
         if (matchRow) {
           window.__kibangouPendingChannelKey = null;
@@ -12357,7 +12373,7 @@
             }
             matchRow.click();
           }, 70);
-        } else if (!window.__kibangouPendingSearchTried && target) {
+        } else if (!isMatchDirectHash && !window.__kibangouPendingSearchTried && target) {
           const searchIn = chView?.querySelector('input[type="search"], input[type="text"], .glass-input');
           if (searchIn) {
             window.__kibangouPendingSearchTried = true;
@@ -12680,7 +12696,8 @@
                     }
                   });
                   page.remove();
-                  location.hash = `#/channels?src=${encodeURIComponent("kibangou-direct/match_direct")}&m=${encodeURIComponent(String(matchObj.id || Date.now()))}`;
+                  const matchFilterVal = encodeURIComponent(String(matchObj.id || Date.now()));
+                  location.hash = `#/channels?src=${encodeURIComponent("kibangou-direct/match_direct")}&ctx=1&f.match=${matchFilterVal}`;
                   if (window.__kibChannelAutoplayInterval) {
                     clearInterval(window.__kibChannelAutoplayInterval);
                     window.__kibChannelAutoplayInterval = null;
