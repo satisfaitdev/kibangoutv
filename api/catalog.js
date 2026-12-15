@@ -14,6 +14,7 @@ import {
   queryActiveCustomIptvVodCatalog
 } from "./_iptv_sources.js";
 import { fetchMobikoraFixtures, findMobikoraMatchForEvent } from "./_mobikora.js";
+import { fetchKoraArenaFixtures, findKoraArenaMatchForEvent } from "./_koraarena.js";
 import { buildTrendingRadar } from "./_trending_radar.js";
 import { archiveMoviboxMetadata, buildAdultLiveChannelsCatalog, fetchMoviboxAdultCatalogPage, fetchMoviboxCatalog, fetchMoviboxDetail, fetchMoviboxRecommendations, fetchMoviboxSubjectFilterPage, getCachedMoviboxSubject, getLocalMovieboxPool, isAdultSubject, loadLocalMovieboxIndex, mapMoviboxSubjectToVumaItem, rankCatalogSearchItems, resolveSeriesSeasonsFallback, searchLocalMovieboxIndex, searchMoviboxCatalog } from "./_movibox.js";
 import { fetchFrenchStreamItemDetail } from "./_frenchstream.js";
@@ -363,7 +364,7 @@ export default async function handler(req, res) {
       const isDefaultToday = requestedDate === new Date().toISOString().slice(0, 10);
       const espnDateParam = requestedDate.replace(/-/g, "");
 
-      const [espnRes, popflixRes, sportRes, customIptvRes, epgMapRes, mobikoraRes] = await Promise.allSettled([
+      const [espnRes, popflixRes, sportRes, customIptvRes, epgMapRes, mobikoraRes, koraarenaRes] = await Promise.allSettled([
         fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=${encodeURIComponent(espnDateParam)}`, {
           headers: { "Accept": "application/json", "User-Agent": "Mozilla/5.0" },
           signal: AbortSignal.timeout(7000)
@@ -394,7 +395,13 @@ export default async function handler(req, res) {
               fetchMobikoraFixtures(),
               new Promise((resolve) => setTimeout(() => resolve([]), 4500))
             ])
-          : Promise.resolve([])
+          : Promise.resolve([]),
+        providersCfg.koraarena?.enabled !== false
+          ? Promise.race([
+              fetchKoraArenaFixtures(),
+              new Promise((resolve) => setTimeout(() => resolve({ byDate: new Map(), list: [] }), 4800))
+            ])
+          : Promise.resolve({ byDate: new Map(), list: [] })
       ]);
       const [adminDisabledRaw, healthReportRaw] = await Promise.all([
         storeGet(KEY_DISABLED_CHANNELS, {}),
@@ -459,6 +466,11 @@ export default async function handler(req, res) {
       const mobikoraList = mobikoraRes.status === "fulfilled" && Array.isArray(mobikoraRes.value)
         ? mobikoraRes.value
         : [];
+      const koraStore = koraarenaRes.status === "fulfilled" && koraarenaRes.value
+        ? koraarenaRes.value
+        : { byDate: new Map(), list: [] };
+      const koraAllList = Array.isArray(koraStore.list) ? koraStore.list : [];
+      const koraDayList = koraStore.byDate?.get?.(requestedDate) || [];
 
       let popflixSports = [];
       let popflixMatches = [];
@@ -676,7 +688,39 @@ export default async function handler(req, res) {
         return picked;
       };
 
-      const matches = [...extraPopflix, ...cleanEspn]
+      const matchedKoraIds = new Set();
+      const baseCombinedMatches = [...extraPopflix, ...cleanEspn];
+      for (const ka of koraDayList) {
+        if (!ka?.id) continue;
+        const alreadyPresent = baseCombinedMatches.some((m) => findKoraArenaMatchForEvent(m, [ka]));
+        if (!alreadyPresent) {
+          baseCombinedMatches.push({
+            id: `ka-${ka.id}`,
+            title: `${ka.home} vs ${ka.away}`,
+            sport: "football",
+            sportName: ka.league || "Football",
+            home: ka.home,
+            away: ka.away,
+            homeFull: ka.home,
+            awayFull: ka.away,
+            homeLogo: ka.homeLogo || "",
+            awayLogo: ka.awayLogo || "",
+            homeScore: ka.homeScore,
+            awayScore: ka.awayScore,
+            showScore: ka.showScore,
+            scoreFormat: "score",
+            stale: false,
+            league: ka.league || "Football",
+            venue: "",
+            state: ka.state,
+            date: ka.date,
+            status: ka.status,
+            channels: []
+          });
+        }
+      }
+
+      const matches = baseCombinedMatches
         .map((m) => {
           let mergedChannels = Array.isArray(m.channels)
             ? m.channels.filter((c) => !isChannelDisabledOrDead(c))
@@ -705,6 +749,39 @@ export default async function handler(req, res) {
             };
             if (!mergedChannels.some((c) => String(c.id || "") === mkChannel.id)) {
               mergedChannels = [mkChannel, ...mergedChannels];
+            }
+          }
+
+          // 3. KoraArena Live Match Stream Matcher (direct HLS embed -> /api/stream)
+          const kaHit = koraAllList.length ? findKoraArenaMatchForEvent(m, koraAllList) : null;
+          if (kaHit && !matchedKoraIds.has(kaHit.id)) {
+            matchedKoraIds.add(kaHit.id);
+            if (kaHit.goUrl) {
+              const kaChannel = {
+                id: `koraarena:${kaHit.id}`,
+                key: `koraarena:${kaHit.id}`,
+                name: kaHit.broadcaster ? `KoraArena · ${kaHit.broadcaster}` : "KoraArena Live HD",
+                group: kaHit.league || "Couverture Direct",
+                url: `koraarena:${kaHit.id}`,
+                src: "koraarena",
+                isReference: true,
+                logo: "/logo.webp"
+              };
+              if (!mergedChannels.some((c) => String(c.id || "") === kaChannel.id)) {
+                mergedChannels = [kaChannel, ...mergedChannels];
+              }
+            }
+            if (kaHit.broadcaster && fullEpgMatchingPool.length) {
+              const bNorm = kaHit.broadcaster.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+              if (bNorm.length >= 3) {
+                const matchedTv = fullEpgMatchingPool.find((ch) => {
+                  const nLow = String(ch?.name || "").toLowerCase();
+                  return bNorm.split(" ").filter((t) => t.length >= 3).every((tok) => nLow.includes(tok));
+                });
+                if (matchedTv && !mergedChannels.some((c) => String(c.id || "") === String(matchedTv.id))) {
+                  mergedChannels.push(matchedTv);
+                }
+              }
             }
           }
 

@@ -5,6 +5,7 @@ import { parseEasyplayPlayUrl, resolveEasyplayStream } from "./easyplay.js";
 import { getActiveCustomIptvCatalogItems, parseCustomIptvPlayToken, resolveCustomIptvChannel } from "./_iptv_sources.js";
 import { normalizeResolvedPlayback, resolveVavooWithCache } from "./_sources.js";
 import { resolveMobikoraStream } from "./_mobikora.js";
+import { resolveKoraArenaStream } from "./_koraarena.js";
 import { resolveMoviboxLiveChannel } from "./_movibox.js";
 import { isProviderEnabled } from "./_providers.js";
 import { buildCorsHeaders, checkRateLimitAsync, isTrustedAppRequest, sanitizeErrorForClient } from "./_security.js";
@@ -89,6 +90,20 @@ export default async function handler(req, res) {
         return res.status(502).json({ error: "Flux Mobikora temporairement indisponible" });
       }
       return res.status(200).json(resolvedMk);
+    }
+
+    if (String(playUrl).startsWith("koraarena:")) {
+      if (!(await isProviderEnabled("koraarena"))) {
+        return res.status(503).json({ error: "Fournisseur KoraArena désactivé." });
+      }
+      const kaId = String(playUrl).slice("koraarena:".length).replace(/[^a-zA-Z0-9_-]/g, "");
+      const resolvedKa = await resolveKoraArenaStream(kaId);
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store");
+      if (!resolvedKa?.url) {
+        return res.status(502).json({ error: "Flux KoraArena temporairement indisponible" });
+      }
+      return res.status(200).json(resolvedKa);
     }
 
     const customIptvMeta = parseCustomIptvPlayToken(playUrl);

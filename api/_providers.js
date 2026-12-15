@@ -58,6 +58,14 @@ export const DEFAULT_PROVIDERS_STATE = Object.freeze({
     description: "Couverture supplémentaire en direct sur les affiches football",
     enabled: true
   },
+  koraarena: {
+    id: "koraarena",
+    name: "KoraArena (Matchs & Directs)",
+    kind: "builtin",
+    category: "Sports Direct",
+    description: "Programme des matchs du jour et flux directs HLS gratuits",
+    enabled: true
+  },
   adult_addon: {
     id: "adult_addon",
     name: "Addon Adulte +18 (Chaînes & VOD +18)",

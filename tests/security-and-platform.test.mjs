@@ -972,4 +972,22 @@ const aiSrc = fs.readFileSync(path.join(ROOT, "api", "_ai_search.js"), "utf8");
 assert.ok(aiSrc.includes("recognizeViaYandexCbir") && aiSrc.includes("recognizeViaTraceMoe") && aiSrc.includes("recognizeViaOcrSpace"), "Visual search includes multi-engine reverse lookup + anime trace.moe + OCR");
 pass("Search fs->MoviBox stream fallback & multi-engine image recognition verified");
 
+// ─── 21. KoraArena public match schedule & HLS stream resolver integration ──
+const kaMod = await import("../api/_koraarena.js");
+const kaStore = await kaMod.fetchKoraArenaFixtures();
+assert.ok(Array.isArray(kaStore.list), "KoraArena fixtures list must be an array");
+const resolveMod = await import("../api/resolve.js");
+const kaInvalidRes = mockRes();
+await resolveMod.default(
+  {
+    method: "GET",
+    url: "/kibangou-addon/resolve?url=koraarena%3Anonexistent_match",
+    query: { url: "koraarena:nonexistent_match" },
+    headers: { host: "kibangoutv.online", origin: "https://kibangoutv.online" }
+  },
+  kaInvalidRes
+);
+assert.equal(kaInvalidRes.statusCode, 502, "Unknown KoraArena match ID fails closed with 502 (no arbitrary URL SSRF)");
+pass("KoraArena public fixtures & SSRF-safe HLS stream resolver verified");
+
 console.log(`\nALL ${passed} SECURITY & PLATFORM CHECKS PASSED.`);
