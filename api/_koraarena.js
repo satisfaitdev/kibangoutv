@@ -360,7 +360,7 @@ async function resolveEmbedPlayerUrl(embedUrl, pageReferer) {
   if (directM3u8 && validatePublicStreamUrl(directM3u8)) {
     const hToken = Buffer.from(JSON.stringify({ Referer: `${embedOrigin}/`, Origin: embedOrigin })).toString("base64url");
     return {
-      url: `/api/stream/h_${hToken}?u=${encodeURIComponent(directM3u8)}`,
+      url: `/api/stream/h_${hToken}/live.m3u8?u=${encodeURIComponent(directM3u8)}`,
       headers: { Referer: `${embedOrigin}/`, Origin: embedOrigin },
       proxy: false,
       streamFormat: "hls"
@@ -397,7 +397,7 @@ async function resolveEmbedPlayerUrl(embedUrl, pageReferer) {
 
   const hToken = Buffer.from(JSON.stringify({ Referer: `${embedOrigin}/`, Origin: embedOrigin })).toString("base64url");
   return {
-    url: `/api/stream/h_${hToken}?u=${encodeURIComponent(m3u8Url)}`,
+    url: `/api/stream/h_${hToken}/live.m3u8?u=${encodeURIComponent(m3u8Url)}`,
     headers: { Referer: `${embedOrigin}/`, Origin: embedOrigin },
     proxy: false,
     streamFormat: "hls"

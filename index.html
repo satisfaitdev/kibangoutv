@@ -7758,7 +7758,7 @@
       links: [
         {
           id: "vavoo",
-          name: "VAVOO.TOP",
+          name: "Live TV",
           icon: "/assets/splash/logo-main.webp",
           endpoints: [
             "https://vavoo.top",
@@ -11615,8 +11615,8 @@
       enhancePlayerDoublure();
       if (typeof window.__kibSyncWatchPartyFloatingFab === "function") window.__kibSyncWatchPartyFloatingFab();
       if (typeof window.__kibSyncMatchFloatingFab === "function") window.__kibSyncMatchFloatingFab();
-      if (/vuma|movie?box|easyplay/i.test(document.title || "")) {
-        document.title = document.title.replace(/vuma|movie?box|easyplay/gi, "KibangouTV");
+      if (/vuma|movie?box|easyplay|koraarena|mobikora|popflix|vavoo/i.test(document.title || "")) {
+        document.title = document.title.replace(/vuma|movie?box|easyplay|koraarena|mobikora|popflix|vavoo(?:\.top)?/gi, "KibangouTV");
       }
       const activeViewEl = document.querySelector(".cached-view.view-active");
       const sanitizeSig = `${location.hash}|${activeViewEl ? activeViewEl.children.length : 0}|${Boolean(document.querySelector(".modal, .settings-view"))}`;
@@ -11625,8 +11625,8 @@
         if (!document.body.classList.contains("is-home") || document.querySelector(".modal, .settings-view")) {
           try {
             document.querySelectorAll(".cached-view.view-active h1, .cached-view.view-active h2, .cached-view.view-active h3, .modal span, .modal h2, .modal h3, .settings-view label, .settings-view div").forEach((el) => {
-              if (el.children.length === 0 && el.textContent && /\b(vuma|movie?box|easyplay)\b/i.test(el.textContent)) {
-                el.textContent = el.textContent.replace(/\b(vuma|movie?box|easyplay)\b/gi, "KibangouTV");
+              if (el.children.length === 0 && el.textContent && /\b(vuma|movie?box|easyplay|koraarena|mobikora|popflix|vavoo(?:\.top)?)\b/i.test(el.textContent)) {
+                el.textContent = el.textContent.replace(/\b(vuma|movie?box|easyplay|koraarena|mobikora|popflix|vavoo(?:\.top)?)\b/gi, "KibangouTV");
               }
             });
           } catch {}

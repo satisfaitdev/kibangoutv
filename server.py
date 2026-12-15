@@ -1213,7 +1213,8 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                                     "status": resp.status,
                                     "ts": time.time(),
                                 }
-                        stream_base = parsed.path if parsed.path.startswith("/api/stream") else "/api/stream"
+                        raw_stream_base = parsed.path if parsed.path.startswith("/api/stream") else "/api/stream"
+                        stream_base = re.sub(r"/(?:live|index)\.m3u8$", "", raw_stream_base, flags=re.I) or "/api/stream"
                         proto = (self.headers.get("X-Forwarded-Proto") or "http").split(",")[0].strip()
                         fwd_host = (self.headers.get("X-Forwarded-Host") or "").split(",")[0].strip().lower()
                         raw_host = self.headers.get("Host", f"localhost:{PORT}")

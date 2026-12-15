@@ -734,13 +734,13 @@ export default async function handler(req, res) {
             }
           }
 
-          // 2. Mobikora Live Match Stream Matcher
+          // 2. Flux sport direct (matchs live)
           const mkHit = mobikoraList.length ? findMobikoraMatchForEvent(m, mobikoraList) : null;
           if (mkHit) {
             const mkChannel = {
               id: `mobikora:${mkHit.id}`,
               key: `mobikora:${mkHit.id}`,
-              name: mkHit.isLive || m.state === "in" ? "Mobikora Live HD" : "Mobikora HD (Pré-direct)",
+              name: mkHit.isLive || m.state === "in" ? "Direct Sport HD" : "Sport HD (Pré-direct)",
               group: "Couverture Direct",
               url: `mobikora:${mkHit.id}`,
               src: "mobikora",
@@ -752,7 +752,7 @@ export default async function handler(req, res) {
             }
           }
 
-          // 3. KoraArena Live Match Stream Matcher (direct HLS embed -> /api/stream)
+          // 3. Flux diffuseur gratuit du match (HLS direct)
           const kaHit = koraAllList.length ? findKoraArenaMatchForEvent(m, koraAllList) : null;
           if (kaHit && !matchedKoraIds.has(kaHit.id)) {
             matchedKoraIds.add(kaHit.id);
@@ -760,7 +760,7 @@ export default async function handler(req, res) {
               const kaChannel = {
                 id: `koraarena:${kaHit.id}`,
                 key: `koraarena:${kaHit.id}`,
-                name: kaHit.broadcaster ? `KoraArena · ${kaHit.broadcaster}` : "KoraArena Live HD",
+                name: kaHit.broadcaster || "Direct Sport HD",
                 group: kaHit.league || "Couverture Direct",
                 url: `koraarena:${kaHit.id}`,
                 src: "koraarena",
@@ -795,14 +795,13 @@ export default async function handler(req, res) {
           const attachSourceLabel = (ch, isSug = false) => {
             if (!ch) return ch;
             const s = String(ch.src || "").toLowerCase();
-            let sourceLabel = "Bouquet IPTV";
-            if (isSug || ch.suggested) sourceLabel = "Suggestion Sport (EPG non vérifié)";
-            else if (s === "koraarena" || String(ch.url || "").startsWith("koraarena:")) sourceLabel = "KoraArena (Direct gratuit)";
-            else if (s === "mobikora" || String(ch.url || "").startsWith("mobikora:")) sourceLabel = "Mobikora (Direct gratuit)";
-            else if (ch.epgConfirmed) sourceLabel = "Guide TV EPG (IPTV)";
-            else if (ch.iptvSourceId || s.startsWith("iptv-")) sourceLabel = "Source IPTV M3U (Admin)";
-            else if (s === "easyplay_live" || s === "easyplay_sports" || s === "easyplay") sourceLabel = "Popflix / EasyPlay Sports";
-            else if (s === "canal_congo") sourceLabel = "Canal+ Congo (IPTV)";
+            let sourceLabel = "Chaîne TV Direct";
+            if (isSug || ch.suggested) sourceLabel = "Suggestion Sport (non confirmé)";
+            else if (s === "koraarena" || s === "mobikora" || String(ch.url || "").startsWith("koraarena:") || String(ch.url || "").startsWith("mobikora:")) sourceLabel = "Direct HD vérifié";
+            else if (ch.epgConfirmed) sourceLabel = "Confirmé Guide TV (EPG)";
+            else if (ch.iptvSourceId || s.startsWith("iptv-")) sourceLabel = "TV Direct HD";
+            else if (s === "easyplay_live" || s === "easyplay_sports" || s === "easyplay") sourceLabel = "Chaîne Sport HD";
+            else if (s === "canal_congo") sourceLabel = "Canal+ Congo";
             return { ...ch, sourceLabel };
           };
 
@@ -828,7 +827,7 @@ export default async function handler(req, res) {
                 ...m,
                 suggestedChannels: suggestSportChannels(m).map((c) => ({
                   ...c,
-                  sourceLabel: "Suggestion Sport (EPG non vérifié)"
+                  sourceLabel: "Suggestion Sport (non confirmé)"
                 }))
               }
         ));

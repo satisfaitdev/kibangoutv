@@ -994,6 +994,10 @@ const buildCfSrc = fs.readFileSync(path.join(ROOT, "scripts", "build-cf-pages.mj
 assert.ok(buildCfSrc.includes("sisi20.top") && buildCfSrc.includes("/broadcast/"), "CF Pages stream worker must bypass edge hop for IP-bound KoraArena HLS streams");
 assert.ok(srcIndexHtml.includes("kib-mode-live") && srcIndexHtml.includes("window.__kibDetectMediaKind"), "Live TV player mode (EN DIRECT, zero film controls) & 3-player smart router (vod/live/dramaj) must be wired");
 assert.ok(srcIndexHtml.includes("match_direct") && (mhubManifest.urlPatterns || []).includes("koraarena:*"), "Match popup channels must launch directly in native Channels player (.player-root) with koraarena:* urlPattern");
+const kaSrc = fs.readFileSync(path.join(ROOT, "api", "_koraarena.js"), "utf8");
+assert.ok(kaSrc.includes("/live.m3u8?u="), "KoraArena stream URL pathname must end in .m3u8 so .player-root activates HLS.js cleanly");
+const catJsSrc = fs.readFileSync(path.join(ROOT, "api", "catalog.js"), "utf8");
+assert.equal(catJsSrc.includes("KoraArena ·") || catJsSrc.includes("Mobikora Live HD"), false, "Client match channel labels must not expose third-party supplier names");
 pass("KoraArena public fixtures, SSRF-safe HLS resolver & Live/VOD/DramaJ smart routing verified");
 
 console.log(`\nALL ${passed} SECURITY & PLATFORM CHECKS PASSED.`);
