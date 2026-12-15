@@ -988,6 +988,11 @@ await resolveMod.default(
   kaInvalidRes
 );
 assert.equal(kaInvalidRes.statusCode, 502, "Unknown KoraArena match ID fails closed with 502 (no arbitrary URL SSRF)");
-pass("KoraArena public fixtures & SSRF-safe HLS stream resolver verified");
+const serverPySrc = fs.readFileSync(path.join(ROOT, "server.py"), "utf8");
+assert.ok(serverPySrc.includes('play_url.startswith("koraarena:")'), "server.py /resolve bridge must dispatch koraarena: URLs to api/resolve.js");
+const buildCfSrc = fs.readFileSync(path.join(ROOT, "scripts", "build-cf-pages.mjs"), "utf8");
+assert.ok(buildCfSrc.includes("sisi20.top") && buildCfSrc.includes("/broadcast/"), "CF Pages stream worker must bypass edge hop for IP-bound KoraArena HLS streams");
+assert.ok(srcIndexHtml.includes("kib-mode-live") && srcIndexHtml.includes("window.__kibDetectMediaKind"), "Live TV player mode (EN DIRECT, zero film controls) & 3-player smart router (vod/live/dramaj) must be wired");
+pass("KoraArena public fixtures, SSRF-safe HLS resolver & Live/VOD/DramaJ smart routing verified");
 
 console.log(`\nALL ${passed} SECURITY & PLATFORM CHECKS PASSED.`);

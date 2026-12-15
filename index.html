@@ -1994,13 +1994,63 @@
       gap: 28px;
       transition: opacity 0.22s ease;
     }
+    .kib-vp-live-pill {
+      display: none;
+      align-items: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 13px;
+      border-radius: 999px;
+      background: rgba(229, 9, 20, 0.22);
+      border: 1px solid rgba(229, 9, 20, 0.55);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      font-size: 0.76rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      color: #FFFFFF;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .kib-vp-live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #EF4444;
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.9);
+      animation: kibLivePulse 1.4s ease-in-out infinite;
+    }
+    @keyframes kibLivePulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .kib-vp-live-dot { animation: none !important; }
+    }
+    #kib-mv-player-overlay.kib-mode-live .kib-vp-topbar {
+      display: flex !important;
+    }
+    #kib-mv-player-overlay.kib-mode-live .kib-vp-seek-row,
+    #kib-mv-player-overlay.kib-mode-live .kib-vp-time-pill,
+    #kib-mv-player-overlay.kib-mode-live #kib-mv-dl-btn,
+    #kib-mv-player-overlay.kib-mode-live #kib-vp-btn-subs,
+    #kib-mv-player-overlay.kib-mode-live #kib-vp-btn-audio,
+    #kib-mv-player-overlay.kib-mode-live #kib-vp-skip-intro-btn,
+    #kib-mv-player-overlay.kib-mode-live #kib-vp-dbltap-left,
+    #kib-mv-player-overlay.kib-mode-live #kib-vp-dbltap-right,
+    #kib-mv-player-overlay.kib-mode-live #kib-vp-upnext-layer {
+      display: none !important;
+    }
+    #kib-mv-player-overlay.kib-mode-live .kib-vp-live-pill {
+      display: inline-flex;
+    }
     @media (min-width: 769px) {
-      .kib-vp-topbar {
+      #kib-mv-player-overlay:not(.kib-mode-live) .kib-vp-topbar {
         display: none !important;
       }
-      #kib-vp-play-btn,
-      #kib-vp-rew-btn,
-      #kib-vp-fwd-btn {
+      #kib-mv-player-overlay:not(.kib-mode-live) #kib-vp-play-btn,
+      #kib-mv-player-overlay:not(.kib-mode-live) #kib-vp-rew-btn,
+      #kib-mv-player-overlay:not(.kib-mode-live) #kib-vp-fwd-btn {
         display: none !important;
       }
     }
@@ -16977,6 +17027,10 @@
               <span class="kib-vp-time-sep">/</span>
               <span class="kib-vp-time-dur" id="kib-vp-durtime">--:--</span>
             </div>
+            <div class="kib-vp-live-pill" id="kib-vp-live-pill" aria-label="Diffusion en direct">
+              <span class="kib-vp-live-dot" aria-hidden="true"></span>
+              <span id="kib-vp-live-label">EN DIRECT</span>
+            </div>
           </div>
 
           <div class="kib-vp-pill-dock">
@@ -19558,6 +19612,11 @@
         openedFromPlayHash: false,
         liveHeartbeatTimer: null,
         liveLease: null,
+        liveChannels: [],
+        activeLiveIdx: 0,
+        channelName: '',
+        channelGroup: '',
+        matchTitle: '',
         lastValidTime: 0,
         userSeeked: false
       };
@@ -19658,10 +19717,20 @@
       }
 
       function syncHeaderMeta() {
-        if (titleEl) titleEl.textContent = vpState.title || 'Lecture vidéo';
-        const isSeries = vpState.type === 'series' || vpState.seasons.length > 0;
+        const isLiveMode = vpState.mode === 'live';
+        if (overlay) overlay.classList.toggle('kib-mode-live', isLiveMode);
+        if (titleEl) {
+          titleEl.textContent = isLiveMode
+            ? (vpState.channelName || vpState.title || 'TV en direct')
+            : (vpState.title || 'Lecture vidéo');
+        }
+        const isSeries = !isLiveMode && (vpState.type === 'series' || vpState.seasons.length > 0);
         if (subtitleEl) {
-          if (isSeries && vpState.season > 0 && vpState.episode > 0) {
+          if (isLiveMode) {
+            const liveMeta = [vpState.matchTitle, vpState.channelGroup].filter(Boolean).join(' · ');
+            subtitleEl.textContent = liveMeta || 'Diffusion TV en direct';
+            subtitleEl.style.display = 'block';
+          } else if (isSeries && vpState.season > 0 && vpState.episode > 0) {
             subtitleEl.textContent = `Saison ${vpState.season} · Épisode ${vpState.episode}`;
             subtitleEl.style.display = 'block';
           } else {
@@ -19669,16 +19738,30 @@
             subtitleEl.style.display = 'none';
           }
         }
+        const liveLblEl = document.getElementById('kib-vp-live-label');
+        if (liveLblEl && isLiveMode) {
+          liveLblEl.textContent = vpState.channelName ? `EN DIRECT · ${vpState.channelName}` : 'EN DIRECT';
+        }
         const pillTxtEl = document.getElementById('kib-vp-pill-text');
         const pillBtnEl = document.getElementById('kib-vp-title-pill');
         if (pillTxtEl) {
-          pillTxtEl.textContent = isSeries && vpState.seasons.length > 0 ? 'Épisodes' : 'Film suivant';
+          pillTxtEl.textContent = isLiveMode
+            ? 'Chaînes'
+            : (isSeries && vpState.seasons.length > 0 ? 'Épisodes' : 'Film suivant');
         }
         if (pillBtnEl) {
-          pillBtnEl.title = isSeries && vpState.seasons.length > 0 ? 'Choisir un épisode' : 'Film suivant recommandé';
+          if (isLiveMode) {
+            const hasMultiCh = Array.isArray(vpState.liveChannels) && vpState.liveChannels.length > 1;
+            pillBtnEl.style.display = hasMultiCh ? 'inline-flex' : 'none';
+            pillBtnEl.title = 'Changer de chaîne / diffuseur';
+          } else {
+            pillBtnEl.style.display = 'inline-flex';
+            pillBtnEl.title = isSeries && vpState.seasons.length > 0 ? 'Choisir un épisode' : 'Film suivant recommandé';
+          }
         }
+        if (dlBtn) dlBtn.style.display = isLiveMode ? 'none' : 'inline-flex';
         if (btnAudio) {
-          btnAudio.style.display = 'inline-flex';
+          btnAudio.style.display = isLiveMode ? 'none' : 'inline-flex';
           const dubCount = vpState.mode === 'movibox'
             ? (vpState.currentDetail?.dubs?.length || 0)
             : (vpState.vumaSources?.length || 0);
@@ -19695,7 +19778,7 @@
           }
         }
         if (btnSubs) {
-          btnSubs.style.display = vpState.mode === 'live' ? 'none' : 'inline-flex';
+          btnSubs.style.display = isLiveMode ? 'none' : 'inline-flex';
           const subCount = Array.isArray(vpState.captions) ? vpState.captions.length : 0;
           const subsTitle = subCount > 0 ? `Sous-titres (${subCount})` : 'Sous-titres / Transcriptions';
           btnSubs.title = subsTitle;
@@ -19733,7 +19816,9 @@
         }
 
         if (titlePillBtn) {
-          const pillTitle = isSeries && vpState.seasons.length > 0 ? 'Prochain épisode / Épisodes' : 'Film suivant recommandé';
+          const pillTitle = vpState.mode === 'live'
+            ? 'Changer de chaîne / diffuseur'
+            : (isSeries && vpState.seasons.length > 0 ? 'Prochain épisode / Épisodes' : 'Film suivant recommandé');
           titlePillBtn.title = pillTitle;
           titlePillBtn.setAttribute('aria-label', pillTitle);
         }
@@ -19743,8 +19828,15 @@
         const nextEpSvg = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><polygon points="4 5 15 12 4 19 4 5"/><rect x="17.4" y="5" width="2.6" height="14" rx="1"/></svg>';
         if (mobPrevBtn && mobNextBtn) {
           if (vpState.mode === 'live') {
-            mobPrevBtn.style.display = 'none';
-            mobNextBtn.style.display = 'none';
+            const hasMultiLive = Array.isArray(vpState.liveChannels) && vpState.liveChannels.length > 1;
+            mobPrevBtn.style.display = hasMultiLive ? 'inline-flex' : 'none';
+            mobNextBtn.style.display = hasMultiLive ? 'inline-flex' : 'none';
+            if (hasMultiLive) {
+              mobPrevBtn.innerHTML = prevEpSvg;
+              mobNextBtn.innerHTML = nextEpSvg;
+              mobPrevBtn.title = 'Chaîne précédente';
+              mobNextBtn.title = 'Chaîne suivante';
+            }
           } else if (isSeries && vpState.seasons.length > 0) {
             mobPrevBtn.style.display = 'inline-flex';
             mobNextBtn.style.display = 'inline-flex';
@@ -19761,11 +19853,13 @@
             mobNextBtn.title = 'Avancer de 10 secondes';
           }
         }
-        if (miniTitle) miniTitle.textContent = vpState.title || 'Lecture en cours';
+        if (miniTitle) miniTitle.textContent = vpState.mode === 'live' ? (vpState.channelName || vpState.title || 'TV en direct') : (vpState.title || 'Lecture en cours');
         if (miniSub) {
-          miniSub.textContent = isSeries && vpState.season > 0
-            ? `Saison ${vpState.season} · Épisode ${vpState.episode}`
-            : 'Appuyez pour agrandir';
+          miniSub.textContent = vpState.mode === 'live'
+            ? (vpState.matchTitle || vpState.channelGroup || 'En direct')
+            : (isSeries && vpState.season > 0
+              ? `Saison ${vpState.season} · Épisode ${vpState.episode}`
+              : 'Appuyez pour agrandir');
         }
         if (miniThumb && vpState.poster) miniThumb.src = vpState.poster;
         updateEpisodeNavButtons();
@@ -20387,7 +20481,7 @@
 
         const isTouchMobileDevice = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
         const mediaBootKey = String(vpState.itemId || `${vpState.mode}:${vpState.title || ''}`);
-        const shouldRunVodIntroNow = !isTouchMobileDevice && (vpState.mode === 'live' || (resumeTime <= 2 && !vpState.userSeeked && (vpState.lastValidTime || 0) <= 2)) && vpState.bootPlayedKey !== mediaBootKey;
+        const shouldRunVodIntroNow = !isTouchMobileDevice && vpState.mode !== 'live' && resumeTime <= 2 && !vpState.userSeeked && (vpState.lastValidTime || 0) <= 2 && vpState.bootPlayedKey !== mediaBootKey;
         if (shouldRunVodIntroNow) {
           vpState.bootPlayedKey = mediaBootKey;
           vpState.isPlayingIntro = true;
@@ -20981,6 +21075,7 @@
         };
 
         if (kind === 'settings') {
+          const isLiveMode = vpState.mode === 'live';
           const dubLabel = vpState.mode === 'movibox'
             ? (vpState.activeDub?.lanName || 'Original')
             : (`Source ${Math.max(1, (vpState.activeSourceIdx || 0) + 1)}`);
@@ -20994,25 +21089,36 @@
           const dsLabel = dsState.manual
             ? 'Activé (480p max)'
             : (dsState.auto ? `Auto (${dsState.height || 360}p · ${dsState.tier || '2G/3G'})` : 'Désactivé');
+          const vodOptionsHtml = isLiveMode
+            ? (Array.isArray(vpState.liveChannels) && vpState.liveChannels.length > 1
+                ? `<button type="button" class="kib-vp-pop-opt" data-pop-nav="live-channels"><span class="kib-vp-pop-row-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><polyline points="17 2 12 7 7 2"/></svg><span>Chaînes / Diffuseurs</span></span><span class="kib-vp-pop-row-right">${vpState.liveChannels.length} ›</span></button>`
+                : '')
+            : `<button type="button" class="kib-vp-pop-opt" data-pop-nav="audio">` +
+                `<span class="kib-vp-pop-row-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg><span>${vpState.mode === 'movibox' ? 'Doublures Audio' : 'Sources vidéo'}</span></span>` +
+                `<span class="kib-vp-pop-row-right">${escText(dubLabel)} ›</span>` +
+              `</button>` +
+              `<button type="button" class="kib-vp-pop-opt" data-pop-nav="subs">` +
+                `<span class="kib-vp-pop-row-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg><span>Sous-titres</span></span>` +
+                `<span class="kib-vp-pop-row-right">${escText(subLabel)} ›</span>` +
+              `</button>` +
+              `<button type="button" class="kib-vp-pop-opt" data-pop-nav="substyle">` +
+                `<span class="kib-vp-pop-row-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></svg><span>Style des sous-titres</span></span>` +
+                `<span class="kib-vp-pop-row-right">Personnaliser ›</span>` +
+              `</button>` +
+              `<button type="button" class="kib-vp-pop-opt" data-pop-nav="speed">` +
+                `<span class="kib-vp-pop-row-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 12l4-3"/></svg><span>Vitesse de lecture</span></span>` +
+                `<span class="kib-vp-pop-row-right">${escText(speedLbl)} ›</span>` +
+              `</button>`;
+          const tailVodHtml = isLiveMode
+            ? ''
+            : (isSeries && vpState.seasons.length > 0
+                ? `<button type="button" class="kib-vp-pop-opt" data-pop-nav="episodes"><span class="kib-vp-pop-row-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/></svg><span>Épisodes</span></span><span class="kib-vp-pop-row-right">S${vpState.season} · Ép ${vpState.episode} ›</span></button>`
+                : `<button type="button" class="kib-vp-pop-opt" data-pop-nav="next-movies"><span class="kib-vp-pop-row-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg><span>Film suivant</span></span><span class="kib-vp-pop-row-right">Suggestions ›</span></button>`) +
+              `<button type="button" class="kib-vp-pop-opt" data-pop-action="download"><span class="kib-vp-pop-row-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>Télécharger la vidéo</span></span><span class="kib-vp-pop-row-right">MP4</span></button>`;
 
           popover.innerHTML =
-            `<div class="kib-vp-pop-head"><span>Paramètres du lecteur</span>${closeBtnHtml}</div>` +
-            `<button type="button" class="kib-vp-pop-opt" data-pop-nav="audio">` +
-              `<span class="kib-vp-pop-row-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg><span>${vpState.mode === 'movibox' ? 'Doublures Audio' : 'Sources vidéo'}</span></span>` +
-              `<span class="kib-vp-pop-row-right">${escText(dubLabel)} ›</span>` +
-            `</button>` +
-            `<button type="button" class="kib-vp-pop-opt" data-pop-nav="subs">` +
-              `<span class="kib-vp-pop-row-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg><span>Sous-titres</span></span>` +
-              `<span class="kib-vp-pop-row-right">${escText(subLabel)} ›</span>` +
-            `</button>` +
-            `<button type="button" class="kib-vp-pop-opt" data-pop-nav="substyle">` +
-              `<span class="kib-vp-pop-row-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></svg><span>Style des sous-titres</span></span>` +
-              `<span class="kib-vp-pop-row-right">Personnaliser ›</span>` +
-            `</button>` +
-            `<button type="button" class="kib-vp-pop-opt" data-pop-nav="speed">` +
-              `<span class="kib-vp-pop-row-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 12l4-3"/></svg><span>Vitesse de lecture</span></span>` +
-              `<span class="kib-vp-pop-row-right">${escText(speedLbl)} ›</span>` +
-            `</button>` +
+            `<div class="kib-vp-pop-head"><span>${isLiveMode ? 'Réglages Direct TV' : 'Paramètres du lecteur'}</span>${closeBtnHtml}</div>` +
+            vodOptionsHtml +
             `<button type="button" class="kib-vp-pop-opt" data-pop-nav="quality">` +
               `<span class="kib-vp-pop-row-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/></svg><span>Qualité</span></span>` +
               `<span class="kib-vp-pop-row-right">${escText(qInfo.activeLabel || 'Auto')} ›</span>` +
@@ -21021,12 +21127,7 @@
               `<span class="kib-vp-pop-row-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"/></svg><span>Économie Data 2G/3G</span></span>` +
               `<span class="kib-vp-pop-row-right">${escText(dsLabel)}</span>` +
             `</button>` +
-            (isSeries && vpState.seasons.length > 0
-              ? `<button type="button" class="kib-vp-pop-opt" data-pop-nav="episodes"><span class="kib-vp-pop-row-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/></svg><span>Épisodes</span></span><span class="kib-vp-pop-row-right">S${vpState.season} · Ép ${vpState.episode} ›</span></button>`
-              : `<button type="button" class="kib-vp-pop-opt" data-pop-nav="next-movies"><span class="kib-vp-pop-row-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg><span>Film suivant</span></span><span class="kib-vp-pop-row-right">Suggestions ›</span></button>`) +
-            (vpState.mode !== 'live'
-              ? `<button type="button" class="kib-vp-pop-opt" data-pop-action="download"><span class="kib-vp-pop-row-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>Télécharger la vidéo</span></span><span class="kib-vp-pop-row-right">MP4</span></button>`
-              : '') +
+            tailVodHtml +
             `<button type="button" class="kib-vp-pop-opt" data-pop-action="cast">` +
               `<span class="kib-vp-pop-row-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg><span>Diffuser sur TV (Chromecast)</span></span>` +
               `<span class="kib-vp-pop-row-right">Cast</span>` +
@@ -21274,6 +21375,34 @@
           return;
         }
 
+        if (kind === 'live-channels') {
+          popover.classList.add('wide');
+          const chs = Array.isArray(vpState.liveChannels) ? vpState.liveChannels : [];
+          popover.innerHTML =
+            `<div class="kib-vp-pop-head"><span>Chaînes &amp; Diffuseurs en direct</span>${closeBtnHtml}</div>` +
+            (chs.length === 0
+              ? `<div class="kib-vp-pop-sub" style="padding:10px 6px;">Aucune autre chaîne disponible.</div>`
+              : chs.map((c, idx) => {
+                  const isAct = idx === vpState.activeLiveIdx;
+                  return `<button type="button" class="kib-vp-pop-opt ${isAct ? 'active' : ''}" data-live-ch-idx="${idx}">` +
+                    `<span class="kib-vp-pop-row-left"><img src="${escText(c.poster || '/logo.webp')}" alt="" style="width:22px;height:22px;border-radius:6px;object-fit:contain;background:#0B0F14;" onerror="this.src='/logo.webp'"><span>${escText(c.channelName || 'Chaîne Live')}</span></span>` +
+                    `<span class="kib-vp-pop-row-right">${isAct ? '● En cours' : escText(c.channelGroup || 'Direct')}</span>` +
+                  `</button>`;
+                }).join(''));
+          bindCloseBtn();
+          popover.querySelectorAll('[data-live-ch-idx]').forEach((el) => {
+            el.onclick = (ev) => {
+              ev.stopPropagation();
+              const targetIdx = Number(el.dataset.liveChIdx);
+              closePopover();
+              if (Number.isInteger(targetIdx) && targetIdx >= 0 && typeof window.__kibSwitchLiveChannelIdx === 'function') {
+                window.__kibSwitchLiveChannelIdx(targetIdx);
+              }
+            };
+          });
+          return;
+        }
+
         if (kind === 'next-movies') {
           popover.classList.add('wide', 'horizontal-strip');
           const recs = getNextMoviesPool();
@@ -21460,7 +21589,10 @@
         if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
           document.exitFullscreen().catch(() => {});
         }
-        if (overlay) overlay.classList.remove('open', 'hud-hidden');
+        if (overlay) {
+          overlay.classList.remove('open', 'hud-hidden', 'kib-mode-live');
+          overlay.setAttribute('aria-label', 'Lecteur vidéo KibangouTV');
+        }
         setStatus('');
         window.__kibSyncWatchPartyFloatingFab?.();
         if (vpState.openedFromPlayHash) {
@@ -21478,7 +21610,40 @@
         setTimeout(() => window.__kibTriggerPopupEvent?.('on_exit_player'), 350);
       }
 
+      window.__kibDetectMediaKind = function(meta = {}) {
+        const rawType = String(meta.type || meta.kind || '').toLowerCase();
+        const rawId = String(meta.itemId || meta.id || meta.streamUrl || meta.url || '').trim();
+        if (meta.isDramaJ || Number(meta.subjectType) === 7 || rawType === 'dramaj') return 'dramaj';
+        if (
+          rawType === 'live' ||
+          rawType === 'tv' ||
+          rawType === 'channel' ||
+          Boolean(meta.xtreamId || meta.channelName) ||
+          /^(?:live\/|xtream:|koraarena:|mobikora:|movibox-live:|iptv-src:|iptv-adult-src:|iptv-ch:)/i.test(rawId)
+        ) {
+          return 'live';
+        }
+        return 'vod';
+      };
+
       window.__kibOpenUnifiedVodPlayer = async function(opts = {}) {
+        const detectedKind = window.__kibDetectMediaKind(opts);
+        if (detectedKind === 'live' && typeof window.__kibOpenLiveStreamPlayer === 'function') {
+          return window.__kibOpenLiveStreamPlayer(opts);
+        }
+        if (detectedKind === 'dramaj' && typeof window.__kibOpenDramaJPlayer === 'function') {
+          const cleanDjId = String(opts.itemId || '').replace(/^movibox:/i, '');
+          const parts = cleanDjId.split(':');
+          return window.__kibOpenDramaJPlayer({
+            subjectId: opts.subjectId || parts[0] || cleanDjId,
+            detailPath: opts.detailPath || parts.slice(1).join(':') || '',
+            title: opts.title || 'Drama J',
+            cover: opts.poster || '',
+            season: Number(opts.season) || 1,
+            episode: Number(opts.episode) || 1,
+            mode: 'series'
+          });
+        }
         if (!overlay || !opts.itemId) return;
         window.__kibTriggerPopupEvent?.('before_play');
         if (typeof window.__kibEnsureAuthForPlayback === 'function') {
@@ -21687,6 +21852,18 @@
             }
             vpState.currentDetail = detail;
             const subj = detail.subject;
+            if (Number(subj?.subjectType) === 7 && typeof window.__kibOpenDramaJPlayer === 'function') {
+              closeUnifiedPlayer();
+              return window.__kibOpenDramaJPlayer({
+                subjectId: subj.subjectId || segSid,
+                detailPath: subj.detailPath || segDp,
+                title: subj.title || subj.name || vpState.title || 'Drama J',
+                cover: window.__kibExtractRealCover(subj) || vpState.poster || '',
+                season: vpState.season || 1,
+                episode: vpState.episode || 1,
+                mode: 'series'
+              });
+            }
             vpState.title = subj.title || subj.name || vpState.title;
             const realPoster = window.__kibExtractRealCover(subj) || window.__kibExtractRealCover(detail);
             if (realPoster) {
@@ -21799,11 +21976,29 @@
           try { heroTrailer.pause(); } catch {}
         }
 
+        const primaryCand = {
+          xtreamId: opts.xtreamId || '',
+          streamUrl: opts.streamUrl || '',
+          channelName: opts.channelName || opts.title || 'TV en direct',
+          channelGroup: opts.channelGroup || 'Live TV',
+          poster: opts.poster || '/logo.webp',
+          headers: opts.headers || null
+        };
+        const candidates = [
+          primaryCand,
+          ...(Array.isArray(opts.fallbackChannels) ? opts.fallbackChannels : [])
+        ].filter((c) => c && (c.xtreamId || c.streamUrl)).slice(0, 12);
+
         vpState.mode = 'live';
         vpState.itemId = String(opts.xtreamId ? `xtream:${opts.xtreamId}` : (opts.itemId || 'live-direct'));
         vpState.type = 'live';
-        vpState.title = opts.title || opts.channelName || 'TV en direct';
-        vpState.poster = opts.poster || '/logo.webp';
+        vpState.channelName = primaryCand.channelName;
+        vpState.channelGroup = primaryCand.channelGroup;
+        vpState.matchTitle = String(opts.matchTitle || '').trim();
+        vpState.title = vpState.channelName;
+        vpState.poster = primaryCand.poster;
+        vpState.liveChannels = candidates;
+        vpState.activeLiveIdx = 0;
         vpState.seasons = [];
         vpState.season = 0;
         vpState.episode = 0;
@@ -21817,18 +22012,20 @@
         vpState.activeHeaders = null;
         vpState.openedFromPlayHash = false;
 
-        vpState.introPlayed = false;
-        vpState.introSkipped = false;
+        vpState.introPlayed = true;
+        vpState.introSkipped = true;
         vpState.isPlayingIntro = false;
         vpState.openedAt = Date.now();
         restoreVideoToMainStage();
+        overlay.classList.add('kib-mode-live');
+        overlay.setAttribute('aria-label', 'Lecteur TV en direct KibangouTV');
         overlay.classList.add('open');
         if (opts.openWatchParty && wpDrawer) {
           wpDrawer.classList.add('open');
           window.__kibUnifiedWatchPartyOpen?.(wpDrawer);
         }
         showHud(true);
-        setStatus('Connexion au flux direct...');
+        setStatus(`Connexion au direct : ${vpState.channelName}...`);
         syncHeaderMeta();
         window.__kibSyncWatchPartyFloatingFab?.();
 
@@ -21840,17 +22037,6 @@
 
         try {
           const MAX_LIVE_RETRIES = 3;
-          const candidates = [
-            {
-              xtreamId: opts.xtreamId || '',
-              streamUrl: opts.streamUrl || '',
-              channelName: opts.channelName || opts.title || '',
-              channelGroup: opts.channelGroup || 'Live TV',
-              poster: opts.poster || '/logo.webp'
-            },
-            ...(Array.isArray(opts.fallbackChannels) ? opts.fallbackChannels : [])
-          ].filter((c) => c && (c.xtreamId || c.streamUrl)).slice(0, 10);
-
           const ident = await getEasyPlayClientIdentity();
 
           const tryCandidateAt = async (idx, attempt = 1) => {
@@ -21860,7 +22046,10 @@
               setStatus('Aucune source de secours disponible pour cette chaîne.', false);
               return;
             }
-            vpState.title = opts.matchTitle ? `${opts.matchTitle} · ${cand.channelName}` : (cand.channelName || vpState.title);
+            vpState.activeLiveIdx = idx;
+            vpState.channelName = cand.channelName || vpState.channelName;
+            vpState.channelGroup = cand.channelGroup || vpState.channelGroup;
+            vpState.title = vpState.channelName;
             vpState.poster = cand.poster || vpState.poster;
             syncHeaderMeta();
 
@@ -22001,6 +22190,16 @@
                 }
               }
             });
+          };
+
+          window.__kibSwitchLiveChannelIdx = (nextIdx) => {
+            if (seq !== vpState.requestSeq || vpState.mode !== 'live') return;
+            const total = candidates.length;
+            if (!total) return;
+            const safeIdx = ((Number(nextIdx) || 0) % total + total) % total;
+            destroyHls();
+            clearLiveSession();
+            tryCandidateAt(safeIdx, 1);
           };
 
           await tryCandidateAt(0, 1);
@@ -22223,6 +22422,10 @@
       if (titlePillBtn) {
         titlePillBtn.onclick = (e) => {
           e.stopPropagation();
+          if (vpState.mode === 'live') {
+            togglePopover('live-channels');
+            return;
+          }
           const isSeries = vpState.type === 'series' || vpState.seasons.length > 0;
           togglePopover(isSeries && vpState.seasons.length > 0 ? 'episodes' : 'next-movies');
         };
@@ -22243,7 +22446,7 @@
       }
 
       const seekStepWithBadge = (delta) => {
-        if (!video) return;
+        if (!video || vpState.mode === 'live') return;
         const dur = video.duration;
         if (!Number.isFinite(dur) || dur <= 0) {
           if (delta < 0 && Number.isFinite(video.currentTime)) {
@@ -22326,6 +22529,12 @@
       if (mobPrevBtn) {
         mobPrevBtn.onclick = (e) => {
           e.stopPropagation();
+          if (vpState.mode === 'live') {
+            if (Array.isArray(vpState.liveChannels) && vpState.liveChannels.length > 1 && typeof window.__kibSwitchLiveChannelIdx === 'function') {
+              window.__kibSwitchLiveChannelIdx((vpState.activeLiveIdx || 0) - 1);
+            }
+            return;
+          }
           if (vpState.seasons.length > 0 && vpState.episode > 1) {
             vpState.episode -= 1;
             playCurrentEpisode(0);
@@ -22337,6 +22546,12 @@
       if (mobNextBtn) {
         mobNextBtn.onclick = (e) => {
           e.stopPropagation();
+          if (vpState.mode === 'live') {
+            if (Array.isArray(vpState.liveChannels) && vpState.liveChannels.length > 1 && typeof window.__kibSwitchLiveChannelIdx === 'function') {
+              window.__kibSwitchLiveChannelIdx((vpState.activeLiveIdx || 0) + 1);
+            }
+            return;
+          }
           const activeSeason = vpState.seasons.find((s) => Number(s.se) === Number(vpState.season)) || vpState.seasons[0];
           const maxEp = Number(activeSeason?.maxEp || 1);
           if (vpState.seasons.length > 0 && vpState.episode < maxEp) {
@@ -22664,6 +22879,13 @@
         video.addEventListener('pause', () => { updatePlayButtonIcon(); saveCurrentResumeState(); showHud(false, true); });
         video.addEventListener('ended', () => {
           updatePlayButtonIcon();
+          if (vpState.mode === 'live') {
+            if (vpState.activeStreamUrl) {
+              setStatus('Reconnexion au flux direct...');
+              attachMediaSource(vpState.activeStreamUrl, { headers: vpState.activeHeaders || null });
+            }
+            return;
+          }
           const dur = video.duration;
           const isTrueEnd = !Number.isFinite(dur) || dur <= 30 || (vpState.lastValidTime || 0) <= 10 || (dur - (video.currentTime || 0)) <= 12;
           if (!isTrueEnd && vpState.lastValidTime > 10 && vpState.activeStreamUrl) {
@@ -22794,7 +23016,7 @@
         const m = clean.match(/^#\/(?:item|play|watch)\/[^/]+\/(video|series)\/(.+)$/i);
         if (!m) return null;
         const itemId = decodeURIComponent(m[2]).replace(/^movibox:(?=fs(?:ser)?:)/i, '');
-        if (itemId.startsWith('live/')) return null;
+        if (/^(?:live\/|xtream:|koraarena:|mobikora:|movibox-live:|iptv-src:|iptv-adult-src:|iptv-ch:)/i.test(itemId)) return null;
         return { type: m[1].toLowerCase(), itemId };
       }
 

@@ -227,8 +227,16 @@ function isBlockedCfVodStream(urlObj) {
     if (isMoviboxRelayHost(urlObj)) return true;
     const raw = urlObj.searchParams.get("u") || urlObj.searchParams.get("url") || "";
     if (!raw) return false;
-    const h = new URL(raw).hostname.toLowerCase();
-    return h === "fsvid.lol" || h.endsWith(".fsvid.lol") || h.includes("uqload.");
+    const u = new URL(raw);
+    const h = u.hostname.toLowerCase();
+    return (
+      h === "fsvid.lol" ||
+      h.endsWith(".fsvid.lol") ||
+      h.includes("uqload.") ||
+      h === "sisi20.top" ||
+      h.endsWith(".sisi20.top") ||
+      u.pathname.includes("/broadcast/")
+    );
   } catch {
     return false;
   }

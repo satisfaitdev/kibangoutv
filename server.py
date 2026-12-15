@@ -2124,7 +2124,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 return
             bypass = (qs.get("nocache") or [""])[0] == "1"
             try:
-                if "easyapi.sh/live/play/" in play_url or "easyapi.sh/easyplay/" in play_url or "iptv-src:" in play_url or "iptv-adult-src:" in play_url or play_url.startswith("mobikora:") or play_url.startswith("movibox-live:"):
+                if "easyapi.sh/live/play/" in play_url or "easyapi.sh/easyplay/" in play_url or "iptv-src:" in play_url or "iptv-adult-src:" in play_url or play_url.startswith("mobikora:") or play_url.startswith("movibox-live:") or play_url.startswith("koraarena:"):
                     hdrs_dict = {k.lower(): v for k, v in self.headers.items()}
                     payload = invoke_node_bridge(
                         "express",
