@@ -934,4 +934,29 @@ try {
 pass("VIP+ server/client visual search gating and search ranking verified");
 pass("French-Stream 1-season series & direct catalog card parsers verified");
 
+// ─── 19. Mobile nav/catalog overlay, Drama J, IPTV label & Matchs UI parity ──
+const dramaJJs = fs.readFileSync(path.join(ROOT, "kibangou-dramaj.js"), "utf8");
+assert.equal(dramaJJs.includes("kib-dj-brand"), false, "Drama J must not render the redundant brand icon/subtitle header");
+assert.equal(dramaJJs.includes("Mini-séries verticales immersives"), false, "Drama J description subtitle must be removed");
+
+const mhubManifest = JSON.parse(fs.readFileSync(path.join(ROOT, "kibangou-addon", "mhub-addon.json"), "utf8"));
+const iptvCat = (mhubManifest.catalogs || []).find((c) => c.id === "iptv_all");
+assert.equal(iptvCat?.name, "IPTV", "iptv_all catalog label must be cleanly named 'IPTV'");
+const iptvDash = (mhubManifest.dashboard || []).find((d) => d.catalog === "iptv_all");
+assert.equal(iptvDash?.name, "IPTV", "iptv_all dashboard label must be cleanly named 'IPTV'");
+
+assert.equal(srcIndexHtml.includes("fb-trending-radar-wrap"), false, "Matchs page must not embed Radar Actu");
+assert.equal(srcIndexHtml.includes("fb-easyplay-channels-btn"), false, "Matchs page must not show Chaînes Sport & Live TV button");
+assert.equal(srcIndexHtml.includes("\uD83D\uDD14"), false, "Matchs alert UI must use SVG bell icon instead of bell emoji");
+assert.ok(srcIndexHtml.includes('let activeSport = "football";'), "Matchs page must default activeSport to football");
+assert.ok(srcIndexHtml.includes("const isChannelsPrimary = hash.startsWith(\"#/channels\")"), "All non-adult #/channels routes must hide the mobile back button");
+assert.ok(srcIndexHtml.includes("window.__kibCloseMoviboxCatalog = function"), "Header search and back must close #kib-mv-catalog-overlay cleanly");
+
+const catalogMod = await import("../api/catalog.js");
+const iptvRes = mockRes();
+await catalogMod.default({ method: "GET", url: "/api/catalog?addon=kibangou-addon&type=live&id=iptv_all", headers: {} }, iptvRes);
+assert.equal(iptvRes.statusCode, 200, "iptv_all live catalog must return HTTP 200");
+assert.ok(Array.isArray(iptvRes.body?.items) && iptvRes.body.items.length > 0, "iptv_all live catalog must return live channels instead of empty state");
+pass("Mobile header/overlay/Ciné spacing, Drama J cleanup, IPTV catalog, and Matchs UI verified");
+
 console.log(`\nALL ${passed} SECURITY & PLATFORM CHECKS PASSED.`);

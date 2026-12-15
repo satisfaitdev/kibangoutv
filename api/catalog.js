@@ -820,7 +820,32 @@ export default async function handler(req, res) {
         });
       }
 
-      return res.status(200).json({ ok: true, date: requestedDate, timezone: requestedTz, count: matches.length, sports: popflixSports, matches });
+      const normalizedMatches = matches.map((m) => {
+        const spLow = String(m?.sport || "").trim().toLowerCase();
+        if (spLow === "eflcup" || spLow === "saudi_pro" || spLow === "soccer") {
+          return { ...m, sport: "football", sportName: m.league || "Football" };
+        }
+        return m;
+      });
+      const sportCounts = new Map();
+      const sportMetaMap = new Map(popflixSports.map((s) => [String(s.id || "").toLowerCase(), s]));
+      for (const m of normalizedMatches) {
+        const sid = String(m?.sport || "football").trim().toLowerCase();
+        if (!sid) continue;
+        const prev = sportCounts.get(sid) || { id: sid, name: m.sportName || sportMetaMap.get(sid)?.name || sid, eventCount: 0, sortOrder: sportMetaMap.get(sid)?.sortOrder ?? 50 };
+        prev.eventCount += 1;
+        if (sid === "football") {
+          prev.name = "Football";
+          prev.sortOrder = 0;
+        }
+        sportCounts.set(sid, prev);
+      }
+      if (!sportCounts.has("football")) {
+        sportCounts.set("football", { id: "football", name: "Football", eventCount: 0, sortOrder: 0 });
+      }
+      const orderedSports = Array.from(sportCounts.values()).sort((a, b) => (a.sortOrder - b.sortOrder) || (b.eventCount - a.eventCount));
+
+      return res.status(200).json({ ok: true, date: requestedDate, timezone: requestedTz, count: normalizedMatches.length, sports: orderedSports, matches: normalizedMatches });
     }
 
     if (q.stats === "1" || sp.get("stats") === "1") {
@@ -1219,10 +1244,42 @@ export default async function handler(req, res) {
           .map((c) => c.id)
       );
       const filteredLocal = localBouquetsEnabled ? localItems.filter((c) => c && !dis[c.id] && !deadSet.has(c.id)) : [];
-      if (customItems.length === 0 && filteredLocal.length === 0 && id !== "iptv_all" && !fs.existsSync(filePath)) {
-        return { __httpStatus: 404, error: "Catalogue introuvable." };
+      if (id === "iptv_all") {
+        if (customItems.length > 0) {
+          items = customItems;
+        } else {
+          const fallbackItems = [];
+          const seenFallback = new Set();
+          if (easyplayEnabled) {
+            const easyAll = await fetchEasyplayLiveCatalog("live").catch(() => []);
+            for (const c of easyAll) {
+              if (!c || dis[c.id] || deadSet.has(c.id) || seenFallback.has(c.id)) continue;
+              seenFallback.add(c.id);
+              fallbackItems.push(c);
+            }
+          }
+          if (localBouquetsEnabled) {
+            for (const relName of ["canal_congo.json", "local_channels.json", "bein.json"]) {
+              try {
+                const lp = path.join(process.cwd(), "kibangou-addon", "catalog", "live", relName);
+                if (!fs.existsSync(lp)) continue;
+                const parsed = JSON.parse(fs.readFileSync(lp, "utf8"));
+                for (const c of Array.isArray(parsed?.items) ? parsed.items : []) {
+                  if (!c || !c.id || dis[c.id] || deadSet.has(c.id) || seenFallback.has(c.id)) continue;
+                  seenFallback.add(c.id);
+                  fallbackItems.push(c);
+                }
+              } catch {}
+            }
+          }
+          items = fallbackItems;
+        }
+      } else {
+        if (customItems.length === 0 && filteredLocal.length === 0 && !fs.existsSync(filePath)) {
+          return { __httpStatus: 404, error: "Catalogue introuvable." };
+        }
+        items = [...customItems, ...filteredLocal];
       }
-      items = [...customItems, ...filteredLocal];
     } else if (addon === "adult-addon" && type === "live") {
       if (isKidsReq) {
         items = [];

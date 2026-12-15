@@ -495,19 +495,23 @@
     html.tv-mode #kib-mobile-vod-tabs,
     body:has(.player-root) #kib-mobile-vod-tabs,
     body:has(#kib-mv-player-overlay.open) #kib-mobile-vod-tabs,
+    body.kib-mv-cat-open #kib-mobile-vod-tabs,
     body:has(#kib-mv-catalog-overlay[style*="display: flex"]) #kib-mobile-vod-tabs,
-    body:has(#kib-mv-catalog-overlay[style*="display:flex"]) #kib-mobile-vod-tabs {
+    body:has(#kib-mv-catalog-overlay[style*="display:flex"]) #kib-mobile-vod-tabs,
+    body.kib-mv-cat-open .bnav,
+    body:has(#kib-mv-catalog-overlay[style*="display: flex"]) .bnav,
+    body:has(#kib-mv-catalog-overlay[style*="display:flex"]) .bnav {
       display: none !important;
       pointer-events: none !important;
     }
     #kib-mobile-vod-tabs {
       position: fixed;
-      top: calc(62px + max(var(--kib-sat, 0px), var(--sat, 0px), env(safe-area-inset-top, 0px)));
+      top: calc(58px + max(var(--kib-sat, 0px), var(--sat, 0px), env(safe-area-inset-top, 0px)));
       left: 50%;
       transform: translateX(-50%);
       z-index: 9990;
       width: min(352px, calc(100vw - 24px));
-      height: 48px;
+      height: 42px;
       padding: 0 11px;
       box-sizing: border-box;
       display: grid;
@@ -576,10 +580,36 @@
     }
     @media (max-width: 768px) {
       body.kib-has-vod-tabs #kibangou-catalogs-page {
-        padding-top: calc(122px + max(var(--kib-sat, 0px), var(--sat, 0px), env(safe-area-inset-top, 0px))) !important;
+        padding-top: calc(106px + max(var(--kib-sat, 0px), var(--sat, 0px), env(safe-area-inset-top, 0px))) !important;
       }
       body.kib-has-vod-tabs .cached-view.view-active .catalog-view {
-        padding-top: 64px !important;
+        padding-top: 46px !important;
+      }
+      body.kib-has-vod-tabs .cached-view.view-active .catalog-view .feature-bar {
+        padding-top: 4px !important;
+        padding-bottom: 6px !important;
+        margin-bottom: 10px !important;
+      }
+      body.kib-has-vod-tabs .cached-view.view-active .catalog-view h1,
+      body.kib-has-vod-tabs .cached-view.view-active .catalog-view .catalog-title,
+      body.kib-has-vod-tabs .cached-view.view-active .catalog-view .feature-bar h1 {
+        margin-top: 0 !important;
+        margin-bottom: 6px !important;
+      }
+      body.kib-has-vod-tabs .cached-view.view-active .catalog-view .controls {
+        margin-top: 2px !important;
+        gap: 8px !important;
+      }
+      #kib-mv-catalog-overlay .kib-mv-topbar {
+        display: none !important;
+      }
+      #kib-mv-catalog-overlay {
+        padding-top: calc(56px + max(var(--kib-sat, 0px), var(--sat, 0px), env(safe-area-inset-top, 0px))) !important;
+      }
+    }
+    @media (min-width: 769px) {
+      #kib-mv-catalog-overlay {
+        left: 82px !important;
       }
     }
     body.kib-splash-active #kib-adult-tabs,
@@ -897,12 +927,15 @@
       min-width: 0;
     }
 
-    body.is-home #m-btn-back,
-    html[data-kib-primary-tab] #m-btn-back,
+    body.is-home:not(.kib-mv-cat-open) #m-btn-back,
+    html[data-kib-primary-tab] body:not(.kib-mv-cat-open) #m-btn-back,
     html[data-kib-primary-tab] .back-btn,
     html[data-kib-primary-tab] .topbar-back,
     html[data-kib-primary-tab] .kibangou-page-back-btn {
       display: none !important;
+    }
+    body.kib-mv-cat-open #m-btn-back {
+      display: flex !important;
     }
 
     .m-brand-link {
@@ -2781,9 +2814,9 @@
       align-items: center;
       gap: 4px;
       padding: 4px;
-      border-radius: 12px;
+      border-radius: 999px;
       background: #131A22;
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.09);
       flex-wrap: wrap;
     }
     .fb-day-pill, .fb-status-tab {
@@ -2792,8 +2825,8 @@
       color: #94A3B8;
       font-size: 0.8rem;
       font-weight: 700;
-      padding: 7px 12px;
-      border-radius: 9px;
+      padding: 7px 14px;
+      border-radius: 999px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
@@ -2829,17 +2862,16 @@
     .fb-lead-card {
       background: linear-gradient(135deg, #141C25 0%, #0E1319 100%);
       border: 1px solid rgba(255, 255, 255, 0.12);
-      border-top: 3px solid #E50914;
-      border-radius: 16px;
+      border-radius: 20px;
       overflow: hidden;
       cursor: pointer;
       transition: border-color 0.15s, transform 0.15s;
     }
     .fb-lead-card:hover { border-color: rgba(229, 9, 20, 0.5); }
     .fb-league-group {
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 14px;
-      background: rgba(19, 26, 34, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 18px;
+      background: rgba(19, 26, 34, 0.72);
       overflow: hidden;
     }
     .fb-league-head {
@@ -2848,7 +2880,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 11px 16px;
+      padding: 12px 16px;
       background: rgba(255, 255, 255, 0.03);
       border: 0;
       border-bottom: 1px solid rgba(255, 255, 255, 0.06);
@@ -2864,12 +2896,28 @@
       gap: 12px;
       padding: 12px;
     }
+    #kibangou-football-page .fb-match-card {
+      border-radius: 18px !important;
+      border: 1px solid rgba(255, 255, 255, 0.1) !important;
+      background: #141B23 !important;
+      overflow: hidden;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    #kibangou-football-page .fb-match-card:hover {
+      border-color: rgba(229, 9, 20, 0.4) !important;
+    }
+    #kibangou-football-page .fb-match-card .s-group-head {
+      padding: 12px 16px 10px;
+    }
+    #kibangou-football-page .fb-match-card .kibangou-s-row {
+      padding: 12px 16px 14px;
+    }
     .fb-ch-chip {
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      padding: 3px 8px;
-      border-radius: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
       background: rgba(34, 197, 94, 0.12);
       border: 1px solid rgba(34, 197, 94, 0.28);
       color: #4ADE80;
@@ -7824,6 +7872,15 @@
       syncNavStackOnRoute(normNavHash(location.hash), false);
     });
 
+    window.__kibCloseMoviboxCatalog = function() {
+      const catOverlay = document.getElementById("kib-mv-catalog-overlay");
+      if (catOverlay && catOverlay.style.display !== "none") {
+        catOverlay.style.display = "none";
+      }
+      document.body.classList.remove("kib-mv-cat-open");
+      if (typeof updateActiveNav === "function") updateActiveNav();
+    };
+
     window.kibangouGoBack = function() {
       const mvOverlay = document.getElementById("kib-mv-player-overlay");
       if (mvOverlay && mvOverlay.classList.contains("open")) {
@@ -7832,7 +7889,7 @@
       }
       const catOverlay = document.getElementById("kib-mv-catalog-overlay");
       if (catOverlay && catOverlay.style.display === "flex") {
-        catOverlay.style.display = "none";
+        window.__kibCloseMoviboxCatalog();
         return;
       }
       const cur = normNavHash(location.hash);
@@ -7860,6 +7917,29 @@
         e.stopPropagation();
         window.kibangouGoBack();
       });
+    }
+
+    const mSearchBtn = document.getElementById("m-btn-search");
+    if (mSearchBtn) {
+      mSearchBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
+        if (document.activeElement instanceof HTMLElement) {
+          try { document.activeElement.blur(); } catch {}
+        }
+        window.__kibCloseMoviboxCatalog?.();
+        document.getElementById("kib-mv-player-overlay")?.classList.remove("open");
+        if (location.hash !== "#/search") {
+          location.hash = "#/search";
+        }
+        setTimeout(() => {
+          const inp = document.querySelector(".cached-view.view-active .search-big input, .cached-view.view-active .search-big .glass-input, #kib-search-input");
+          if (inp instanceof HTMLElement) {
+            try { inp.focus({ preventScroll: false }); } catch {}
+          }
+        }, 140);
+      }, true);
     }
 
     document.addEventListener("click", (e) => {
@@ -12258,11 +12338,8 @@
           <div class="fb-toolbar-row">
             <h1 style="margin:0;color:#fff;font-size:1.55rem;font-weight:800;text-align:left;display:flex;align-items:center;gap:10px;">
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#E50914" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
-              <span>Centre des Matchs</span>
+              <span>Matchs</span>
             </h1>
-            <button type="button" id="fb-easyplay-channels-btn" style="padding:9px 14px;border-radius:10px;border:1px solid rgba(229,9,20,0.45);background:rgba(229,9,20,0.14);color:#fff;font-size:0.84rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:7px;">
-              <span>Chaînes Sport &amp; Live TV</span>
-            </button>
           </div>
           <div class="fb-toolbar-row">
             <div class="fb-day-tabs" id="fb-day-tabs">
@@ -12279,11 +12356,12 @@
           </div>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
             <div style="position:relative;flex:1;min-width:200px;max-width:360px;">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);pointer-events:none;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input type="search" id="fb-search-input" placeholder="Rechercher équipes, ligues, chaînes..." style="width:100%;padding:9px 12px 9px 36px;border-radius:10px;border:1px solid rgba(255,255,255,0.1);background:#151C24;color:#fff;font-size:0.88rem;outline:none;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" style="position:absolute;left:14px;top:50%;transform:translateY(-50%);pointer-events:none;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="search" id="fb-search-input" placeholder="Rechercher équipes, ligues..." style="width:100%;padding:10px 14px 10px 38px;border-radius:999px;border:1px solid rgba(255,255,255,0.1);background:#151C24;color:#fff;font-size:0.88rem;outline:none;">
             </div>
-            <input type="date" id="fb-date-input" value="${localTodayIso}" aria-label="Date des matchs" style="padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:#151C24;color:#E2E8F0;font-size:0.85rem;font-weight:600;outline:none;color-scheme:dark;">
-            <select id="fb-sport-select" style="padding:9px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.1);background:#151C24;color:#E2E8F0;font-size:0.86rem;font-weight:600;cursor:pointer;outline:none;">
+            <input type="date" id="fb-date-input" value="${localTodayIso}" aria-label="Date des matchs" style="padding:9px 14px;border-radius:999px;border:1px solid rgba(255,255,255,0.12);background:#151C24;color:#E2E8F0;font-size:0.85rem;font-weight:600;outline:none;color-scheme:dark;">
+            <select id="fb-sport-select" style="padding:10px 16px;border-radius:999px;border:1px solid rgba(255,255,255,0.1);background:#151C24;color:#E2E8F0;font-size:0.86rem;font-weight:600;cursor:pointer;outline:none;">
+              <option value="football">Football</option>
               <option value="all">Tous les sports</option>
             </select>
             <select id="fb-filter-select" style="display:none;" aria-hidden="true">
@@ -12293,7 +12371,6 @@
               <option value="post">Terminés</option>
             </select>
           </div>
-          <div id="fb-trending-radar-wrap"></div>
           <div id="fb-lead-match"></div>
           <div id="fb-matches-body" style="display:flex;flex-direction:column;gap:14px;color:#94A3B8;">Chargement des matchs...</div>
         </div>`;
@@ -12341,7 +12418,7 @@
               if (badge) badge.textContent = String(sData.newBalance);
             }
             if (sData.creditedCoins > 0) {
-              showToast(`🎉 Pari gagné ! +${sData.creditedCoins} coins crédités sur votre portefeuille !`);
+              showToast(`Pari gagné ! +${sData.creditedCoins} coins crédités sur votre portefeuille !`);
             }
           })
           .catch(() => {});
@@ -12349,7 +12426,11 @@
         let matches = [];
         let sportsList = [];
         let activeFilter = "all";
-        let activeSport = "all";
+        let activeSport = "football";
+        const isFootballMatch = (m) => {
+          const spLow = String(m?.sport || "").trim().toLowerCase();
+          return spLow === "football" || spLow === "soccer" || spLow === "eflcup" || spLow === "saudi_pro";
+        };
         const body = page.querySelector("#fb-matches-body");
         const searchInput = page.querySelector("#fb-search-input");
         const dateInput = page.querySelector("#fb-date-input");
@@ -12357,19 +12438,35 @@
         const filterSelect = page.querySelector("#fb-filter-select");
         const populateSportsSelect = () => {
           if (!sportSelect) return;
-          const prev = activeSport;
-          const opts = [`<option value="all">Tous les sports</option>`];
+          const prev = activeSport || "football";
+          const footballCount = matches.filter(isFootballMatch).length;
+          const otherOpts = [];
+          const seenIds = new Set(["football", "soccer", "eflcup", "saudi_pro", "all"]);
           for (const spItem of sportsList || []) {
-            if (!spItem?.id) continue;
-            const cnt = Number(spItem.eventCount || 0);
-            opts.push(`<option value="${escapeHtml(spItem.id.toLowerCase())}">${escapeHtml(spItem.name || spItem.id)}${cnt > 0 ? ` (${cnt})` : ""}</option>`);
+            const sid = String(spItem?.id || "").trim().toLowerCase();
+            if (!sid || seenIds.has(sid)) continue;
+            seenIds.add(sid);
+            const cnt = Number(spItem.eventCount || 0) || matches.filter((m) => String(m?.sport || "").toLowerCase() === sid).length;
+            otherOpts.push(`<option value="${escapeHtml(sid)}">${escapeHtml(spItem.name || spItem.id)}${cnt > 0 ? ` (${cnt})` : ""}</option>`);
           }
+          for (const m of matches) {
+            const sid = String(m?.sport || "").trim().toLowerCase();
+            if (!sid || seenIds.has(sid)) continue;
+            seenIds.add(sid);
+            const cnt = matches.filter((x) => String(x?.sport || "").toLowerCase() === sid).length;
+            otherOpts.push(`<option value="${escapeHtml(sid)}">${escapeHtml(m.sportName || sid)} (${cnt})</option>`);
+          }
+          const opts = [
+            `<option value="football">Football${footballCount > 0 ? ` (${footballCount})` : ""}</option>`,
+            ...otherOpts,
+            `<option value="all">Tous les sports (${matches.length})</option>`
+          ];
           sportSelect.innerHTML = opts.join("");
-          sportSelect.value = Array.from(sportSelect.options).some((o) => o.value === prev) ? prev : "all";
+          sportSelect.value = Array.from(sportSelect.options).some((o) => o.value === prev) ? prev : "football";
           activeSport = sportSelect.value;
         };
         const loadSportsData = async (dateStr) => {
-          body.innerHTML = '<div class="s-group" style="padding:20px;text-align:center;color:#94A3B8;">Chargement des matchs...</div>';
+          body.innerHTML = '<div class="s-group" style="padding:20px;border-radius:18px;text-align:center;color:#94A3B8;">Chargement des matchs...</div>';
           const res = await fetch(`/api/football?date=${encodeURIComponent(dateStr || localTodayIso)}&timezone=${encodeURIComponent(clientTimezone)}`, { cache: "no-store" });
           const payload = await res.json();
           matches = Array.isArray(payload.matches) ? payload.matches : [];
@@ -12379,78 +12476,6 @@
           populateSportsSelect();
         };
         await loadSportsData(dateInput?.value || localTodayIso);
-
-        // Radar Intelligent Actualité (Combats MMA/Boxe, Affiches Choc Barça/Real, Émissions TV) + Chaînes EPG
-        const radarWrap = page.querySelector("#fb-trending-radar-wrap");
-        if (radarWrap) {
-          fetch("/api/catalog?trending=1")
-            .then((r) => (r.ok ? r.json() : null))
-            .then((rData) => {
-              const evs = Array.isArray(rData?.events) ? rData.events.slice(0, 8) : [];
-              if (evs.length === 0) return;
-              radarWrap.innerHTML = `
-                <div style="background:#151C24;border:1px solid rgba(255,255,255,0.09);border-radius:14px;padding:13px 15px;">
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
-                    <div style="display:flex;align-items:center;gap:8px;">
-                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#E50914" stroke-width="2.2"><path d="M2 12h4l3-9 5 18 3-9h5"/></svg>
-                      <strong style="color:#F8FAFC;font-size:0.88rem;text-transform:uppercase;letter-spacing:0.03em;">Radar Actu · Combats, Sports &amp; Émissions à Fort Intérêt</strong>
-                    </div>
-                    <span style="font-size:0.73rem;color:#94A3B8;">Croisé en direct avec le Guide EPG des chaînes</span>
-                  </div>
-                  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(255px,1fr));gap:10px;">
-                    ${evs.map((ev, idx) => {
-                      const ch0 = ev.channels?.[0] || null;
-                      const scoreBg = ev.interestScore >= 88 ? "rgba(34,197,94,0.16)" : "rgba(245,158,11,0.16)";
-                      const scoreCol = ev.interestScore >= 88 ? "#4ADE80" : "#FBBF24";
-                      return `
-                        <div class="kib-radar-card" data-radar-idx="${idx}" style="background:#0E1318;border:1px solid rgba(255,255,255,0.08);border-radius:11px;padding:11px 12px;display:flex;flex-direction:column;gap:7px;cursor:${ch0 ? "pointer" : "default"};">
-                          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                            <span style="font-size:0.69rem;font-weight:800;text-transform:uppercase;color:#94A3B8;">${escapeHtml(ev.tag || ev.category || "À la Une")}</span>
-                            <span style="font-size:0.7rem;font-weight:800;padding:2px 8px;border-radius:99px;background:${scoreBg};color:${scoreCol};">${Number(ev.interestScore) || 85}% intérêt</span>
-                          </div>
-                          <div style="font-size:0.84rem;font-weight:700;color:#F8FAFC;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${escapeHtml(ev.title)}</div>
-                          <div style="margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:4px;">
-                            ${ch0
-                              ? `<span style="font-size:0.74rem;font-weight:700;color:#4ADE80;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">▶ ${escapeHtml(ch0.name)}${ch0.epgConfirmed ? " · EPG" : ""}</span>`
-                              : `<span style="font-size:0.72rem;color:#64748B;">Horaire / Chaîne en attente</span>`}
-                          </div>
-                        </div>`;
-                    }).join("")}
-                  </div>
-                </div>`;
-              radarWrap.querySelectorAll(".kib-radar-card").forEach((card) => {
-                card.addEventListener("click", () => {
-                  const ev = evs[Number(card.getAttribute("data-radar-idx"))];
-                  const ch0 = ev?.channels?.[0];
-                  if (!ch0) return;
-                  openMatchChannelsModal({
-                    id: ev.id,
-                    title: ev.title,
-                    home: ev.tag || "Direct",
-                    away: ch0.name,
-                    league: `${ev.interestScore}% d'intérêt · ${ev.source || "Radar Actu"}`,
-                    state: ev.state || "pre",
-                    showScore: false,
-                    date: ev.detectedAt || "",
-                    channels: ev.channels
-                  });
-                });
-              });
-            })
-            .catch(() => {});
-        }
-        page.querySelector("#fb-easyplay-channels-btn")?.addEventListener("click", () => {
-          const launchLive = () => {
-            window.__kibPendingReturnMatch = null;
-            window.__kibPendingChannelKey = null;
-            window.__kibReturnHash = "#/football";
-            window.__kibPlayerWasOpenForReturn = false;
-            page.remove();
-            location.hash = `#/channels?src=${encodeURIComponent("kibangou-direct/canal_congo")}`;
-          };
-          if (typeof window.__kibEnsureAuthForPlayback === "function") window.__kibEnsureAuthForPlayback(launchLive);
-          else launchLive();
-        });
 
         const openMatchChannelsModal = (matchObj) => {
           if (!matchObj) return;
@@ -12500,17 +12525,14 @@
             <div style="font-size:0.82rem;color:${chList.length > 0 ? "#4ADE80" : (sugList.length > 0 ? "#FBBF24" : "#94A3B8")};margin-bottom:12px;font-weight:600;">${covMsg}</div>
             <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;">
               ${displayChList.map((ch) => `
-                <button type="button" class="fb-ch-launch" data-xtream-id="${escapeHtml(ch.xtreamId || "")}" data-ch-url="${escapeHtml(ch.url || "")}" data-ch-group="${escapeHtml(ch.group || "")}" data-ch-logo="${escapeHtml(ch.logo || "/logo.webp")}" data-ch-src="${escapeHtml(ch.src || "easyplay_live")}" data-ch-name="${escapeHtml(ch.name)}" style="display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:12px;border:1px solid ${chList.length > 0 && (ch.xtreamId || ch.src === "mobikora") ? "rgba(229,9,20,0.45)" : "rgba(255,255,255,0.14)"};background:rgba(255,255,255,0.06);color:#fff;font-weight:700;font-size:0.84rem;cursor:pointer;text-align:left;">
-                  <img src="${escapeHtml(ch.logo || "/logo.webp")}" onerror="this.onerror=null;this.src='/logo.webp';" alt="${escapeHtml(ch.name)}" style="width:28px;height:28px;border-radius:7px;object-fit:contain;background:#0E1318;flex-shrink:0;">
+                <button type="button" class="fb-ch-launch" data-xtream-id="${escapeHtml(ch.xtreamId || "")}" data-ch-url="${escapeHtml(ch.url || "")}" data-ch-group="${escapeHtml(ch.group || "")}" data-ch-logo="${escapeHtml(ch.logo || "/logo.webp")}" data-ch-src="${escapeHtml(ch.src || "easyplay_live")}" data-ch-name="${escapeHtml(ch.name)}" style="display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:14px;border:1px solid ${chList.length > 0 && (ch.xtreamId || ch.src === "mobikora") ? "rgba(229,9,20,0.45)" : "rgba(255,255,255,0.14)"};background:rgba(255,255,255,0.06);color:#fff;font-weight:700;font-size:0.84rem;cursor:pointer;text-align:left;">
+                  <img src="${escapeHtml(ch.logo || "/logo.webp")}" onerror="this.onerror=null;this.src='/logo.webp';" alt="${escapeHtml(ch.name)}" style="width:28px;height:28px;border-radius:8px;object-fit:contain;background:#0E1318;flex-shrink:0;">
                   <div style="min-width:0;display:flex;flex-direction:column;">
                     <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(ch.name)}</span>
                     ${ch.group ? `<span style="font-size:0.68rem;color:#94A3B8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(ch.group)}</span>` : ""}
                   </div>
                 </button>
               `).join("")}
-              ${chList.length === 0 ? `
-                <button type="button" id="fb-browse-all-live-btn" style="grid-column:1/-1;padding:11px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.07);color:#fff;font-weight:700;font-size:0.84rem;cursor:pointer;">Parcourir toutes les chaînes Live TV</button>
-              ` : ""}
             </div>
           `;
           modal.classList.add("open");
@@ -12519,11 +12541,6 @@
             window.__kibPendingReturnMatch = null;
           };
           modalCard.querySelector("#kib-match-modal-close")?.addEventListener("click", closeMatchModal);
-          modalCard.querySelector("#fb-browse-all-live-btn")?.addEventListener("click", () => {
-            modal.classList.remove("open");
-            page.remove();
-            location.hash = `#/channels?src=${encodeURIComponent("kibangou-direct/canal_congo")}`;
-          });
           modal.onclick = (ev) => { if (ev.target === modal) closeMatchModal(); };
           modalCard.querySelectorAll(".fb-ch-launch").forEach((chBtn) => {
             chBtn.addEventListener("click", () => {
@@ -12626,7 +12643,7 @@
             channelSrc: mObj.channels?.[0]?.src || "easyplay_sports"
           };
           localStorage.setItem("kib_match_alerts", JSON.stringify(map));
-          showToast(`🔔 Alertes coup d'envoi & buts activées pour ${mObj.home} vs ${mObj.away}`);
+          showToast(`Alertes coup d'envoi & buts activées pour ${mObj.home} vs ${mObj.away}`);
           renderMatches(searchInput.value);
         };
 
@@ -12662,9 +12679,9 @@
             <div class="s-group fb-match-card" data-match-id="${escapeHtml(m.id)}" style="margin:0;cursor:pointer;">
               <div class="s-group-head" style="justify-content:space-between;gap:8px;">
                 <span class="s-group-title" style="color:#CBD5E1;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(m.league || m.sportName)}${m.venue ? ` · <span style="color:#64748B;font-weight:500;">${escapeHtml(m.venue)}</span>` : ""}</span>
-                <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-                  <button type="button" class="fb-alert-btn" data-match-alert="${escapeHtml(m.id)}" title="Alerte coup d'envoi et buts" style="padding:3px 8px;border-radius:99px;border:1px solid ${alertsMap[m.id] ? '#F59E0B' : 'rgba(255,255,255,0.14)'};background:${alertsMap[m.id] ? 'rgba(245,158,11,0.18)' : 'rgba(255,255,255,0.05)'};color:${alertsMap[m.id] ? '#FDE047' : '#CBD5E1'};font-size:0.7rem;font-weight:700;cursor:pointer;">${alertsMap[m.id] ? '🔔 Suivi' : '🔔 Alerte'}</button>
-                  <span class="fb-status-pill" style="font-size:0.72rem;padding:3px 9px;border-radius:99px;font-weight:700;background:${m.state === "in" ? "rgba(34,197,94,0.16)" : "rgba(255,255,255,0.08)"};color:${m.state === "in" ? "#4ADE80" : "#CBD5E1"};">${m.state === "in" ? "EN DIRECT · " : ""}${escapeHtml(frStatus(m))}</span>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex-shrink:0;">
+                  <button type="button" class="fb-alert-btn" data-match-alert="${escapeHtml(m.id)}" title="Alerte coup d'envoi et buts" style="display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;border:1px solid ${alertsMap[m.id] ? '#F59E0B' : 'rgba(255,255,255,0.14)'};background:${alertsMap[m.id] ? 'rgba(245,158,11,0.18)' : 'rgba(255,255,255,0.05)'};color:${alertsMap[m.id] ? '#FDE047' : '#CBD5E1'};font-size:0.72rem;font-weight:700;cursor:pointer;"><svg width="12" height="12" viewBox="0 0 24 24" fill="${alertsMap[m.id] ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span>${alertsMap[m.id] ? 'Suivi' : 'Alerte'}</span></button>
+                  <span class="fb-status-pill" style="font-size:0.72rem;padding:4px 10px;border-radius:999px;font-weight:700;background:${m.state === "in" ? "rgba(34,197,94,0.16)" : "rgba(255,255,255,0.08)"};color:${m.state === "in" ? "#4ADE80" : "#CBD5E1"};">${m.state === "in" ? "EN DIRECT · " : ""}${escapeHtml(frStatus(m))}</span>
                 </div>
               </div>
               <div class="kibangou-s-row">
@@ -12673,7 +12690,7 @@
                     ${m.homeLogo ? `<img src="${escapeHtml(m.homeLogo)}" alt="" onerror="this.style.display='none'" style="width:30px;height:30px;object-fit:contain;flex-shrink:0;">` : `<span style="width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,0.08);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></span>`}
                     <span style="color:#fff;font-weight:700;font-size:0.94rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(m.home)}</span>
                   </div>
-                  <span class="fb-score-pill" style="color:${m.state === "in" ? "#4ADE80" : "#fff"};font-weight:800;font-size:1.04rem;font-variant-numeric:tabular-nums;padding:4px 12px;border-radius:8px;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.1);flex-shrink:0;">${scoreLabel}</span>
+                  <span class="fb-score-pill" style="color:${m.state === "in" ? "#4ADE80" : "#fff"};font-weight:800;font-size:1.04rem;font-variant-numeric:tabular-nums;padding:5px 14px;border-radius:999px;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.1);flex-shrink:0;">${scoreLabel}</span>
                   <div style="display:flex;align-items:center;justify-content:flex-end;gap:10px;flex:1;min-width:0;">
                     <span style="color:#fff;font-weight:700;font-size:0.94rem;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(m.away)}</span>
                     ${m.awayLogo ? `<img src="${escapeHtml(m.awayLogo)}" alt="" onerror="this.style.display='none'" style="width:30px;height:30px;object-fit:contain;flex-shrink:0;">` : `<span style="width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,0.08);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></span>`}
@@ -12686,10 +12703,10 @@
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 8h.01M8 8h.01M8 16h.01M16 16h.01M12 12h.01"/></svg>
                     Parier (1 N 2) :
                   </span>
-                  <div class="fb-odds-group" data-match="${escapeHtml(m.id)}" style="display:flex;gap:6px;">
-                    <button type="button" class="fb-bet-btn" data-match="${escapeHtml(m.id)}" data-pick="home" data-odds="1.85" style="padding:5px 12px;border-radius:8px;background:#151C24;border:1px solid rgba(255,255,255,0.12);color:#CBD5E1;font-size:0.75rem;font-weight:700;cursor:pointer;transition:all 0.15s;">1 (x1.85)</button>
-                    <button type="button" class="fb-bet-btn" data-match="${escapeHtml(m.id)}" data-pick="draw" data-odds="3.20" style="padding:5px 12px;border-radius:8px;background:#151C24;border:1px solid rgba(255,255,255,0.12);color:#CBD5E1;font-size:0.75rem;font-weight:700;cursor:pointer;transition:all 0.15s;">N (x3.20)</button>
-                    <button type="button" class="fb-bet-btn" data-match="${escapeHtml(m.id)}" data-pick="away" data-odds="2.10" style="padding:5px 12px;border-radius:8px;background:#151C24;border:1px solid rgba(255,255,255,0.12);color:#CBD5E1;font-size:0.75rem;font-weight:700;cursor:pointer;transition:all 0.15s;">2 (x2.10)</button>
+                  <div class="fb-odds-group" data-match="${escapeHtml(m.id)}" style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="fb-bet-btn" data-match="${escapeHtml(m.id)}" data-pick="home" data-odds="1.85" style="padding:6px 12px;border-radius:12px;background:#151C24;border:1px solid rgba(255,255,255,0.12);color:#CBD5E1;font-size:0.75rem;font-weight:700;cursor:pointer;transition:all 0.15s;">1 (x1.85)</button>
+                    <button type="button" class="fb-bet-btn" data-match="${escapeHtml(m.id)}" data-pick="draw" data-odds="3.20" style="padding:6px 12px;border-radius:12px;background:#151C24;border:1px solid rgba(255,255,255,0.12);color:#CBD5E1;font-size:0.75rem;font-weight:700;cursor:pointer;transition:all 0.15s;">N (x3.20)</button>
+                    <button type="button" class="fb-bet-btn" data-match="${escapeHtml(m.id)}" data-pick="away" data-odds="2.10" style="padding:6px 12px;border-radius:12px;background:#151C24;border:1px solid rgba(255,255,255,0.12);color:#CBD5E1;font-size:0.75rem;font-weight:700;cursor:pointer;transition:all 0.15s;">2 (x2.10)</button>
                   </div>
                 </div>
               </div>
@@ -12700,7 +12717,11 @@
           const q = qStr.trim().toLowerCase();
           const alertsMap = getFollowedMatches();
           const sportScoped = matches.filter((m) => {
-            if (activeSport !== "all" && String(m.sport || "").toLowerCase() !== activeSport) return false;
+            if (activeSport === "football") {
+              if (!isFootballMatch(m)) return false;
+            } else if (activeSport !== "all" && String(m.sport || "").toLowerCase() !== activeSport) {
+              return false;
+            }
             if (!q) return true;
             const chTxt = (m.channels || []).map((c) => c.name).join(" ");
             return `${m.title || ""} ${m.home} ${m.away} ${m.sportName || ""} ${m.league} ${chTxt} ${frStatus(m)}`.toLowerCase().includes(q);
@@ -12720,7 +12741,13 @@
           const filtered = sportScoped.filter((m) => activeFilter === "all" || m.state === activeFilter);
           if (!filtered.length) {
             if (leadContainer) leadContainer.innerHTML = "";
-            body.innerHTML = '<div class="s-group" style="padding:24px;text-align:center;color:#94A3B8;">Aucun match trouvé pour ces filtres.</div>';
+            const showSwitchAll = activeSport === "football" && matches.length > 0 && !q;
+            body.innerHTML = `<div class="s-group" style="padding:24px;border-radius:18px;text-align:center;color:#94A3B8;display:flex;flex-direction:column;align-items:center;gap:12px;"><span>Aucun match trouvé pour ces filtres.</span>${showSwitchAll ? `<button type="button" id="fb-show-all-sports-btn" style="padding:8px 16px;border-radius:999px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.08);color:#fff;font-size:0.82rem;font-weight:700;cursor:pointer;">Voir tous les sports (${matches.length})</button>` : ""}</div>`;
+            body.querySelector("#fb-show-all-sports-btn")?.addEventListener("click", () => {
+              activeSport = "all";
+              if (sportSelect) sportSelect.value = "all";
+              renderMatches(searchInput?.value || "");
+            });
             return;
           }
 
@@ -15682,13 +15709,17 @@
       const isTopNavPage = isHome || hash.startsWith("#/library") || hash.startsWith("#/channels") || isFilm || isSeries || isCatalogs || isDramaJ || isSearch || isSettings;
 
       const isStrictHome = hash === "#/" || hash === "" || hash.startsWith("#/?") || hash === "#/home";
-      const isPrimaryTab = (
+      const catOverlayEl = document.getElementById("kib-mv-catalog-overlay");
+      const isCatOverlayOpen = Boolean(catOverlayEl && catOverlayEl.style.display === "flex");
+      const isChannelsPrimary = hash.startsWith("#/channels") && !/kibangou-adult-pro|adult-channels/i.test(hash);
+      const isPrimaryTab = !isCatOverlayOpen && (
         isStrictHome ||
         hash === "#/library" ||
         hash.startsWith("#/library?") ||
-        /^#\/channels(?:\?src=(?:vavoo-live(?:%2F|\/)channels|kibangou-direct(?:%2F|\/)(?:canal_congo|easyplay_live|jeunesse)))?$/i.test(hash) ||
+        isChannelsPrimary ||
         /^#\/catalog\/kibangou-direct\/video\/movie/i.test(hash) ||
         /^#\/catalog\/kibangou-direct\/series\/series/i.test(hash) ||
+        /^#\/catalog\/tmdb\/(video|series)/i.test(hash) ||
         isCatalogs ||
         isDramaJ
       );
@@ -15800,7 +15831,10 @@
         return;
       }
       let pageTitle = "";
-      if (/^#\/(?:item|play|watch)\//i.test(hash)) {
+      const catOverlayOpen = document.getElementById("kib-mv-catalog-overlay")?.style.display === "flex";
+      if (catOverlayOpen) {
+        pageTitle = (document.getElementById("kib-mv-cat-title")?.textContent || "Catalogue").trim();
+      } else if (/^#\/(?:item|play|watch)\//i.test(hash)) {
         const activeTitle = typeof getActiveItemTitle === "function" ? getActiveItemTitle() : "";
         if (activeTitle && !/^KibangouTV$/i.test(activeTitle)) {
           pageTitle = activeTitle;
@@ -15892,6 +15926,11 @@
       resetVodSession();
       window.__kibangouCurrentStream = null;
       window.__kibangouSourceList = [];
+      const catOverlay = document.getElementById("kib-mv-catalog-overlay");
+      if (catOverlay && catOverlay.style.display === "flex") {
+        catOverlay.style.display = "none";
+      }
+      document.body.classList.remove("kib-mv-cat-open");
       const curH = location.hash || "#/";
       if (!curH.startsWith("#/channels") && curH !== "#/football") {
         window.__kibPendingReturnMatch = null;
@@ -17029,13 +17068,13 @@
         </button>
         <strong id="kib-mv-cat-title" style="font-size:1rem;">Catalogue Films &amp; Séries</strong>
       </div>
-      <div style="display:flex;gap:8px;align-items:center;">
+    </div>
+    <div class="kib-mv-container">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
         <button type="button" class="kib-mv-pill active" data-mv-cat-filter="all">Tout</button>
         <button type="button" class="kib-mv-pill" data-mv-cat-filter="1">Films</button>
         <button type="button" class="kib-mv-pill" data-mv-cat-filter="2">Séries</button>
       </div>
-    </div>
-    <div class="kib-mv-container">
       <form id="kib-mv-cat-search-form" style="display:flex;gap:8px;">
         <input type="search" id="kib-mv-cat-search-input" placeholder="Rechercher un film ou une série (VF, VO...)" style="flex:1;padding:11px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.12);background:#151C24;color:#fff;font-size:0.9rem;outline:none;">
         <button type="submit" class="kib-mv-pill active" style="padding:10px 18px;">Rechercher</button>
@@ -23609,6 +23648,8 @@
         if (searchInput) searchInput.value = '';
         catOverlay.style.display = 'flex';
         catOverlay.scrollTop = 0;
+        document.body.classList.add('kib-mv-cat-open');
+        if (typeof updateActiveNav === 'function') updateActiveNav();
         if (catItems.length === 0) {
           if (catGrid) catGrid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#94A3B8;padding:36px 0;">Chargement du catalogue...</div>`;
           try {
@@ -23662,7 +23703,9 @@
       }
 
       if (catBack && catOverlay) {
-        catBack.onclick = () => { catOverlay.style.display = 'none'; };
+        catBack.onclick = () => {
+          window.__kibCloseMoviboxCatalog?.();
+        };
       }
 
       document.querySelectorAll('[data-mv-cat-filter]').forEach(btn => {

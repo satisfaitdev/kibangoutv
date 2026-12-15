@@ -272,38 +272,9 @@
       .kib-dj-topbar {
         display: flex;
         align-items: center;
-        justify-content: space-between;
+        justify-content: center;
         flex-wrap: wrap;
         gap: 12px;
-      }
-      .kib-dj-brand {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-      }
-      .kib-dj-brand-icon {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 38px;
-        height: 38px;
-        border-radius: 11px;
-        background: rgba(229, 9, 20, 0.16);
-        border: 1px solid rgba(229, 9, 20, 0.45);
-        color: #E50914;
-        flex-shrink: 0;
-      }
-      .kib-dj-title {
-        margin: 0;
-        color: #F8FAFC;
-        font-size: 1.45rem;
-        font-weight: 800;
-        letter-spacing: -0.02em;
-      }
-      .kib-dj-sub {
-        font-size: 0.8rem;
-        color: #94A3B8;
-        margin-top: 2px;
       }
       .kib-dj-mode-tabs {
         display: inline-flex;
@@ -2017,13 +1988,6 @@
     page.innerHTML = `
       <div class="kib-dj-shell">
         <div class="kib-dj-topbar">
-          <div class="kib-dj-brand">
-            <span class="kib-dj-brand-icon">${ICONS.drama}</span>
-            <div>
-              <h1 class="kib-dj-title">Drama J</h1>
-              <div class="kib-dj-sub">Mini-séries verticales immersives · Swipe d'épisode en épisode</div>
-            </div>
-          </div>
           <div class="kib-dj-mode-tabs" role="tablist">
             <button type="button" class="kib-dj-mode-tab active" data-dj-tab="discover">Découvrir</button>
             <button type="button" class="kib-dj-mode-tab" data-dj-tab="foryou">${ICONS.sparkles}<span>Pour toi</span></button>

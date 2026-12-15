@@ -137,7 +137,7 @@
     },
     {
       "id": "iptv_all",
-      "name": "🌍 Toutes les Chaînes Monde (20 000+)",
+      "name": "IPTV",
       "type": "live",
       "options": {
         "shape": "landscape",
@@ -263,7 +263,7 @@
       "catalog": "bein"
     },
     {
-      "name": "🌍 Toutes les Chaînes Monde (20 000+)",
+      "name": "IPTV",
       "catalog": "iptv_all"
     },
     {
