@@ -9,18 +9,33 @@ try { fs.mkdirSync(CACHE_DIR, { recursive: true }); } catch {}
 
 const XMLTV_CACHE_FILE = path.join(CACHE_DIR, "xmltv_fr_compact_v3.json");
 const XMLTV_WEEKLY_CACHE_FILE = path.join(CACHE_DIR, "xmltv_fr_7d_v1.json");
+const XMLTV_INTL_CACHE_FILE = path.join(CACHE_DIR, "xmltv_intl_compact_v1.json");
+const XMLTV_INTL_WEEKLY_CACHE_FILE = path.join(CACHE_DIR, "xmltv_intl_7d_v1.json");
 const VAVOO_CACHE_FILE = path.join(CACHE_DIR, "vavoo_epg_compact_v2.json");
 const XMLTV_TTL_MS = 3 * 60 * 60_000;
+const XMLTV_INTL_TTL_MS = 6 * 60 * 60_000;
 const VAVOO_TTL_MS = 20 * 60_000;
 
 let memXmltvMap = null;
 let memXmltvExp = 0;
 let memXmltvWeeklyMap = null;
 let memXmltvWeeklyExp = 0;
+let memIntlMap = null;
+let memIntlExp = 0;
+let memIntlWeeklyMap = null;
+let memIntlWeeklyExp = 0;
 let memVavooMap = null;
 let memVavooExp = 0;
 let inflightXmltv = null;
+let inflightIntl = null;
 let inflightVavoo = null;
+
+const INTL_EPG_FEEDS = [
+  { key: "ZA", url: "https://epgshare01.online/epgshare01/epg_ripper_ZA1.xml.gz" },
+  { key: "UK", url: "https://epgshare01.online/epgshare01/epg_ripper_UK1.xml.gz" },
+  { key: "US", url: "https://epgshare01.online/epgshare01/epg_ripper_US2.xml.gz" }
+];
+const INTL_KEEP_CHANNEL_RX = /(?:sport|espn|nba|nfl|nhl|mlb|sky\s*sp|tnt\s*sp|bein|dazn|super\s*sport|fox\s*sport|cbs\s*sport|nbc|abc|tsn|ufc|fight|f1|premier|bbc\s*one|bbc\s*two|itv1)/i;
 
 export function normalizeEpgChannelName(raw) {
   return String(raw || "")
@@ -136,6 +151,98 @@ async function loadVavooEpgMap() {
   return inflightVavoo;
 }
 
+function parseXmltvFeedIntoBuckets(xml, {
+  channelNames = new Map(),
+  byChanCompact = new Map(),
+  byChanWeekly = new Map(),
+  keepChannelFn = null,
+  maxCompactPerChan = 22,
+  maxWeeklyPerChan = 240
+} = {}) {
+  const chRe = /<channel\s+id="([^"]+)">[\s\S]*?<display-name[^>]*>([^<]+)<\/display-name>/g;
+  let m;
+  const keptIds = keepChannelFn ? new Set() : null;
+  while ((m = chRe.exec(xml)) !== null) {
+    const chId = m[1];
+    const disp = decodeXmlEntities(m[2]);
+    if (keepChannelFn && !keepChannelFn(chId, disp)) continue;
+    channelNames.set(chId, disp);
+    if (keptIds) keptIds.add(chId);
+  }
+
+  const nowMs = Date.now();
+  const minMs = nowMs - 2 * 3600_000;
+  const maxCompactMs = nowMs + 24 * 3600_000;
+  const maxWeeklyMs = nowMs + 7 * 24 * 3600_000;
+  const progRe = /<programme\s+([^>]+)>([\s\S]*?)<\/programme>/g;
+  while ((m = progRe.exec(xml)) !== null) {
+    const attrs = m[1] || "";
+    const chId = attrs.match(/\bchannel="([^"]+)"/)?.[1] || "";
+    if (!chId || (keptIds && !keptIds.has(chId))) continue;
+    const rawStart = attrs.match(/\bstart="([^"]+)"/)?.[1] || "";
+    const rawStop = attrs.match(/\bstop="([^"]+)"/)?.[1] || "";
+    const startIso = parseXmltvDateToIso(rawStart);
+    const stopIso = parseXmltvDateToIso(rawStop);
+    if (!startIso || !stopIso) continue;
+    const startMs = Date.parse(startIso);
+    const stopMs = Date.parse(stopIso);
+    if (stopMs < minMs || startMs > maxWeeklyMs) continue;
+
+    const inner = m[2] || "";
+    const titleMatch = inner.match(/<title[^>]*>([^<]+)<\/title>/i);
+    if (!titleMatch) continue;
+    const subMatch = inner.match(/<sub-title[^>]*>([^<]+)<\/sub-title>/i);
+    const descMatch = inner.match(/<desc[^>]*>([^<]+)<\/desc>/i);
+    const catMatch = inner.match(/<category[^>]*>([^<]+)<\/category>/i);
+    const subTxt = subMatch ? decodeXmlEntities(subMatch[1]) : "";
+    const descTxt = descMatch ? decodeXmlEntities(descMatch[1]) : "";
+    const progObj = {
+      title: decodeXmlEntities(titleMatch[1]),
+      subTitle: subTxt,
+      desc: `${subTxt}${subTxt && descTxt ? " — " : ""}${descTxt}`.slice(0, 260),
+      category: catMatch ? decodeXmlEntities(catMatch[1]) : "",
+      start: startIso,
+      end: stopIso,
+      channelDisplay: channelNames.get(chId) || chId
+    };
+
+    let wArr = byChanWeekly.get(chId);
+    if (!wArr) {
+      wArr = [];
+      byChanWeekly.set(chId, wArr);
+    }
+    if (wArr.length < maxWeeklyPerChan) {
+      wArr.push(progObj);
+    }
+
+    if (startMs <= maxCompactMs) {
+      let cArr = byChanCompact.get(chId);
+      if (!cArr) {
+        cArr = [];
+        byChanCompact.set(chId, cArr);
+      }
+      if (cArr.length < maxCompactPerChan) {
+        cArr.push(progObj);
+      }
+    }
+  }
+}
+
+function buildIndexedXmltvMap(byChan, channelNames) {
+  const out = {};
+  for (const [chId, arr] of byChan.entries()) {
+    arr.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+    const tvg = String(chId || "").toLowerCase().trim();
+    const disp = channelNames.get(chId) || chId;
+    const normDisp = normalizeEpgChannelName(disp);
+    const normId = normalizeEpgChannelName(chId.replace(/\.[a-z0-9]{2,4}$/i, ""));
+    if (tvg) out[`tvg:${tvg}`] = arr;
+    if (normDisp && !out[`name:${normDisp}`]) out[`name:${normDisp}`] = arr;
+    if (normId && !out[`name:${normId}`]) out[`name:${normId}`] = arr;
+  }
+  return out;
+}
+
 async function loadXmltvEpgMap(allowBlockingFetch = false, weekly = false) {
   if (weekly && memXmltvWeeklyMap && Date.now() < memXmltvWeeklyExp) return memXmltvWeeklyMap;
   if (!weekly && memXmltvMap && Date.now() < memXmltvExp) return memXmltvMap;
@@ -163,83 +270,12 @@ async function loadXmltvEpgMap(allowBlockingFetch = false, weekly = false) {
         const xml = zlib.gunzipSync(buf).toString("utf8");
 
         const channelNames = new Map();
-        const chRe = /<channel\s+id="([^"]+)">[\s\S]*?<display-name[^>]*>([^<]+)<\/display-name>/g;
-        let m;
-        while ((m = chRe.exec(xml)) !== null) {
-          channelNames.set(m[1], decodeXmlEntities(m[2]));
-        }
-
-        const nowMs = Date.now();
-        const minMs = nowMs - 2 * 3600_000;
-        const maxCompactMs = nowMs + 24 * 3600_000;
-        const maxWeeklyMs = nowMs + 7 * 24 * 3600_000;
         const byChanCompact = new Map();
         const byChanWeekly = new Map();
-        const progRe = /<programme\s+start="([^"]+)"\s+stop="([^"]+)"\s+channel="([^"]+)">([\s\S]*?)<\/programme>/g;
-        while ((m = progRe.exec(xml)) !== null) {
-          const startIso = parseXmltvDateToIso(m[1]);
-          const stopIso = parseXmltvDateToIso(m[2]);
-          if (!startIso || !stopIso) continue;
-          const startMs = Date.parse(startIso);
-          const stopMs = Date.parse(stopIso);
-          if (stopMs < minMs || startMs > maxWeeklyMs) continue;
-          const inner = m[4] || "";
-          const titleMatch = inner.match(/<title[^>]*>([^<]+)<\/title>/i);
-          if (!titleMatch) continue;
-          const subMatch = inner.match(/<sub-title[^>]*>([^<]+)<\/sub-title>/i);
-          const descMatch = inner.match(/<desc[^>]*>([^<]+)<\/desc>/i);
-          const catMatch = inner.match(/<category[^>]*>([^<]+)<\/category>/i);
-          const chId = m[3];
-          const subTxt = subMatch ? decodeXmlEntities(subMatch[1]) : "";
-          const descTxt = descMatch ? decodeXmlEntities(descMatch[1]) : "";
-          const progObj = {
-            title: decodeXmlEntities(titleMatch[1]),
-            subTitle: subTxt,
-            desc: `${subTxt}${subTxt && descTxt ? " — " : ""}${descTxt}`.slice(0, 260),
-            category: catMatch ? decodeXmlEntities(catMatch[1]) : "",
-            start: startIso,
-            end: stopIso,
-            channelDisplay: channelNames.get(chId) || chId
-          };
+        parseXmltvFeedIntoBuckets(xml, { channelNames, byChanCompact, byChanWeekly });
 
-          let wArr = byChanWeekly.get(chId);
-          if (!wArr) {
-            wArr = [];
-            byChanWeekly.set(chId, wArr);
-          }
-          if (wArr.length < 240) {
-            wArr.push(progObj);
-          }
-
-          if (startMs <= maxCompactMs) {
-            let cArr = byChanCompact.get(chId);
-            if (!cArr) {
-              cArr = [];
-              byChanCompact.set(chId, cArr);
-            }
-            if (cArr.length < 22) {
-              cArr.push(progObj);
-            }
-          }
-        }
-
-        const buildIndexedMap = (byChan) => {
-          const out = {};
-          for (const [chId, arr] of byChan.entries()) {
-            arr.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
-            const tvg = String(chId || "").toLowerCase().trim();
-            const disp = channelNames.get(chId) || chId;
-            const normDisp = normalizeEpgChannelName(disp);
-            const normId = normalizeEpgChannelName(chId.replace(/\.[a-z]{2,3}$/i, ""));
-            if (tvg) out[`tvg:${tvg}`] = arr;
-            if (normDisp && !out[`name:${normDisp}`]) out[`name:${normDisp}`] = arr;
-            if (normId && !out[`name:${normId}`]) out[`name:${normId}`] = arr;
-          }
-          return out;
-        };
-
-        const outCompact = buildIndexedMap(byChanCompact);
-        const outWeekly = buildIndexedMap(byChanWeekly);
+        const outCompact = buildIndexedXmltvMap(byChanCompact, channelNames);
+        const outWeekly = buildIndexedXmltvMap(byChanWeekly, channelNames);
         if (Object.keys(outCompact).length > 0) {
           memXmltvMap = outCompact;
           memXmltvExp = Date.now() + XMLTV_TTL_MS;
@@ -260,6 +296,74 @@ async function loadXmltvEpgMap(allowBlockingFetch = false, weekly = false) {
   }
   if (allowBlockingFetch) {
     const resObj = await Promise.race([inflightXmltv, new Promise((r) => setTimeout(() => r({ compact: {}, weekly: {} }), 11500))]);
+    return weekly ? (resObj?.weekly || {}) : (resObj?.compact || {});
+  }
+  return {};
+}
+
+async function loadIntlSportsEpgMap(allowBlockingFetch = false, weekly = false) {
+  if (weekly && memIntlWeeklyMap && Date.now() < memIntlWeeklyExp) return memIntlWeeklyMap;
+  if (!weekly && memIntlMap && Date.now() < memIntlExp) return memIntlMap;
+  const targetFile = weekly ? XMLTV_INTL_WEEKLY_CACHE_FILE : XMLTV_INTL_CACHE_FILE;
+  const disk = readDiskJson(targetFile);
+  if (disk) {
+    if (weekly) {
+      memIntlWeeklyMap = disk;
+      memIntlWeeklyExp = Date.now() + 30 * 60_000;
+    } else {
+      memIntlMap = disk;
+      memIntlExp = Date.now() + 30 * 60_000;
+    }
+    return disk;
+  }
+  if (!inflightIntl) {
+    inflightIntl = (async () => {
+      const channelNames = new Map();
+      const byChanCompact = new Map();
+      const byChanWeekly = new Map();
+      // Téléchargement séquentiel pour garder la RAM basse sur conteneur 512 Mo
+      for (const feed of INTL_EPG_FEEDS) {
+        try {
+          const res = await fetch(feed.url, {
+            headers: { "User-Agent": "Mozilla/5.0" },
+            signal: AbortSignal.timeout(12000)
+          });
+          if (!res.ok) continue;
+          const buf = Buffer.from(await res.arrayBuffer());
+          const xml = zlib.gunzipSync(buf).toString("utf8");
+          parseXmltvFeedIntoBuckets(xml, {
+            channelNames,
+            byChanCompact,
+            byChanWeekly,
+            keepChannelFn: (id, disp) => INTL_KEEP_CHANNEL_RX.test(`${id} ${disp}`),
+            maxCompactPerChan: 16,
+            maxWeeklyPerChan: 140
+          });
+        } catch {}
+        const outCompactPartial = buildIndexedXmltvMap(byChanCompact, channelNames);
+        const outWeeklyPartial = buildIndexedXmltvMap(byChanWeekly, channelNames);
+        if (Object.keys(outCompactPartial).length > 0) {
+          memIntlMap = outCompactPartial;
+          memIntlExp = Date.now() + XMLTV_INTL_TTL_MS;
+          writeDiskJson(XMLTV_INTL_CACHE_FILE, outCompactPartial, XMLTV_INTL_TTL_MS);
+        }
+        if (Object.keys(outWeeklyPartial).length > 0) {
+          memIntlWeeklyMap = outWeeklyPartial;
+          memIntlWeeklyExp = Date.now() + XMLTV_INTL_TTL_MS;
+          writeDiskJson(XMLTV_INTL_WEEKLY_CACHE_FILE, outWeeklyPartial, XMLTV_INTL_TTL_MS);
+        }
+      }
+      const outCompact = buildIndexedXmltvMap(byChanCompact, channelNames);
+      const outWeekly = buildIndexedXmltvMap(byChanWeekly, channelNames);
+      inflightIntl = null;
+      return { compact: outCompact, weekly: outWeekly };
+    })().catch(() => {
+      inflightIntl = null;
+      return { compact: {}, weekly: {} };
+    });
+  }
+  if (allowBlockingFetch) {
+    const resObj = await Promise.race([inflightIntl, new Promise((r) => setTimeout(() => r({ compact: memIntlMap || {}, weekly: memIntlWeeklyMap || {} }), 12000))]);
     return weekly ? (resObj?.weekly || {}) : (resObj?.compact || {});
   }
   return {};
@@ -332,21 +436,23 @@ const EPG_ALIASES = {
 };
 
 export async function getCombinedRealEpgMap(allowBlocking = true) {
-  const [vavooMap, xmltvMap, customIptvMap] = await Promise.all([
+  const [vavooMap, intlMap, xmltvMap, customIptvMap] = await Promise.all([
     loadVavooEpgMap().catch(() => ({})),
+    loadIntlSportsEpgMap(allowBlocking, false).catch(() => ({})),
     loadXmltvEpgMap(allowBlocking, false).catch(() => ({})),
     loadActiveIptvSourcesEpgMap().catch(() => ({}))
   ]);
-  return { ...vavooMap, ...xmltvMap, ...customIptvMap };
+  return { ...vavooMap, ...intlMap, ...xmltvMap, ...customIptvMap };
 }
 
 export async function getWeeklyRealEpgMap(allowBlocking = true) {
-  const [vavooMap, xmltvWeeklyMap, customIptvMap] = await Promise.all([
+  const [vavooMap, intlWeeklyMap, xmltvWeeklyMap, customIptvMap] = await Promise.all([
     loadVavooEpgMap().catch(() => ({})),
+    loadIntlSportsEpgMap(allowBlocking, true).catch(() => ({})),
     loadXmltvEpgMap(allowBlocking, true).catch(() => ({})),
     loadActiveIptvSourcesEpgMap().catch(() => ({}))
   ]);
-  return { ...vavooMap, ...xmltvWeeklyMap, ...customIptvMap };
+  return { ...vavooMap, ...intlWeeklyMap, ...xmltvWeeklyMap, ...customIptvMap };
 }
 
 export function findRealEpgForItem(ch, map) {
@@ -665,10 +771,22 @@ export async function buildWeeklyEpgGuidePayload({
     });
   }
 
-  // Compléter avec les chaînes majeures du XMLTV 7j non présentes dans canal_congo (TF1, France 2/3/5, beIN, RMC, L'Équipe...)
-  for (const [k, progs] of Object.entries(weeklyMap)) {
-    if (!k.startsWith("tvg:") && !k.startsWith("name:")) continue;
-    if (!Array.isArray(progs) || progs.length === 0) continue;
+  // Compléter avec les chaînes majeures & sportives (FR + International UK/US/Afrique) triées par priorité
+  const extraEntries = Object.entries(weeklyMap)
+    .filter(([k, progs]) => (k.startsWith("tvg:") || k.startsWith("name:")) && Array.isArray(progs) && progs.length > 0)
+    .sort((a, b) => {
+      const scoreEntry = ([key, arr]) => {
+        const label = `${key} ${arr[0]?.channelDisplay || ""}`;
+        let sc = 0;
+        if (/\b(sport|bein|rmc\s*sport|canal\+?\s*(?:sport|foot)|dazn|eurosport|equipe|espn|nba|nfl|nhl|sky\s*sport|tnt\s*sport|supersport)\b/i.test(label)) sc += 30;
+        if (/\.(uk|za|us2|ca2)$/i.test(key)) sc += 15;
+        if (/\b(tf1|france\s*[2345]|m6|arte|w9|tmc|bfm)\b/i.test(label)) sc += 12;
+        return sc;
+      };
+      return scoreEntry(b) - scoreEntry(a);
+    });
+
+  for (const [k, progs] of extraEntries) {
     const disp = String(progs[0]?.channelDisplay || k.replace(/^(?:tvg|name):/, "")).trim();
     const norm = normalizeEpgChannelName(disp);
     if (!norm) continue;
@@ -685,14 +803,14 @@ export async function buildWeeklyEpgGuidePayload({
       id: `xmltv:${norm}`,
       name: disp,
       norm,
-      group: "Guide XMLTV",
+      group: /\.(uk|us2|za|ca2|es)$/i.test(k) ? "Guide Sports & International" : "Guide France",
       logo: "/logo.webp",
       url: "",
       nowTitle: currentProg?.title || "",
       totalPrograms: progs.length,
       _progs: progs
     });
-    if (directory.length >= 160) break;
+    if (directory.length >= 260) break;
   }
 
   const qSearch = normalizeSearchPhrase(searchQuery || "");
@@ -725,7 +843,7 @@ export async function buildWeeklyEpgGuidePayload({
       mode: "search",
       search: searchQuery,
       days: dayWindows.map(({ dayOffset: idx, dateKey }) => ({ dayOffset: idx, dateKey })),
-      channels: directory.slice(0, 120).map(({ _progs, ...rest }) => rest),
+      channels: directory.slice(0, 220).map(({ _progs, ...rest }) => rest),
       programs: searchHits.slice(0, 120)
     };
   }
@@ -789,7 +907,7 @@ export async function buildWeeklyEpgGuidePayload({
           nowTitle: selected.nowTitle
         }
       : null,
-    channels: directory.slice(0, 120).map(({ _progs, ...rest }) => rest),
+    channels: directory.slice(0, 260).map(({ _progs, ...rest }) => rest),
     programs: dayPrograms
   };
 }

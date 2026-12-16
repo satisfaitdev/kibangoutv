@@ -1022,6 +1022,7 @@ assert.equal(epgGuideRes.statusCode, 200, "7-day TV Guide /api/epg endpoint must
 assert.equal(epgGuideRes.body?.days?.length, 7, "Weekly TV Guide must return 7 days (J+0 to J+6)");
 assert.ok(serverPySrc.includes('clean_path == "/api/epg"'), "server.py must dispatch /api/epg to catalog.js?epg=1");
 assert.ok(srcIndexHtml.includes("window.__kibOpenWeeklyEpgGuide = async function"), "Client UI must expose 7-day TV Guide drawer");
-pass("KoraArena & Koorallc fixtures, 7-day TV Guide, SSRF-safe HLS resolvers, no-double-proxy openStream & Live/VOD/DramaJ routing verified");
+assert.ok(srcIndexHtml.includes("triggerLiveServerFailover") && fs.readFileSync(path.join(ROOT, "api", "_epg.js"), "utf8").includes("loadIntlSportsEpgMap"), "Live multi-server auto-failover and international UK/US/Africa sports EPG must be wired");
+pass("KoraArena & Koorallc fixtures, 7-day multi-country TV Guide, live server failover & routing verified");
 
 console.log(`\nALL ${passed} SECURITY & PLATFORM CHECKS PASSED.`);

@@ -11002,8 +11002,89 @@
           clearProxyRescueTimer();
           if (vodAutoState.activeChain && !isLiveContext()) {
             triggerPlayerSourceFallback({ confirmedFailure: true, attemptId: errAttemptId });
+          } else if (isLiveContext()) {
+            triggerLiveServerFailover("video_error");
           }
         });
+
+        function triggerLiveServerFailover(reason = "error") {
+          const chViewEl = document.querySelector(".cached-view.view-active .channels-view") || document.querySelector(".channels-view");
+          const rows = chViewEl ? Array.from(chViewEl.querySelectorAll(".ch-list .ch-row")) : [];
+          if (rows.length < 2) return false;
+          const isMatchCtx = (location.hash || "").includes("match_direct");
+          const activeRow = rows.find((r) => r.classList.contains("active") || r.getAttribute("aria-current") === "true") || rows[0];
+          const getRowName = (r) => String(r?.querySelector(".ch-name, .ch-title, strong")?.textContent || r?.textContent || "").trim();
+          const curName = getRowName(activeRow);
+          const normBaseCh = (s) => String(s || "").toLowerCase().replace(/·\s*serveur\s*\d+/gi, "").replace(/\[[^\]]*\]/g, "").replace(/\b(hd|fhd|uhd|4k|sd|hevc|vip|bk\d*|backup\d*|direct)\b/gi, "").replace(/[^a-z0-9+]+/g, " ").trim();
+          const matchHashId = ((location.hash || "").match(/f\.match=([^&]+)/i) || [])[1] || "";
+          const ctxKey = isMatchCtx ? `match:${matchHashId}` : `ch:${normBaseCh(curName)}`;
+          if (!ctxKey || ctxKey === "ch:") return false;
+
+          const st = window.__kibLiveFailoverState || (window.__kibLiveFailoverState = { ctxKey: "", tried: new Set(), attempts: 0, lastAt: 0 });
+          if (st.ctxKey !== ctxKey) {
+            st.ctxKey = ctxKey;
+            st.tried = new Set();
+            st.attempts = 0;
+            st.lastAt = 0;
+          }
+          if (curName) st.tried.add(curName.toLowerCase());
+          if (st.attempts >= 4 || Date.now() - st.lastAt < 3200) return false;
+
+          const curBase = normBaseCh(curName);
+          const candidate = rows.find((r) => {
+            if (r === activeRow) return false;
+            const n = getRowName(r);
+            if (!n || st.tried.has(n.toLowerCase())) return false;
+            if (isMatchCtx) return true;
+            const b = normBaseCh(n);
+            return b && curBase && (b === curBase || b.includes(curBase) || curBase.includes(b));
+          });
+          if (!candidate) return false;
+
+          const nextName = getRowName(candidate) || "Serveur suivant";
+          st.tried.add(nextName.toLowerCase());
+          st.attempts += 1;
+          st.lastAt = Date.now();
+          if (typeof showToast === "function") {
+            showToast(`Bascule automatique vers ${nextName}...`);
+          }
+          setTimeout(() => candidate.click(), 180);
+          return true;
+        }
+
+        if (live && !playerRoot.dataset.kibLiveFailoverBound) {
+          playerRoot.dataset.kibLiveFailoverBound = "1";
+          let liveStallTimer = null;
+          const scheduleStallCheck = () => {
+            clearTimeout(liveStallTimer);
+            liveStallTimer = setTimeout(() => {
+              if (!document.body.contains(playerRoot) || !isLiveContext()) return;
+              const txt = String(playerRoot.innerText || "");
+              const hasErrUi = /Ce flux n'a pas pu|MEDIA_ELEMENT_ERROR|manifestLoadError|fragLoadError|HTTP\s*(?:4\d\d|5\d\d)/i.test(txt);
+              const isStuck = video.readyState === 0 && !video.dataset.kibangouInitialPlayDone;
+              if (hasErrUi || isStuck) {
+                triggerLiveServerFailover(hasErrUi ? "ui_error" : "stall");
+              }
+            }, hasErrImmediateCheckMs());
+          };
+          function hasErrImmediateCheckMs() {
+            const txt = String(playerRoot.innerText || "");
+            return /Ce flux n'a pas pu|MEDIA_ELEMENT_ERROR|manifestLoadError|fragLoadError|HTTP\s*(?:4\d\d|5\d\d)/i.test(txt) ? 1200 : 10500;
+          }
+          const errObs = new MutationObserver(() => {
+            if (!document.body.contains(playerRoot)) {
+              errObs.disconnect();
+              return;
+            }
+            const txt = String(playerRoot.innerText || "");
+            if (/Ce flux n'a pas pu|MEDIA_ELEMENT_ERROR|manifestLoadError|fragLoadError|HTTP\s*(?:4\d\d|5\d\d)/i.test(txt)) {
+              triggerLiveServerFailover("observer_error");
+            }
+          });
+          errObs.observe(playerRoot, { childList: true, subtree: true, characterData: true });
+          scheduleStallCheck();
+          video.addEventListener("playing", () => clearTimeout(liveStallTimer));
+        }
         const updateBufferedBar = () => {
           const bufEl = playerRoot.querySelector(".player-seek .player-seek-buf");
           const dur = video.duration;
