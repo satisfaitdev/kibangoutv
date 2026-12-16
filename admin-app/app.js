@@ -80,6 +80,19 @@
   const fmtNum = (n) => Number(n || 0).toLocaleString("fr-FR");
   const hasPerm = (perm) => !perm || state.permissions.has(perm) || state.role === "super_admin";
 
+  function buildProviderSelectOptions(selectedValue, customIptv = []) {
+    return [
+      `<option value="all" ${(selectedValue || "all") === "all" ? "selected" : ""}>Tous les fournisseurs</option>`,
+      ...(Array.isArray(customIptv) ? customIptv : []).map((s) =>
+        `<option value="iptv:${esc(s.id)}" ${selectedValue === `iptv:${s.id}` ? "selected" : ""}>${esc(s.slotLabel)} · ${esc(s.name)}</option>`
+      ),
+      `<option value="local" ${selectedValue === "local" ? "selected" : ""}>Bouquets Locaux &amp; Canal+ Congo</option>`,
+      `<option value="vuma" ${selectedValue === "vuma" ? "selected" : ""}>Vuma Live</option>`,
+      `<option value="easyplay" ${selectedValue === "easyplay" ? "selected" : ""}>EasyPlay Live</option>`,
+      `<option value="adult" ${selectedValue === "adult" ? "selected" : ""}>Addon Adulte +18</option>`
+    ].join("");
+  }
+
   function applySavedTheme(nextTheme) {
     let t = nextTheme || localStorage.getItem("kib_admin_theme") || "light";
     if (!["light", "dark"].includes(t)) t = "light";
@@ -689,15 +702,10 @@
     ]);
     const dir = dirRes.data || { channels: [], categories: [], page: 1, totalPages: 1, totalFiltered: 0, totalAll: 0 };
     const customIptv = provRes.data?.customIptv || [];
+    const availPageCount = (dir.channels || []).filter((c) => c.status !== "dead" && c.status !== "disabled" && c.status !== "quarantined").length;
     const onlineCount = (dir.channels || []).filter((c) => c.status === "online").length;
 
-    const providerOptions = [
-      `<option value="all" ${f.provider === "all" ? "selected" : ""}>Tous les fournisseurs</option>`,
-      ...customIptv.map((s) => `<option value="iptv:${esc(s.id)}" ${f.provider === `iptv:${s.id}` ? "selected" : ""}>${esc(s.slotLabel)} · ${esc(s.name)}</option>`),
-      `<option value="local" ${f.provider === "local" ? "selected" : ""}>Bouquets Locaux &amp; Canal+ Congo</option>`,
-      `<option value="easyplay" ${f.provider === "easyplay" ? "selected" : ""}>EasyPlay Live</option>`,
-      `<option value="adult" ${f.provider === "adult" ? "selected" : ""}>Addon Adulte +18</option>`
-    ].join("");
+    const providerOptions = buildProviderSelectOptions(f.provider, customIptv);
 
     const topCats = (dir.categories || []).slice(0, 18);
 
@@ -705,7 +713,7 @@
       <div class="page-title-bar">
         <div>
           <h1>Chaînes</h1>
-          <div class="page-subline">${fmtNum(dir.totalFiltered)} résultats (${onlineCount} testées en ligne sur cette page) · ${fmtNum(dir.totalAll)} au total</div>
+          <div class="page-subline">${fmtNum(dir.totalFiltered)} résultats (${availPageCount} actives sur cette page${onlineCount > 0 ? ` · ${onlineCount} testées OK` : ""}) · ${fmtNum(dir.totalAll)} au total</div>
         </div>
         <div class="row-wrap">
           <div class="segmented">
@@ -1132,7 +1140,7 @@
           ${g.channels.slice(0, 80).map((c) => `
             <div class="lineup-row" data-gch="${esc(c.id)}" style="cursor:pointer;${g.selectedChannel?.id === c.id ? "background:var(--primary-soft);" : ""}">
               <div style="min-width:0;">
-                <strong style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(c.name)}</strong>
+                <strong style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${c.channelNumber ? `<span class="mono" style="color:var(--muted);margin-right:6px;">#${c.channelNumber}</span>` : ""}${esc(c.name)}</strong>
                 <small style="color:var(--muted);">${esc(c.nowTitle || c.group || "")}</small>
               </div>
               <span class="badge badge-neutral">${c.totalPrograms}</span>
@@ -1176,6 +1184,7 @@
     const { data } = await apiFetch(`/api/admin?action=trending_radar${forceRefresh ? "&refresh=1" : ""}`);
     const cfg = data?.config || { autoNotify: true, minInterestThreshold: 78 };
     const events = data?.events || [];
+    const todayMatches = data?.todayMatches || [];
     const notifs = data?.notifications || [];
 
     root.innerHTML = `
@@ -1214,6 +1223,25 @@
                   <td>${hasPerm("radar:write") ? `<button type="button" class="btn btn-primary btn-sm" data-rd-push="${i}">Notifier</button>` : "—"}</td>
                 </tr>
               `).join("") || `<tr><td colspan="4" class="empty-state">Aucun événement détecté.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><strong>Matchs Football du Jour &amp; En Direct (${todayMatches.length})</strong></div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Affiche</th><th>Compétition</th><th>Statut</th><th>Flux</th></tr></thead>
+            <tbody>
+              ${todayMatches.map((m) => `
+                <tr>
+                  <td><strong>${esc(m.title)}</strong></td>
+                  <td>${esc(m.league)}</td>
+                  <td><span class="badge ${m.isLive ? "badge-ok" : "badge-neutral"}">${esc(m.status)}</span></td>
+                  <td><span class="badge badge-info">${esc(m.channelLabel || "Flux Sport")}</span></td>
+                </tr>
+              `).join("") || `<tr><td colspan="4" class="empty-state">Aucun match détecté actuellement.</td></tr>`}
             </tbody>
           </table>
         </div>
@@ -1390,9 +1418,9 @@
         <div class="kpi-tile">
           <div class="kpi-icon-box blue">${SVG.tv}</div>
           <div class="kpi-meta">
-            <div class="kpi-label">Chaînes</div>
-            <div class="kpi-val">${fmtNum(kpi.onlineCount)}</div>
-            <div class="kpi-sub">${fmtNum(kpi.totalChannels)} au total · ${fmtNum(kpi.deadCount)} hors ligne</div>
+            <div class="kpi-label">Chaînes actives</div>
+            <div class="kpi-val">${fmtNum(typeof kpi.availableChannels === "number" ? kpi.availableChannels : kpi.totalChannels)}</div>
+            <div class="kpi-sub">${fmtNum(kpi.totalChannels)} au total · ${kpi.testedCount > 0 ? `${fmtNum(kpi.onlineCount)} testées OK` : `${fmtNum(kpi.deadCount)} hors ligne`}</div>
           </div>
         </div>
         <div class="kpi-tile">
@@ -1448,6 +1476,7 @@
     const customIptv = provRes.data?.customIptv || [];
     const builtins = provRes.data?.builtins || [];
     const kpi = ovRes.data?.kpi || {};
+    const breakdownMap = Object.fromEntries((ovRes.data?.providerBreakdown || []).map((pb) => [pb.id, pb]));
     const epgStatus = epgRes.data?.epgStatus || { customSources: [] };
     const tok = tokRes.data?.tokenStatus || {};
     const vis = visRes.data?.visionStatus || { configured: false, provider: "none" };
@@ -1599,15 +1628,19 @@
         ` : ""}
       </div>
       <div class="card">
-        ${builtins.map((b) => `
-          <div class="setting-row">
-            <div>
-              <div class="setting-row-title">${esc(b.name)} <span class="badge ${b.id === "adult_addon" ? "badge-danger" : "badge-neutral"}">${esc(b.category)}</span></div>
-              <div class="setting-row-desc">${esc(b.description)}</div>
+        ${builtins.map((b) => {
+          const pb = breakdownMap[b.id];
+          const countPill = pb ? `<span class="badge badge-info">${fmtNum(pb.count)} ${esc(pb.unit)}</span>` : "";
+          return `
+            <div class="setting-row">
+              <div>
+                <div class="setting-row-title">${esc(b.name)} <span class="badge ${b.id === "adult_addon" ? "badge-danger" : "badge-neutral"}">${esc(b.category)}</span> ${countPill}</div>
+                <div class="setting-row-desc">${esc(b.description)}</div>
+              </div>
+              <button type="button" class="switch ${b.enabled ? "on" : ""}" data-builtin-sw="${esc(b.id)}" data-cur="${b.enabled ? "1" : "0"}"><span class="switch-knob"></span></button>
             </div>
-            <button type="button" class="switch ${b.enabled ? "on" : ""}" data-builtin-sw="${esc(b.id)}" data-cur="${b.enabled ? "1" : "0"}"><span class="switch-knob"></span></button>
-          </div>
-        `).join("")}
+          `;
+        }).join("")}
       </div>
     `;
 
@@ -1851,13 +1884,7 @@
           ${kindTabs.map((t) => `<button type="button" class="btn btn-sm btn-pill ${(f.type || "live") === t.id ? "btn-primary" : ""}" data-sc-tab="${t.id}">${t.label}</button>`).join("")}
         </div>
         <div class="row-wrap">
-          <select id="sc-prov" style="max-width:260px;">
-            <option value="all" ${(f.provider || "all") === "all" ? "selected" : ""}>Tous les fournisseurs</option>
-            ${customIptv.map((s) => `<option value="iptv:${esc(s.id)}" ${f.provider === `iptv:${s.id}` ? "selected" : ""}>${esc(s.slotLabel)} · ${esc(s.name)}</option>`).join("")}
-            <option value="local" ${f.provider === "local" ? "selected" : ""}>Bouquets Locaux &amp; Canal+ Congo</option>
-            <option value="easyplay" ${f.provider === "easyplay" ? "selected" : ""}>EasyPlay Live</option>
-            <option value="adult" ${f.provider === "adult" ? "selected" : ""}>Addon Adulte +18</option>
-          </select>
+          <select id="sc-prov" style="max-width:260px;">${buildProviderSelectOptions(f.provider || "all", customIptv)}</select>
           <input type="search" id="sc-q" value="${esc(state.catSearch)}" placeholder="Filtrer une catégorie ou fournisseur…" style="max-width:280px;">
         </div>
       </div>
@@ -2006,11 +2033,7 @@
             <strong>Toutes les chaînes (${fmtNum(dirRes.data?.totalFiltered || rightItems.length)})</strong>
             <div class="row-wrap">
               <input type="search" id="lu-rq" value="${esc(state.lineupFilter.q)}" placeholder="Rechercher une chaîne…" style="flex:1;min-width:140px;">
-              <select id="lu-rprov" style="max-width:170px;">
-                <option value="all" ${state.lineupFilter.provider === "all" ? "selected" : ""}>Tous fournisseurs</option>
-                ${customIptv.map((s) => `<option value="iptv:${esc(s.id)}" ${state.lineupFilter.provider === `iptv:${s.id}` ? "selected" : ""}>${esc(s.slotLabel)}</option>`).join("")}
-                <option value="local" ${state.lineupFilter.provider === "local" ? "selected" : ""}>Bouquets Locaux</option>
-              </select>
+              <select id="lu-rprov" style="max-width:190px;">${buildProviderSelectOptions(state.lineupFilter.provider, customIptv)}</select>
             </div>
             <div class="segmented" style="align-self:flex-start;">
               <button type="button" class="seg-btn ${state.lineupFilter.mode === "all" ? "active" : ""}" data-lmode="all">Toutes</button>
@@ -2024,7 +2047,7 @@
               return `
                 <div class="lineup-row">
                   <div style="flex:1;min-width:0;">
-                    <strong style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(ch.name)}</strong>
+                    <strong style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${ch.channelNumber ? `<span class="mono" style="color:var(--muted);margin-right:6px;">#${ch.channelNumber}</span>` : ""}${esc(ch.name)}</strong>
                     <small style="color:var(--muted);">${esc(ch.displayCategory)} · ${esc(ch.providerLabel)}</small>
                   </div>
                   ${ch.status === "dead" || ch.status === "quarantined" ? `<span class="badge badge-danger">${ch.status === "quarantined" ? "Au repos" : "Hors ligne"}</span>` : ""}
@@ -2150,13 +2173,7 @@
         </div>
         <div class="card-pad row-wrap" style="border-bottom:1px solid var(--border);">
           <input type="search" id="dup-q" value="${esc(state.dupFilter.q)}" placeholder="Rechercher un doublon…" style="max-width:240px;">
-          <select id="dup-prov" style="max-width:240px;">
-            <option value="all" ${state.dupFilter.provider === "all" ? "selected" : ""}>Tous les fournisseurs</option>
-            ${customIptv.map((s) => `<option value="iptv:${esc(s.id)}" ${state.dupFilter.provider === `iptv:${s.id}` ? "selected" : ""}>${esc(s.slotLabel)} · ${esc(s.name)}</option>`).join("")}
-            <option value="local" ${state.dupFilter.provider === "local" ? "selected" : ""}>Bouquets Locaux</option>
-            <option value="easyplay" ${state.dupFilter.provider === "easyplay" ? "selected" : ""}>EasyPlay Live</option>
-            <option value="adult" ${state.dupFilter.provider === "adult" ? "selected" : ""}>Addon Adulte +18</option>
-          </select>
+          <select id="dup-prov" style="max-width:240px;">${buildProviderSelectOptions(state.dupFilter.provider, customIptv)}</select>
           <select id="dup-mode" style="max-width:210px;">
             <option value="all" ${state.dupFilter.mode === "all" ? "selected" : ""}>Tous les doublons</option>
             <option value="dead_dups" ${state.dupFilter.mode === "dead_dups" ? "selected" : ""}>Avec copies mortes</option>
@@ -2330,39 +2347,58 @@
       if (q && !`${u.name || ""} ${u.email || ""}`.toLowerCase().includes(q)) return false;
       return true;
     });
+    const totalUsersPages = Math.max(1, Math.ceil(filtered.length / 20));
+    uf.page = Math.max(1, Math.min(totalUsersPages, uf.page || 1));
     const slice = filtered.slice((uf.page - 1) * 20, uf.page * 20);
 
     pane.innerHTML = `
-      <div><h2>Personnes &amp; VIP (${users.length})</h2></div>
+      <div><h2>Personnes &amp; VIP (${fmtNum(users.length)})</h2><p style="font-size:0.84rem;color:var(--muted);">${fmtNum(filtered.length)} compte(s) affiché(s) · Page ${uf.page}/${totalUsersPages}</p></div>
       <div class="card card-pad row-wrap">
-        <input type="search" id="u-q" value="${esc(uf.q)}" placeholder="Rechercher…" style="max-width:280px;">
+        <input type="search" id="u-q" value="${esc(uf.q)}" placeholder="Rechercher nom ou email…" style="max-width:280px;">
         <select id="u-t" style="max-width:200px;"><option value="all">Tous</option><option value="vip" ${uf.tier === "vip" ? "selected" : ""}>VIP Actifs</option><option value="banned" ${uf.tier === "banned" ? "selected" : ""}>Suspendus</option></select>
       </div>
       <div class="card">
         <div class="table-scroll">
           <table>
-            <thead><tr><th>Utilisateur</th><th>Statut VIP</th><th>Compte</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Utilisateur</th><th>Méthode</th><th>Statut VIP</th><th>Compte</th><th>Actions</th></tr></thead>
             <tbody>
-              ${slice.map((u) => `
-                <tr>
-                  <td><strong>${esc(u.name)}</strong><div style="font-size:0.75rem;color:var(--muted);">${esc(u.email)}</div></td>
-                  <td>${(u.noAdsVipUntil || 0) > now ? `<span class="badge badge-ok">VIP</span> ` : ""}${(u.adultVipUntil || 0) > now ? `<span class="badge badge-danger">+18</span>` : ""}</td>
-                  <td>${u.banned ? `<span class="badge badge-danger">Suspendu</span>` : `<span class="badge badge-ok">Actif</span>`}</td>
-                  <td>
-                    <div class="row-wrap">
-                      ${hasPerm("users:vip") ? `<button type="button" class="btn btn-sm" data-uvip="${esc(u.email)}">VIP</button>` : ""}
-                      ${hasPerm("users:moderate") ? `<button type="button" class="btn btn-sm" data-uban="${esc(u.email)}" data-ban="${u.banned ? "1" : "0"}">${u.banned ? "Réactiver" : "Suspendre"}</button>` : ""}
-                    </div>
-                  </td>
-                </tr>
-              `).join("") || `<tr><td colspan="4" class="empty-state">Aucun utilisateur.</td></tr>`}
+              ${slice.map((u) => {
+                const expDate = Math.max(u.noAdsVipUntil || 0, u.adultVipUntil || 0);
+                return `
+                  <tr>
+                    <td><strong>${esc(u.name)}</strong><div style="font-size:0.75rem;color:var(--muted);">${esc(u.email)}</div></td>
+                    <td><span class="badge badge-neutral">${esc((u.provider || "email").toUpperCase())}</span></td>
+                    <td>
+                      ${(u.noAdsVipUntil || 0) > now ? `<span class="badge badge-ok">VIP</span> ` : ""}
+                      ${(u.adultVipUntil || 0) > now ? `<span class="badge badge-danger">+18</span> ` : ""}
+                      ${expDate > now ? `<div style="font-size:0.72rem;color:var(--muted);">jusqu'au ${new Date(expDate).toLocaleDateString("fr-FR")}</div>` : `<span style="font-size:0.75rem;color:var(--muted);">Gratuit</span>`}
+                    </td>
+                    <td>${u.banned ? `<span class="badge badge-danger">Suspendu</span>` : `<span class="badge badge-ok">Actif</span>`}</td>
+                    <td>
+                      <div class="row-wrap">
+                        ${hasPerm("users:vip") ? `<button type="button" class="btn btn-sm" data-uvip="${esc(u.email)}">VIP</button>` : ""}
+                        ${hasPerm("users:moderate") ? `<button type="button" class="btn btn-sm" data-uban="${esc(u.email)}" data-ban="${u.banned ? "1" : "0"}">${u.banned ? "Réactiver" : "Suspendre"}</button>` : ""}
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join("") || `<tr><td colspan="5" class="empty-state">Aucun utilisateur.</td></tr>`}
             </tbody>
           </table>
+        </div>
+        <div class="pagination-bar">
+          <span>Page ${uf.page} / ${totalUsersPages}</span>
+          <div class="row-wrap">
+            <button type="button" class="btn btn-sm" id="u-prev" ${uf.page <= 1 ? "disabled" : ""}>← Précédent</button>
+            <button type="button" class="btn btn-sm" id="u-next" ${uf.page >= totalUsersPages ? "disabled" : ""}>Suivant →</button>
+          </div>
         </div>
       </div>
     `;
     pane.querySelector("#u-q").onchange = (e) => { uf.q = e.target.value; uf.page = 1; renderSettingsUsers(pane); };
     pane.querySelector("#u-t").onchange = (e) => { uf.tier = e.target.value; uf.page = 1; renderSettingsUsers(pane); };
+    pane.querySelector("#u-prev")?.addEventListener("click", () => { if (uf.page > 1) { uf.page--; renderSettingsUsers(pane); } });
+    pane.querySelector("#u-next")?.addEventListener("click", () => { if (uf.page < totalUsersPages) { uf.page++; renderSettingsUsers(pane); } });
     pane.querySelectorAll("[data-uvip]").forEach((b) => {
       b.onclick = () => {
         const email = b.getAttribute("data-uvip");
@@ -2794,6 +2830,24 @@
 
         ${state.securitySubtab === "team" ? `
           ${hasPerm("admins:manage") ? `<div class="row-between"><strong>Comptes RBAC (${accounts.length})</strong><button type="button" class="btn btn-primary btn-sm" id="sys-new-adm">+ Nouvel Administrateur</button></div>` : ""}
+          ${accounts.length > 0 ? `
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th>Nom</th><th>Email</th><th>Rôle</th><th>Création</th></tr></thead>
+                <tbody>
+                  ${accounts.map((a) => `
+                    <tr>
+                      <td><strong>${esc(a.name)}</strong></td>
+                      <td class="mono">${esc(a.email)}</td>
+                      <td><span class="badge badge-info">${esc(ROLE_LABELS[a.role] || a.role)}</span></td>
+                      <td style="font-size:0.75rem;color:var(--muted);">${a.createdAt ? new Date(a.createdAt).toLocaleDateString("fr-FR") : "—"}</td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          ` : ""}
+          <strong style="margin-top:6px;">Sessions actives (${sessions.length})</strong>
           <div class="table-scroll">
             <table>
               <thead><tr><th>Session / Admin</th><th>Rôle</th><th>IP</th><th>Action</th></tr></thead>
@@ -2810,6 +2864,12 @@
             </table>
           </div>
         ` : state.securitySubtab === "fraud" ? `
+          ${frauds.some((f) => f.reviewStatus === "pending_human_review") ? `
+            <div class="row-between">
+              <span style="font-size:0.82rem;color:var(--muted);">Examen humain des événements détectés</span>
+              <button type="button" class="btn btn-sm btn-ok" id="sys-fraud-approve-all">Tout approuver (Légitimes)</button>
+            </div>
+          ` : ""}
           <div class="table-scroll">
             <table>
               <thead><tr><th>Sujet</th><th>Niveau</th><th>Statut</th><th>Décision</th></tr></thead>
@@ -2841,6 +2901,10 @@
     pane.querySelectorAll("[data-ss]").forEach((b) => { b.onclick = () => { state.securitySubtab = b.getAttribute("data-ss"); renderSettingsSystem(pane); }; });
     pane.querySelectorAll("[data-srev]").forEach((b) => { b.onclick = async () => { await apiFetch("/api/admin?action=admin_session_revoke", { method: "POST", body: { jti: b.getAttribute("data-srev") } }); toast("Session révoquée."); renderSettingsSystem(pane); }; });
     pane.querySelectorAll("[data-frrev]").forEach((b) => { b.onclick = async () => { await apiFetch("/api/admin?action=fraud_review", { method: "POST", body: { id: b.getAttribute("data-frrev"), decision: b.getAttribute("data-dec") } }); renderSettingsSystem(pane); }; });
+    pane.querySelector("#sys-fraud-approve-all")?.addEventListener("click", async () => {
+      const { ok, data } = await apiFetch("/api/admin?action=fraud_review", { method: "POST", body: { mode: "approve_all_pending" } });
+      if (ok) { toast(`${data?.updated || 0} alerte(s) approuvée(s).`); renderSettingsSystem(pane); }
+    });
 
     pane.querySelector("#sys-dl-backup")?.addEventListener("click", async () => {
       const { ok, data } = await apiFetch("/api/admin?action=system_backup");

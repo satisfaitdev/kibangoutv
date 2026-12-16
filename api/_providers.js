@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fetchEasyplayLiveCatalog } from "./easyplay.js";
 import { storeGet, storeSet } from "./_store.js";
 import {
   KEY_CHANNEL_HEALTH,
@@ -13,6 +14,54 @@ import {
   listIptvSourcesRaw,
   sanitizeIptvSourceForAdmin
 } from "./_iptv_sources.js";
+
+let VUMA_LIVE_MEM_CACHE = { ts: 0, items: [] };
+
+export function clearVumaLiveMemCache() {
+  VUMA_LIVE_MEM_CACHE = { ts: 0, items: [] };
+}
+
+export async function fetchVumaLiveCatalog(countryFilter = "") {
+  const now = Date.now();
+  if (VUMA_LIVE_MEM_CACHE.items.length > 0 && now - VUMA_LIVE_MEM_CACHE.ts < 5 * 60_000 && !countryFilter) {
+    return VUMA_LIVE_MEM_CACHE.items;
+  }
+  try {
+    const qs = countryFilter ? `?filter.country=${encodeURIComponent(countryFilter)}` : "?filter.country=France";
+    const urls = countryFilter
+      ? [`https://vavoo.top/live/catalog/live/channels.json${qs}`]
+      : [
+          "https://vavoo.top/live/catalog/live/channels.json?filter.country=France",
+          "https://vavoo.top/live/catalog/live/channels.json?filter.country=United+Kingdom",
+          "https://vavoo.top/live/catalog/live/channels.json?filter.country=United+States"
+        ];
+    const settled = await Promise.allSettled(
+      urls.map((u) => fetch(u, { headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" }, signal: AbortSignal.timeout(4500) }).then((r) => (r.ok ? r.json() : null)))
+    );
+    const seen = new Set();
+    const out = [];
+    for (const s of settled) {
+      if (s.status !== "fulfilled" || !Array.isArray(s.value?.items)) continue;
+      for (const ch of s.value.items) {
+        if (!ch || !ch.id || !ch.name || seen.has(ch.id)) continue;
+        seen.add(ch.id);
+        out.push({
+          ...ch,
+          type: "live",
+          group: ch.group || ch.country || "Vuma Live",
+          category: ch.category || ch.country || "Vuma Live",
+          providerName: "Vuma Live"
+        });
+      }
+    }
+    if (!countryFilter && out.length > 0) {
+      VUMA_LIVE_MEM_CACHE = { ts: now, items: out };
+    }
+    return out;
+  } catch {
+    return VUMA_LIVE_MEM_CACHE.items || [];
+  }
+}
 
 export const KEY_PROVIDERS_CONFIG = "kibangou_providers_config";
 export const KEY_CATEGORIES_CONFIG = "kibangou_categories_config";
@@ -474,9 +523,52 @@ export async function queryAdminChannelsAndCategories({
     }
   }
 
-  // 3. Previously scanned EasyPlay / Adult channels from health report
+  // 3. Built-in Vuma Live, EasyPlay Live & Previously scanned Adult channels
   if (includeLive) {
     const seenIds = new Set(filtered.map((c) => c.id));
+    const wantVuma = !providerFilter || providerFilter === "all" || providerFilter === "vuma";
+    const wantEasy = !providerFilter || providerFilter === "all" || providerFilter === "easyplay";
+    const withRace = (p, ms, fb) => Promise.race([p.catch(() => fb), new Promise((r) => setTimeout(() => r(fb), ms))]);
+    const [vumaLiveArr, easyLiveArr] = await Promise.all([
+      wantVuma ? withRace(fetchVumaLiveCatalog(""), 2000, []) : Promise.resolve([]),
+      wantEasy ? withRace(fetchEasyplayLiveCatalog("live"), 2000, []) : Promise.resolve([])
+    ]);
+
+    for (const v of Array.isArray(vumaLiveArr) ? vumaLiveArr : []) {
+      if (!v?.id || seenIds.has(v.id)) continue;
+      seenIds.add(v.id);
+      considerItem({
+        id: v.id,
+        name: v.name,
+        logo: v.logo || v.images?.logo || "",
+        mediaKind: "live",
+        isAdult: false,
+        group: v.group || v.country || "Vuma Live",
+        providerId: "vuma",
+        providerLabel: "Vuma Live",
+        providerEnabled: providersMap.vuma_vavoo?.enabled !== false,
+        url: v.url || ""
+      });
+    }
+
+    for (const e of Array.isArray(easyLiveArr) ? easyLiveArr : []) {
+      if (!e?.id || seenIds.has(e.id)) continue;
+      seenIds.add(e.id);
+      const isAdult = isAdultIptvContent(e.name, e.group || e.category);
+      considerItem({
+        id: e.id,
+        name: e.name,
+        logo: e.logo || e.images?.logo || "",
+        mediaKind: "live",
+        isAdult,
+        group: e.group || e.category || (isAdult ? "Adulte +18" : "EasyPlay Live"),
+        providerId: isAdult ? "adult" : "easyplay",
+        providerLabel: isAdult ? "Addon Adulte +18" : "EasyPlay Live",
+        providerEnabled: isAdult ? providersMap.adult_addon?.enabled !== false : providersMap.easyplay?.enabled !== false,
+        url: e.url || ""
+      });
+    }
+
     for (const h of Array.isArray(healthRaw?.channels) ? healthRaw.channels : []) {
       if (!h?.id || seenIds.has(h.id) || String(h.id).startsWith("iptv")) continue;
       seenIds.add(h.id);

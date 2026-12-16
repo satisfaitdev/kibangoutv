@@ -27,6 +27,8 @@ import { evaluateBehavioralRisk } from "./_antibot_fraud.js";
 import {
   applyCategoryRulesToItems,
   assignDeterministicChannelNumbers,
+  clearVumaLiveMemCache,
+  fetchVumaLiveCatalog,
   getCategoriesConfig,
   getLineupConfig,
   getProvidersConfigMap,
@@ -34,58 +36,17 @@ import {
   normalizeDuplicateChannelName
 } from "./_providers.js";
 
+export { fetchVumaLiveCatalog };
+
 const CATALOG_RESPONSE_CACHE = new Map();
 const CATALOG_RESPONSE_INFLIGHT = new Map();
 const CATALOG_RESPONSE_TTL_MS = 90_000;
 const MAX_CATALOG_CACHE = 40;
-let VUMA_LIVE_MEM_CACHE = { ts: 0, items: [] };
 
 export function clearCatalogResponseCache() {
   CATALOG_RESPONSE_CACHE.clear();
   CATALOG_RESPONSE_INFLIGHT.clear();
-  VUMA_LIVE_MEM_CACHE = { ts: 0, items: [] };
-}
-
-export async function fetchVumaLiveCatalog(countryFilter = "") {
-  const now = Date.now();
-  if (VUMA_LIVE_MEM_CACHE.items.length > 0 && now - VUMA_LIVE_MEM_CACHE.ts < 5 * 60_000 && !countryFilter) {
-    return VUMA_LIVE_MEM_CACHE.items;
-  }
-  try {
-    const qs = countryFilter ? `?filter.country=${encodeURIComponent(countryFilter)}` : "?filter.country=France";
-    const urls = countryFilter
-      ? [`https://vavoo.top/live/catalog/live/channels.json${qs}`]
-      : [
-          "https://vavoo.top/live/catalog/live/channels.json?filter.country=France",
-          "https://vavoo.top/live/catalog/live/channels.json?filter.country=United+Kingdom",
-          "https://vavoo.top/live/catalog/live/channels.json?filter.country=United+States"
-        ];
-    const settled = await Promise.allSettled(
-      urls.map((u) => fetch(u, { headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" }, signal: AbortSignal.timeout(4500) }).then((r) => (r.ok ? r.json() : null)))
-    );
-    const seen = new Set();
-    const out = [];
-    for (const s of settled) {
-      if (s.status !== "fulfilled" || !Array.isArray(s.value?.items)) continue;
-      for (const ch of s.value.items) {
-        if (!ch || !ch.id || !ch.name || seen.has(ch.id)) continue;
-        seen.add(ch.id);
-        out.push({
-          ...ch,
-          type: "live",
-          group: ch.group || ch.country || "Vuma Live",
-          category: ch.category || ch.country || "Vuma Live",
-          providerName: "Vuma Live"
-        });
-      }
-    }
-    if (!countryFilter && out.length > 0) {
-      VUMA_LIVE_MEM_CACHE = { ts: now, items: out };
-    }
-    return out;
-  } catch {
-    return VUMA_LIVE_MEM_CACHE.items || [];
-  }
+  clearVumaLiveMemCache();
 }
 
 async function enrichLiveItemsBounded(items) {

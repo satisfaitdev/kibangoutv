@@ -30,7 +30,9 @@ import {
   revokeAdminSession
 } from "./_antibot_fraud.js";
 import {
+  assignDeterministicChannelNumbers,
   clearQuarantineAndStats,
+  fetchVumaLiveCatalog,
   getCategoriesConfig,
   getChannelOverrides,
   getLineupConfig,
@@ -51,7 +53,7 @@ import {
   wakeQuarantinedStream
 } from "./_providers.js";
 import { validatePublicUrlAsync } from "./_streamUtils.js";
-import { clearCatalogResponseCache, fetchVumaLiveCatalog } from "./catalog.js";
+import { clearCatalogResponseCache } from "./catalog.js";
 import { fetchKoraArenaFixtures } from "./_koraarena.js";
 import { fetchKoorallcFixtures } from "./_koorallc.js";
 import {
@@ -399,8 +401,27 @@ export async function GET(request) {
 
   if (action === "trending_radar") {
     const force = url.searchParams.get("refresh") === "1";
-    const radar = await buildTrendingRadar({ forceRefresh: force });
-    return Response.json(radar, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
+    const [radar, kaList, kcList] = await Promise.all([
+      buildTrendingRadar({ forceRefresh: force }),
+      Promise.race([fetchKoraArenaFixtures().catch(() => []), new Promise((r) => setTimeout(() => r([]), 2200))]),
+      Promise.race([fetchKoorallcFixtures().catch(() => []), new Promise((r) => setTimeout(() => r([]), 2200))])
+    ]);
+    const todayMatches = [];
+    const seenM = new Set();
+    for (const m of [...(Array.isArray(kaList) ? kaList : []), ...(Array.isArray(kcList) ? kcList : [])]) {
+      const title = m?.title || `${m?.home || ""} vs ${m?.away || ""}`.trim();
+      const k = title.toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (!k || seenM.has(k)) continue;
+      seenM.add(k);
+      todayMatches.push({
+        title,
+        league: m.league || "Football",
+        status: m.isLive ? "EN DIRECT" : (m.timeLabel || "À venir"),
+        isLive: Boolean(m.isLive),
+        channelLabel: m.channelLabel || "Flux Sport"
+      });
+    }
+    return Response.json({ ...radar, todayMatches: todayMatches.slice(0, 24) }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
   if (action === "store_health") {
@@ -659,13 +680,31 @@ export async function GET(request) {
     const dayOffset = Number(url.searchParams.get("day") || 0);
     const channelQuery = url.searchParams.get("channel") || "";
     const searchQuery = url.searchParams.get("q") || "";
-    const dir = await queryAdminChannelsAndCategories({ contentType: "live", page: 1, perPage: 80 }).catch(() => ({ channels: [] }));
+    const pool = [];
+    for (const rel of ["canal_congo.json", "bein.json", "local_channels.json"]) {
+      try {
+        const lp = path.join(process.cwd(), "kibangou-addon/catalog/live", rel);
+        if (fs.existsSync(lp)) {
+          const d = JSON.parse(fs.readFileSync(lp, "utf8"));
+          for (const it of Array.isArray(d?.items) ? d.items : []) {
+            if (it?.name) pool.push(it);
+          }
+        }
+      } catch {}
+    }
+    const dir = await queryAdminChannelsAndCategories({ contentType: "live", page: 1, perPage: 120 }).catch(() => ({ channels: [] }));
+    for (const c of dir.channels || []) {
+      if (c?.name && !pool.some((p) => p.id === c.id)) pool.push(c);
+    }
     const payload = await buildWeeklyEpgGuidePayload({
-      channelPool: dir.channels || [],
+      channelPool: pool,
       channelQuery,
       dayOffset,
       searchQuery
     });
+    if (Array.isArray(payload?.channels)) {
+      await assignDeterministicChannelNumbers(payload.channels, { persistNew: false }).catch(() => {});
+    }
     return Response.json(payload, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
@@ -847,9 +886,23 @@ export async function POST(request) {
   }
 
   if (action === "fraud_review") {
+    const list = (await readJson(KEY_FRAUD_EVENTS, [])) || [];
+    if (body.mode === "approve_all_pending") {
+      let updated = 0;
+      for (const item of Array.isArray(list) ? list : []) {
+        if (item && item.reviewStatus === "pending_human_review") {
+          item.reviewStatus = "approved_legit";
+          item.reviewedBy = adminCtx.email || adminCtx.adminId;
+          item.reviewedAt = Date.now();
+          updated++;
+        }
+      }
+      await writeJson(KEY_FRAUD_EVENTS, list);
+      await appendAuditLog({ action: "admin_fraud_approve_all", actor: actorLabel, target: `${updated} alertes`, severity: "info" });
+      return Response.json({ ok: true, updated }, { status: 200, headers: cors });
+    }
     const eventId = String(body.id || "").trim();
     const decision = ["approved_legit", "confirmed_abuse"].includes(body.decision) ? body.decision : "reviewed";
-    const list = (await readJson(KEY_FRAUD_EVENTS, [])) || [];
     const item = (Array.isArray(list) ? list : []).find((x) => x && x.id === eventId);
     if (!item) return Response.json({ error: "Événement introuvable." }, { status: 404, headers: cors });
     item.reviewStatus = decision;
