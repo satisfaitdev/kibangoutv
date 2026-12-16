@@ -7736,7 +7736,6 @@
     }
 
     const addonsList = [
-      "https://vavoo.top/live/mhub-addon.json",
       bouquetKibangou,
       frenchAddon,
       ...(hasActiveAdultVip() ? [adultAddon] : []),
@@ -10768,7 +10767,7 @@
             ev.preventDefault();
             ev.stopPropagation();
             if (Date.now() - Number(fab.dataset.justDraggedAt || 0) < 260) return;
-            window.__kibReturnHash = location.hash || "#/channels?src=vavoo-live%2Fchannels";
+            window.__kibReturnHash = location.hash || "#/channels?src=kibangou-direct%2Fall_channels";
             location.hash = "#/football";
           });
         }
@@ -11746,7 +11745,7 @@
       const kidsNowForChannels = typeof window.__kibIsKidsActiveSync === "function" && window.__kibIsKidsActiveSync();
       const defaultChannelsHref = kidsNowForChannels
         ? "#/channels?src=kibangou-direct%2Fjeunesse"
-        : "#/channels?src=vavoo-live%2Fchannels";
+        : "#/channels?src=kibangou-direct%2Fall_channels";
       const channelsItems = document.querySelectorAll('a[href="#/channels"], .sidebar-nav a[href^="#/channels"], .mobile-nav a[href^="#/channels"], .bnav a[href^="#/channels"]');
       channelsItems.forEach(item => {
         if (!item.closest(".kibangou-adult-links, #kib-live-home-rails, #kib-home-interleaved-host")) {
@@ -11859,7 +11858,7 @@
             dest = "#/library";
           } else if (tab === "channels" || href === "#/channels" || href.startsWith("#/channels?")) {
             const kidsNow = typeof window.__kibIsKidsActiveSync === "function" && window.__kibIsKidsActiveSync();
-            dest = kidsNow ? "#/channels?src=kibangou-direct%2Fjeunesse" : "#/channels?src=vavoo-live%2Fchannels";
+            dest = kidsNow ? "#/channels?src=kibangou-direct%2Fjeunesse" : "#/channels?src=kibangou-direct%2Fall_channels";
           } else if (href.startsWith("#/")) {
             dest = href;
           }
@@ -12388,21 +12387,40 @@
             else if (/^default$/i.test(raw)) opt.textContent = "Par défaut";
           });
         });
+        chView.querySelectorAll(".ch-tabs button, .ch-tabs a, .tab-bar button, .tab-bar a").forEach((tabEl) => {
+          const rawTxt = tabEl.textContent || "";
+          const cleaned = rawTxt.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").replace(/\s{2,}/g, " ").trim();
+          if (cleaned && cleaned !== rawTxt) tabEl.textContent = cleaned;
+          if (/^(cha[îi]nes du match|live\s*\+18)$/i.test(cleaned)) {
+            tabEl.style.display = "none";
+          }
+        });
         chView.querySelector("#kib-ch-share-btn")?.remove();
         if (!chView.querySelector("#kib-ch-guide-btn")) {
-          const guideMount = chView.querySelector(".ch-tabs, .ch-cats, .ch-filter-row") || searchIn?.parentElement;
-          if (guideMount) {
+          const selectSort = chView.querySelector(".sort-select, select");
+          const filterBarHost = (selectSort && selectSort.parentElement && selectSort.parentElement !== searchIn?.parentElement)
+            ? selectSort.parentElement
+            : (chView.querySelector(".ch-controls, .ch-toolbar, .ch-filter-row") || searchIn?.parentElement?.parentElement);
+          if (filterBarHost) {
+            if (getComputedStyle(filterBarHost).display === "block") {
+              filterBarHost.style.display = "flex";
+              filterBarHost.style.flexWrap = "wrap";
+              filterBarHost.style.alignItems = "center";
+              filterBarHost.style.gap = "8px";
+            }
             const gBtn = document.createElement("button");
             gBtn.type = "button";
             gBtn.id = "kib-ch-guide-btn";
-            gBtn.style.cssText = "display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;border:1px solid rgba(229,9,20,0.45);background:rgba(229,9,20,0.14);color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;";
-            gBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F87171" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>Guide TV 7j</span>';
+            gBtn.style.cssText = "display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#151C24;color:#F8FAFC;font-size:0.8rem;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;transition:border-color 150ms ease,background 150ms ease;";
+            gBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#E50914" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>Guide TV 7j</span>';
+            gBtn.addEventListener("mouseenter", () => { gBtn.style.borderColor = "rgba(229,9,20,0.65)"; gBtn.style.background = "rgba(229,9,20,0.12)"; });
+            gBtn.addEventListener("mouseleave", () => { gBtn.style.borderColor = "rgba(255,255,255,0.14)"; gBtn.style.background = "#151C24"; });
             gBtn.addEventListener("click", (ev) => {
               ev.stopPropagation();
               const activeCh = (typeof window.__kibGetActiveChannelName === "function" ? window.__kibGetActiveChannelName() : "") || "";
               window.__kibOpenWeeklyEpgGuide?.(activeCh);
             });
-            guideMount.appendChild(gBtn);
+            filterBarHost.appendChild(gBtn);
           }
         }
         window.__kibSyncWatchPartyFloatingFab?.();
@@ -14093,43 +14111,30 @@
       page.id = "kibangou-plans-page";
       page.className = "kibangou-fullpage";
       page.innerHTML = `
-        <div style="max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:14px;">
+        <div style="max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:16px;">
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-            <h1 style="margin:0;color:#fff;font-size:1.45rem;font-weight:800;">Abonnements</h1>
-            ${promoBanner ? `<span style="font-size:0.74rem;font-weight:700;padding:4px 10px;border-radius:999px;background:rgba(229,9,20,0.16);border:1px solid rgba(229,9,20,0.4);color:#FCA5A5;">${escapeHtml(promoBanner.label || "Promo active")}</span>` : ""}
+            <div>
+              <h1 style="margin:0;color:#fff;font-size:1.5rem;font-weight:800;">Abonnements KibangouTV</h1>
+              <p style="margin:3px 0 0;font-size:0.84rem;color:#94A3B8;">Choisissez votre durée puis activez directement l'une des formules ci-dessous.</p>
+            </div>
+            ${promoBanner ? `<span style="font-size:0.74rem;font-weight:700;padding:5px 12px;border-radius:999px;background:rgba(229,9,20,0.16);border:1px solid rgba(229,9,20,0.4);color:#FCA5A5;">${escapeHtml(promoBanner.label || "Promo active")}</span>` : ""}
           </div>
 
-          <div class="s-group" style="margin:0;padding:16px;display:flex;flex-direction:column;gap:12px;">
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
-              <div>
-                <label for="plans-tier-select" style="display:block;font-size:0.74rem;font-weight:700;color:#94A3B8;margin-bottom:5px;">Formule</label>
-                <div style="position:relative;">
-                  <select id="plans-tier-select" class="kib-plan-dur-select" aria-label="Choisir une formule">
-                    <option value="vip" ${selectedTierKey === "vip" ? "selected" : ""}>VIP · 4 écrans · 4K</option>
-                    <option value="pro" ${selectedTierKey === "pro" ? "selected" : ""}>Pro · 2 écrans · HD</option>
-                    <option value="adult_vip" ${selectedTierKey === "adult_vip" ? "selected" : ""}>Adulte +18 · 2 écrans</option>
-                    <option value="free" ${selectedTierKey === "free" ? "selected" : ""}>Gratuit · 1 écran</option>
-                  </select>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2.2" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);pointer-events:none;" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-                </div>
-              </div>
-              <div id="plans-duration-col">
-                <label for="plans-duration-select" style="display:block;font-size:0.74rem;font-weight:700;color:#94A3B8;margin-bottom:5px;">Durée</label>
-                <div style="position:relative;">
-                  <select id="plans-duration-select" class="kib-plan-dur-select" aria-label="Durée de l'abonnement">
-                    ${DURATIONS.map((d) => `<option value="${d.key}" ${d.key === selectedDurationKey ? "selected" : ""}>${d.label}${d.discount ? ` (${d.discount})` : ""}</option>`).join("")}
-                  </select>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2.2" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);pointer-events:none;" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-                </div>
-              </div>
+          <div class="s-group" style="margin:0;padding:14px 16px;display:flex;flex-direction:column;gap:12px;">
+            <div id="plans-duration-pills" style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
+              ${DURATIONS.map((d) => `
+                <button type="button" data-dur-key="${d.key}" style="padding:7px 12px;border-radius:999px;border:1px solid ${d.key === selectedDurationKey ? "#E50914" : "rgba(255,255,255,0.14)"};background:${d.key === selectedDurationKey ? "rgba(229,9,20,0.22)" : "rgba(255,255,255,0.04)"};color:${d.key === selectedDurationKey ? "#fff" : "#CBD5E1"};font-size:0.78rem;font-weight:700;cursor:pointer;white-space:nowrap;">
+                  ${escapeHtml(d.label)}${d.discount ? ` <span style="color:#4ADE80;">(${escapeHtml(d.discount)})</span>` : ""}
+                </button>
+              `).join("")}
             </div>
             <label id="plans-include-adult-row" style="display:flex;align-items:center;gap:10px;font-size:0.84rem;color:#E2E8F0;cursor:pointer;padding-top:8px;border-top:1px solid rgba(255,255,255,0.06);">
               <input type="checkbox" id="plans-include-adult" style="width:17px;height:17px;accent-color:#E50914;">
-              <span id="plans-include-adult-label">+ Option Adulte +18</span>
+              <span id="plans-include-adult-label">+ Ajouter l'Option Adulte +18 aux formules Pro / VIP</span>
             </label>
           </div>
 
-          <div id="plans-cards-grid"></div>
+          <div id="plans-cards-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:14px;align-items:stretch;"></div>
         </div>
 
         <!-- Bottom Modal Paiement Mobile Money -->
@@ -14201,8 +14206,6 @@
       renderSelectedCountryAndMethods();
 
       const adultChk = page.querySelector("#plans-include-adult");
-      const tierSelectEl = page.querySelector("#plans-tier-select");
-      const durSelect = page.querySelector("#plans-duration-select");
       const findPlanForTierAndDur = (tierKey, durObj) => {
         return plans.find((p) => p.tier === tierKey && (p.durationKey === durObj.key || Number(p.days) === Number(durObj.days)))
           || plans.find((p) => p.tier === tierKey)
@@ -14213,13 +14216,9 @@
         const durObj = DURATIONS.find((d) => d.key === selectedDurationKey) || DURATIONS[4];
         const adultForDur = findPlanForTierAndDur("adult_vip", durObj);
         const adultAddonAmount = Number(adultForDur?.priceNum || DEFAULT_ADULT[durObj.key] || 1000);
-        const adultRow = page.querySelector("#plans-include-adult-row");
-        const durCol = page.querySelector("#plans-duration-col");
-        if (durCol) durCol.style.display = selectedTierKey === "free" ? "none" : "block";
-        if (adultRow) adultRow.style.display = (selectedTierKey === "pro" || selectedTierKey === "vip") ? "flex" : "none";
         const adultLblEl = page.querySelector("#plans-include-adult-label");
         if (adultLblEl) {
-          adultLblEl.textContent = `+ Option Adulte +18 (+${adultAddonAmount.toLocaleString("fr-FR")} FCFA)`;
+          adultLblEl.textContent = `+ Ajouter l'Option Adulte +18 aux formules Pro / VIP (+${adultAddonAmount.toLocaleString("fr-FR")} FCFA)`;
         }
 
         const proPlan = findPlanForTierAndDur("pro", durObj);
@@ -14230,105 +14229,110 @@
         try { uActive = JSON.parse(localStorage.getItem("kibangoutv_user") || "null"); } catch {}
         const curTierKey = typeof window.__kibGetSubscriptionTier === "function" ? window.__kibGetSubscriptionTier(uActive)?.key : "free";
 
-        const cardsMap = {
-          free: {
+        const orderedCards = [
+          {
             key: "free", title: "Gratuit", badge: curTierKey === "free" ? "Actuel" : "",
             priceText: "0 FCFA", subText: "1 écran · 1 profil · Avec pubs",
             chips: ["Live TV & VOD", "Qualité SD/HD"], planObj: null
           },
-          pro: {
+          {
             key: "pro", title: "Pro", badge: proPlan?.badge || "",
             priceText: `${((proPlan?.priceNum || 0) + (adultChk.checked ? adultAddonAmount : 0)).toLocaleString("fr-FR")} FCFA`,
             subText: `${durObj.label} · ${proPlan?.maxScreens || 2} écrans · ${proPlan?.maxProfiles || 3} profils`,
             chips: (proPlan?.features || ["no_ads", "hd_4k", "offline_download", "multi_profile", "watch_party"]).slice(0, 5).map((fid) => FEATURE_LABELS[fid] || fid),
             planObj: proPlan
           },
-          vip: {
+          {
             key: "vip", title: "VIP", badge: vipPlan?.badge || "Recommandé",
             priceText: `${((vipPlan?.priceNum || 0) + (adultChk.checked ? adultAddonAmount : 0)).toLocaleString("fr-FR")} FCFA`,
             subText: `${durObj.label} · ${vipPlan?.maxScreens || 4} écrans · ${vipPlan?.maxProfiles || 5} profils`,
             chips: (vipPlan?.features || ["no_ads", "hd_4k", "offline_download", "multi_profile", "watch_party", "family_share"]).slice(0, 6).map((fid) => FEATURE_LABELS[fid] || fid),
             planObj: vipPlan
           },
-          adult_vip: {
+          {
             key: "adult_vip", title: "Adulte +18", badge: "+18",
             priceText: `${Number(adultPlan?.priceNum || adultAddonAmount).toLocaleString("fr-FR")} FCFA`,
             subText: `${durObj.label} · ${adultPlan?.maxScreens || 2} écrans · PIN privé`,
             chips: ["Catalogue +18", "HD & 4K", "Sans pub"],
             planObj: adultPlan
           }
-        };
+        ];
 
-        const card = cardsMap[selectedTierKey] || cardsMap.vip;
         const gridEl = page.querySelector("#plans-cards-grid");
         if (!gridEl) return;
-        gridEl.innerHTML = `
-          <div class="s-group kib-plan-card" style="margin:0;padding:18px;border:1.5px solid ${card.key === "vip" ? "#E50914" : "rgba(255,255,255,0.12)"};display:flex;flex-direction:column;gap:14px;">
-            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        gridEl.innerHTML = orderedCards.map((card) => `
+          <div class="s-group kib-plan-card" style="margin:0;padding:18px;border:1.5px solid ${card.key === "vip" ? "#E50914" : (card.key === selectedTierKey ? "rgba(255,255,255,0.32)" : "rgba(255,255,255,0.12)")};display:flex;flex-direction:column;gap:14px;justify-content:space-between;">
+            <div style="display:flex;flex-direction:column;gap:12px;">
               <div>
-                <div style="display:flex;align-items:center;gap:8px;">
-                  <strong style="font-size:1.18rem;color:#fff;">${escapeHtml(card.title)}</strong>
-                  ${card.badge ? `<span style="font-size:0.68rem;padding:2px 8px;border-radius:99px;background:#E50914;color:#fff;font-weight:800;">${escapeHtml(card.badge)}</span>` : ""}
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                  <strong style="font-size:1.15rem;color:#fff;">${escapeHtml(card.title)}</strong>
+                  ${card.badge ? `<span style="font-size:0.68rem;padding:2px 8px;border-radius:99px;background:${card.key === "vip" ? "#E50914" : "rgba(255,255,255,0.14)"};color:#fff;font-weight:800;">${escapeHtml(card.badge)}</span>` : ""}
                 </div>
-                <div style="font-size:0.82rem;color:#94A3B8;margin-top:2px;">${escapeHtml(card.subText)}</div>
+                <div style="font-size:1.45rem;font-weight:900;color:#fff;margin-top:6px;">${card.priceText}</div>
+                <div style="font-size:0.8rem;color:#94A3B8;margin-top:2px;">${escapeHtml(card.subText)}</div>
               </div>
-              <div style="font-size:1.6rem;font-weight:900;color:#fff;">${card.priceText}</div>
-            </div>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;">
-              ${card.chips.map((c) => `<span style="font-size:0.76rem;padding:5px 10px;border-radius:999px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);color:#E2E8F0;font-weight:600;">✓ ${escapeHtml(c)}</span>`).join("")}
+              <div style="display:flex;flex-direction:column;gap:6px;">
+                ${card.chips.map((c) => `<span style="font-size:0.78rem;color:#E2E8F0;font-weight:600;">✓ ${escapeHtml(c)}</span>`).join("")}
+              </div>
             </div>
             ${card.planObj
-              ? `<button type="button" id="plans-open-checkout-btn" data-choose-plan="${escapeHtml(card.planObj.id)}" data-addon-amt="${card.planObj.isAdult ? 0 : adultAddonAmount}" style="width:100%;padding:12px 16px;border-radius:11px;border:none;background:#E50914;color:#fff;font-weight:800;font-size:0.95rem;cursor:pointer;box-shadow:0 4px 14px rgba(229,9,20,0.35);">S'abonner (${card.priceText})</button>`
-              : `<div style="padding:10px;border-radius:10px;background:rgba(255,255,255,0.04);color:#94A3B8;font-size:0.84rem;text-align:center;">${curTierKey === "free" ? "Formule active" : "Formule de base"}</div>`}
+              ? `<button type="button" class="kib-open-plan-checkout-btn" data-choose-plan="${escapeHtml(card.planObj.id)}" data-addon-amt="${card.planObj.isAdult ? 0 : adultAddonAmount}" style="width:100%;padding:11px 14px;border-radius:11px;border:none;background:${card.key === "vip" ? "#E50914" : "rgba(255,255,255,0.12)"};color:#fff;font-weight:800;font-size:0.88rem;cursor:pointer;">Choisir ${escapeHtml(card.title)} (${card.priceText})</button>`
+              : `<div style="padding:10px;border-radius:10px;background:rgba(255,255,255,0.04);color:#94A3B8;font-size:0.82rem;text-align:center;">${curTierKey === "free" ? "Formule active" : "Inclus gratuitement"}</div>`}
           </div>
-        `;
+        `).join("");
 
-        gridEl.querySelector("#plans-open-checkout-btn")?.addEventListener("click", (ev) => {
-          const btn = ev.currentTarget;
-          const proceedToPlan = () => {
-            let uNow = null;
-            try { uNow = JSON.parse(localStorage.getItem("kibangoutv_user") || "null"); } catch {}
-            selectedPlan = plans.find((p) => p.id === btn.getAttribute("data-choose-plan"));
-            if (!selectedPlan) return;
-            const incAdult = !selectedPlan.isAdult && adultChk.checked;
-            const addonAmt = Number(btn.getAttribute("data-addon-amt") || 0);
-            const total = selectedPlan.priceNum + (incAdult ? addonAmt : 0);
-            page.querySelector("#plans-pay-summary").textContent = `${selectedPlan.title}${incAdult ? " + Adulte +18" : ""} · ${total.toLocaleString("fr-FR")} FCFA`;
-            const nameEl = page.querySelector("#plans-name-input");
-            if (nameEl && !nameEl.value) nameEl.value = savedPayAcc?.fullName || uNow?.name || "";
-            const phoneEl = page.querySelector("#plans-phone-input");
-            if (phoneEl && !phoneEl.value && savedPayAcc?.phone) phoneEl.value = savedPayAcc.phone;
-            renderSelectedCountryAndMethods();
-            checkoutModal?.classList.add("open");
-          };
-          let uObj = null;
-          try { uObj = JSON.parse(localStorage.getItem("kibangoutv_user") || "null"); } catch {}
-          if (!uObj?.email) {
-            if (typeof window.__kibangouOpenAuthModal === "function") {
-              window.__kibangouOpenAuthModal("Connectez-vous pour activer votre abonnement", proceedToPlan);
-            } else {
-              showToast("Connectez-vous pour activer un abonnement.");
+        gridEl.querySelectorAll(".kib-open-plan-checkout-btn").forEach((b) => {
+          b.addEventListener("click", (ev) => {
+            const btn = ev.currentTarget;
+            const proceedToPlan = () => {
+              let uNow = null;
+              try { uNow = JSON.parse(localStorage.getItem("kibangoutv_user") || "null"); } catch {}
+              selectedPlan = plans.find((p) => p.id === btn.getAttribute("data-choose-plan"));
+              if (!selectedPlan) return;
+              const incAdult = !selectedPlan.isAdult && adultChk.checked;
+              const addonAmt = Number(btn.getAttribute("data-addon-amt") || 0);
+              const total = selectedPlan.priceNum + (incAdult ? addonAmt : 0);
+              page.querySelector("#plans-pay-summary").textContent = `${selectedPlan.title}${incAdult ? " + Adulte +18" : ""} · ${total.toLocaleString("fr-FR")} FCFA`;
+              const nameEl = page.querySelector("#plans-name-input");
+              if (nameEl && !nameEl.value) nameEl.value = savedPayAcc?.fullName || uNow?.name || "";
+              const phoneEl = page.querySelector("#plans-phone-input");
+              if (phoneEl && !phoneEl.value && savedPayAcc?.phone) phoneEl.value = savedPayAcc.phone;
+              renderSelectedCountryAndMethods();
+              checkoutModal?.classList.add("open");
+            };
+            let uObj = null;
+            try { uObj = JSON.parse(localStorage.getItem("kibangoutv_user") || "null"); } catch {}
+            if (!uObj?.email) {
+              if (typeof window.__kibangouOpenAuthModal === "function") {
+                window.__kibangouOpenAuthModal("Connectez-vous pour activer votre abonnement", proceedToPlan);
+              } else {
+                showToast("Connectez-vous pour activer un abonnement.");
+              }
+              return;
             }
-            return;
-          }
-          proceedToPlan();
+            proceedToPlan();
+          });
         });
       };
 
-      tierSelectEl?.addEventListener("change", () => {
-        selectedTierKey = tierSelectEl.value || "vip";
-        renderTierCardsGrid();
-      });
-      durSelect?.addEventListener("change", () => {
-        selectedDurationKey = durSelect.value || "1m";
-        renderTierCardsGrid();
+      page.querySelectorAll("#plans-duration-pills [data-dur-key]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          selectedDurationKey = btn.getAttribute("data-dur-key") || "1m";
+          page.querySelectorAll("#plans-duration-pills [data-dur-key]").forEach((b) => {
+            const on = b.getAttribute("data-dur-key") === selectedDurationKey;
+            b.style.borderColor = on ? "#E50914" : "rgba(255,255,255,0.14)";
+            b.style.background = on ? "rgba(229,9,20,0.22)" : "rgba(255,255,255,0.04)";
+            b.style.color = on ? "#fff" : "#CBD5E1";
+          });
+          renderTierCardsGrid();
+        });
       });
       if (preselectObj?.includeAdult) adultChk.checked = true;
       adultChk.addEventListener("change", renderTierCardsGrid);
       renderTierCardsGrid();
 
       if (preselectObj?.planId && preselectObj?.jumpToPay) {
-        page.querySelector("#plans-open-checkout-btn")?.click();
+        page.querySelector(`.kib-open-plan-checkout-btn[data-choose-plan="${CSS.escape(preselectObj.planId)}"]`)?.click();
       }
 
       kibLoadLivePaymentMethods(paymentMethods).then((mapped) => {
@@ -16341,9 +16345,9 @@
     })();
 
     function checkChannelsHash() {
-      if (location.hash === "#/channels") {
+      if (location.hash === "#/channels" || (location.hash || "").includes("src=vavoo-live%2Fchannels")) {
         const kidsNow = typeof window.__kibIsKidsActiveSync === "function" && window.__kibIsKidsActiveSync();
-        location.replace(kidsNow ? "#/channels?src=kibangou-direct%2Fjeunesse" : "#/channels?src=vavoo-live%2Fchannels");
+        location.replace(kidsNow ? "#/channels?src=kibangou-direct%2Fjeunesse" : "#/channels?src=kibangou-direct%2Fall_channels");
       }
     }
     checkChannelsHash();

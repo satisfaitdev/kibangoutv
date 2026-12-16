@@ -1239,10 +1239,12 @@ export async function getActiveCustomIptvCatalogItems(bouquetId = "easyplay_live
   }
 
   const wantAdult = bouquetId === "adult-channels";
+  const specificSrcId = String(bouquetId || "").startsWith("iptv_src_") ? String(bouquetId).slice("iptv_src_".length) : "";
   const out = [];
   const seenIds = new Set();
 
   for (const src of activeSources) {
+    if (specificSrcId && src.id !== specificSrcId) continue;
     if (wantAdult && src.includeAdult === false) continue;
     if (categoryFilter) {
       await ensureXtreamCategoryHydrated(src, "live", categoryFilter).catch(() => {});
@@ -1256,7 +1258,7 @@ export async function getActiveCustomIptvCatalogItems(bouquetId = "easyplay_live
       if (seenIds.has(fullId) || disabledMap[fullId]) continue;
       if (src.autoCleanDead !== false && deadSet.has(fullId)) continue;
 
-      if (!wantAdult) {
+      if (!wantAdult && !specificSrcId) {
         const meta = classifyBouquetTargets(ch.name, ch.group, false);
         if (bouquetId !== "all" && bouquetId !== "iptv_all" && !meta.targets.includes(bouquetId)) continue;
       }

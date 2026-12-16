@@ -1996,21 +1996,45 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 return
 
         addon_manifest_map = {
-            "/kibangou-addon": os.path.join(DIRECTORY, "kibangou-addon", "mhub-addon.json"),
-            "/kibangou-addon/mhub-addon.json": os.path.join(DIRECTORY, "kibangou-addon", "mhub-addon.json"),
-            "/french-addon": os.path.join(DIRECTORY, "french-addon", "mhub-addon.json"),
-            "/french-addon/mhub-addon.json": os.path.join(DIRECTORY, "french-addon", "mhub-addon.json"),
-            "/adult-addon": os.path.join(DIRECTORY, "adult-addon", "mhub-addon.json"),
-            "/adult-addon/mhub-addon.json": os.path.join(DIRECTORY, "adult-addon", "mhub-addon.json"),
+            "/kibangou-addon": ("kibangou-addon", os.path.join(DIRECTORY, "kibangou-addon", "mhub-addon.json")),
+            "/kibangou-addon/mhub-addon.json": ("kibangou-addon", os.path.join(DIRECTORY, "kibangou-addon", "mhub-addon.json")),
+            "/french-addon": ("french-addon", os.path.join(DIRECTORY, "french-addon", "mhub-addon.json")),
+            "/french-addon/mhub-addon.json": ("french-addon", os.path.join(DIRECTORY, "french-addon", "mhub-addon.json")),
+            "/adult-addon": ("adult-addon", os.path.join(DIRECTORY, "adult-addon", "mhub-addon.json")),
+            "/adult-addon/mhub-addon.json": ("adult-addon", os.path.join(DIRECTORY, "adult-addon", "mhub-addon.json")),
         }
         if clean_path in addon_manifest_map:
-            manifest_file = addon_manifest_map[clean_path]
+            manifest_name, manifest_file = addon_manifest_map[clean_path]
+            try:
+                hdrs_dict = {k.lower(): v for k, v in self.headers.items()}
+                payload = invoke_node_bridge(
+                    "express",
+                    "./api/catalog.js",
+                    method="GET",
+                    url=f"/api/catalog?manifest={manifest_name}",
+                    headers=hdrs_dict,
+                    query={"manifest": manifest_name},
+                    timeout=15,
+                )
+                raw_body = payload.get("body", "")
+                if raw_body:
+                    out_bytes = raw_body.encode("utf-8")
+                    self.send_response(int(payload.get("status", 200)))
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Content-Length", str(len(out_bytes)))
+                    self.end_headers()
+                    self.wfile.write(out_bytes)
+                    return
+            except Exception as e:
+                print("Dynamic manifest bridge error:", e)
             if os.path.isfile(manifest_file):
                 try:
                     with open(manifest_file, "rb") as f:
                         data = f.read()
                     self.send_response(200)
                     self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.send_header("Cache-Control", "no-store")
                     self.send_header("Content-Length", str(len(data)))
                     self.end_headers()
                     self.wfile.write(data)

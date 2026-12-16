@@ -19,3 +19,6 @@ supabase/.temp/
 
 dist-pages/
 dist-admin/
+
+# Local Netlify folder
+.netlify

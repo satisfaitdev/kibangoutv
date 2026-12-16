@@ -16,6 +16,10 @@ import {
 
 export const KEY_PROVIDERS_CONFIG = "kibangou_providers_config";
 export const KEY_CATEGORIES_CONFIG = "kibangou_categories_config";
+export const KEY_CHANNEL_LINEUP = "kibangou_channel_lineup";
+export const KEY_CHANNEL_OVERRIDES = "kibangou_channel_overrides";
+export const KEY_STREAM_QUARANTINE = "kibangou_stream_quarantine";
+export const KEY_STREAMING_SETTINGS = "kibangou_streaming_settings";
 
 export const DEFAULT_PROVIDERS_STATE = Object.freeze({
   vuma_vavoo: {
@@ -206,12 +210,15 @@ export async function queryAdminChannelsAndCategories({
   page = 1,
   perPage = 25
 } = {}) {
-  const [iptvSources, disabledRaw, healthRaw, catCfg, providersMap] = await Promise.all([
+  const [iptvSources, disabledRaw, healthRaw, catCfg, providersMap, lineupCfg, overridesMap, quarantineState] = await Promise.all([
     listIptvSourcesRaw(),
     storeGet(KEY_DISABLED_CHANNELS, {}),
     storeGet(KEY_CHANNEL_HEALTH, { channels: [] }),
     getCategoriesConfig(),
-    getProvidersConfigMap()
+    getProvidersConfigMap(),
+    getLineupConfig(),
+    getChannelOverrides(),
+    getStreamQuarantineState()
   ]);
 
   const disabledMap = disabledRaw && typeof disabledRaw === "object" ? disabledRaw : {};
@@ -219,6 +226,12 @@ export async function queryAdminChannelsAndCategories({
   for (const h of Array.isArray(healthRaw?.channels) ? healthRaw.channels : []) {
     if (h?.id) healthMap.set(h.id, h);
   }
+  const lineupMap = new Map();
+  for (const le of lineupCfg.entries || []) {
+    if (le?.id) lineupMap.set(le.id, le);
+  }
+  const qMap = quarantineState.items || {};
+  const nowMs = Date.now();
 
   const cType = ["all", "live", "vod", "series", "adult"].includes(contentType) ? contentType : "live";
   const includeLive = cType === "all" || cType === "live" || cType === "adult";
@@ -233,55 +246,61 @@ export async function queryAdminChannelsAndCategories({
   const filtered = [];
   let totalAll = 0;
 
-  const ensureCatEntry = (catName, kind, isAdult, providerLabel) => {
-    let entry = categoriesSummary.get(catName);
+  const ensureCatEntry = (catName, kind, isAdult, providerLabel, providerId) => {
+    const mapKey = `${kind || "live"}:${isAdult ? "1" : "0"}:${catName}`;
+    let entry = categoriesSummary.get(mapKey);
     if (!entry) {
       entry = {
         key: catName,
         displayLabel: catCfg.renamed?.[catName] || catName,
-        kind,
+        kind: kind || "live",
         isAdult: Boolean(isAdult),
         enabled: !catCfg.disabled?.[catName],
         total: 0,
         online: 0,
         dead: 0,
-        providers: new Set()
+        providers: new Set(),
+        providerIds: new Set()
       };
-      categoriesSummary.set(catName, entry);
+      categoriesSummary.set(mapKey, entry);
     }
     if (providerLabel) entry.providers.add(providerLabel);
+    if (providerId) entry.providerIds.add(providerId);
     return entry;
   };
 
   const considerItem = (ch) => {
     if (cType === "adult" && !ch.isAdult) return;
-    if ((cType === "live" || cType === "vod" || cType === "series") && ch.isAdult && providerFilter !== "adult" && categoryFilter === "all") {
-      // still count adult categories in summary, and keep adult items accessible when filtered
-    }
+    if (cType !== "adult" && ch.isAdult && providerFilter !== "adult" && categoryFilter === "all") return;
+    if (cType !== "all" && cType !== "adult" && (ch.mediaKind || "live") !== cType) return;
+
     const h = healthMap.get(ch.id);
     const isDeleted = Boolean(disabledMap[ch.id]);
-    const healthStatus = isDeleted ? "disabled" : (h?.status || "untested");
+    const qInfo = qMap[ch.id];
+    const isQuarantined = Boolean(qInfo && Number(qInfo.cooldownUntil || 0) > nowMs);
+    const healthStatus = isDeleted ? "disabled" : (isQuarantined ? "quarantined" : (h?.status || "untested"));
     const catName = String(ch.group || ch.category || "Live TV").trim();
+    const lineupEntry = lineupMap.get(ch.id);
+    const ov = overridesMap[ch.id];
 
-    const prevCat = ensureCatEntry(catName, ch.mediaKind || "live", ch.isAdult, ch.providerLabel);
+    const matchesProv =
+      !providerFilter ||
+      providerFilter === "all" ||
+      (providerFilter === "adult" ? (ch.isAdult || ch.providerId === "adult") : ch.providerId === providerFilter);
+    if (!matchesProv) return;
+
+    const prevCat = ensureCatEntry(catName, ch.mediaKind || "live", ch.isAdult, ch.providerLabel, ch.providerId);
     prevCat.total += 1;
     if (healthStatus === "online") prevCat.online += 1;
-    if (healthStatus === "dead") prevCat.dead += 1;
+    if (healthStatus === "dead" || healthStatus === "quarantined") prevCat.dead += 1;
 
     totalAll += 1;
-
-    if (providerFilter && providerFilter !== "all") {
-      if (providerFilter === "adult") {
-        if (!ch.isAdult && ch.providerId !== "adult") return;
-      } else if (ch.providerId !== providerFilter) {
-        return;
-      }
-    }
     if (categoryFilter && categoryFilter !== "all" && catName !== categoryFilter) return;
     if (statusFilter && statusFilter !== "all") {
       if (statusFilter === "dead" && healthStatus !== "dead") return;
       if (statusFilter === "online" && healthStatus !== "online") return;
       if (statusFilter === "disabled" && healthStatus !== "disabled") return;
+      if (statusFilter === "quarantined" && healthStatus !== "quarantined") return;
       if (statusFilter === "untested" && healthStatus !== "untested") return;
     }
     if (q) {
@@ -298,7 +317,8 @@ export async function queryAdminChannelsAndCategories({
 
     filtered.push({
       id: ch.id,
-      name: ch.name,
+      name: (ov && ov.customName) || ch.name,
+      logo: (ov && ov.customLogo) || ch.logo || "",
       mediaKind: ch.mediaKind || "live",
       isAdult: Boolean(ch.isAdult),
       category: catName,
@@ -307,10 +327,21 @@ export async function queryAdminChannelsAndCategories({
       providerId: ch.providerId,
       providerLabel: ch.providerLabel,
       providerEnabled: ch.providerEnabled,
-      url: ch.url || "",
+      url: (ov && ov.overrideUrl) || ch.url || "",
+      overrideUrl: (ov && ov.overrideUrl) || "",
+      hasOverride: Boolean(ov && ov.overrideUrl),
+      channelNumber: lineupEntry ? lineupEntry.number : null,
+      pinned: Boolean(lineupEntry?.pinned),
+      inLineup: Boolean(lineupEntry),
+      quarantined: isQuarantined,
+      cooldownUntil: qInfo?.cooldownUntil || 0,
       status: healthStatus,
       kept: Boolean(h?.kept),
-      reason: isDeleted ? "Masquée par admin" : (h?.reason || (ch.mediaKind === "live" ? "Non testée" : `VOD ${(ch.ext || "HD").toUpperCase()}`)),
+      reason: isDeleted
+        ? "Masquée par admin"
+        : (isQuarantined
+          ? `Au repos (${qInfo.lastError || "échecs répétés"})`
+          : (h?.reason || (ch.mediaKind === "live" ? "Non testée" : `VOD ${(ch.ext || "HD").toUpperCase()}`))),
       latencyMs: h?.latencyMs || 0
     });
   };
@@ -321,24 +352,28 @@ export async function queryAdminChannelsAndCategories({
     const label = `M3U ${idx + 1} · ${src.name}`;
     const pId = `iptv:${src.id}`;
     const pOn = src.enabled !== false;
+    const allowSrcCats = !providerFilter || providerFilter === "all" || providerFilter === pId || providerFilter === "adult";
 
-    const catsTree = await getIptvCategoriesTree(src);
+    const catsTree = allowSrcCats ? await getIptvCategoriesTree(src) : { live: [], vod: [], series: [] };
     if (includeLive) {
       for (const c of catsTree.live || []) {
         if (cType === "adult" && !c.isAdult) continue;
-        ensureCatEntry(c.category_name, "live", c.isAdult, label);
+        if (cType !== "adult" && c.isAdult && providerFilter !== "adult") continue;
+        ensureCatEntry(c.category_name, "live", c.isAdult, label, pId);
       }
     }
     if (includeVod) {
       for (const c of catsTree.vod || []) {
         if (cType === "adult" && !c.isAdult) continue;
-        ensureCatEntry(c.category_name, "vod", c.isAdult, label);
+        if (cType !== "adult" && c.isAdult && providerFilter !== "adult") continue;
+        ensureCatEntry(c.category_name, "vod", c.isAdult, label, pId);
       }
     }
     if (includeSeries) {
       for (const c of catsTree.series || []) {
         if (cType === "adult" && !c.isAdult) continue;
-        ensureCatEntry(c.category_name, "series", c.isAdult, label);
+        if (cType !== "adult" && c.isAdult && providerFilter !== "adult") continue;
+        ensureCatEntry(c.category_name, "series", c.isAdult, label, pId);
       }
     }
 
@@ -466,7 +501,8 @@ export async function queryAdminChannelsAndCategories({
   const categories = [...categoriesSummary.values()]
     .map((cat) => ({
       ...cat,
-      providers: [...cat.providers]
+      providers: [...cat.providers],
+      providerIds: [...cat.providerIds]
     }))
     .sort((a, b) => (b.total - a.total) || a.displayLabel.localeCompare(b.displayLabel, "fr"));
 
@@ -685,4 +721,208 @@ export async function queryAdminDuplicateChannels({
     totalPages,
     groups: duplicateGroups.slice(start, start + safePerPage)
   };
+}
+
+export async function getStreamingSettings() {
+  const raw = (await storeGet(KEY_STREAMING_SETTINGS, {})) || {};
+  return {
+    autoRefreshMinutes: Math.max(5, Math.min(1440, Number(raw.autoRefreshMinutes) || 45)),
+    validateOnSync: raw.validateOnSync !== false,
+    quarantineThreshold: Math.max(1, Math.min(10, Number(raw.quarantineThreshold) || 2)),
+    quarantineMinutes: Math.max(1, Math.min(1440, Number(raw.quarantineMinutes) || 30)),
+    probeTimeoutMs: Math.max(1500, Math.min(15000, Number(raw.probeTimeoutMs) || 4500)),
+    maxConcurrentStreams: Math.max(1, Math.min(50, Number(raw.maxConcurrentStreams) || 4)),
+    extraBufferSec: Math.max(0, Math.min(60, Number(raw.extraBufferSec) || 15)),
+    showPlayerStats: raw.showPlayerStats !== false,
+    updatedAt: raw.updatedAt || 0
+  };
+}
+
+export async function saveStreamingSettings(patch = {}) {
+  const cur = await getStreamingSettings();
+  const next = {
+    autoRefreshMinutes: Math.max(5, Math.min(1440, Number(patch.autoRefreshMinutes ?? cur.autoRefreshMinutes) || 45)),
+    validateOnSync: typeof patch.validateOnSync === "boolean" ? patch.validateOnSync : cur.validateOnSync,
+    quarantineThreshold: Math.max(1, Math.min(10, Number(patch.quarantineThreshold ?? cur.quarantineThreshold) || 2)),
+    quarantineMinutes: Math.max(1, Math.min(1440, Number(patch.quarantineMinutes ?? cur.quarantineMinutes) || 30)),
+    probeTimeoutMs: Math.max(1500, Math.min(15000, Number(patch.probeTimeoutMs ?? cur.probeTimeoutMs) || 4500)),
+    maxConcurrentStreams: Math.max(1, Math.min(50, Number(patch.maxConcurrentStreams ?? cur.maxConcurrentStreams) || 4)),
+    extraBufferSec: Math.max(0, Math.min(60, Number(patch.extraBufferSec ?? cur.extraBufferSec) || 15)),
+    showPlayerStats: typeof patch.showPlayerStats === "boolean" ? patch.showPlayerStats : cur.showPlayerStats,
+    updatedAt: Date.now()
+  };
+  await storeSet(KEY_STREAMING_SETTINGS, next);
+  return next;
+}
+
+export async function getLineupConfig() {
+  const raw = (await storeGet(KEY_CHANNEL_LINEUP, {})) || {};
+  return {
+    includeNumbers: raw.includeNumbers !== false,
+    groupMode: ["category", "provider", "none"].includes(raw.groupMode) ? raw.groupMode : "category",
+    sportsFirst: raw.sportsFirst !== false,
+    numberOffset: Math.max(1, Math.min(9000, Number(raw.numberOffset) || 1)),
+    entries: Array.isArray(raw.entries) ? raw.entries : [],
+    updatedAt: raw.updatedAt || 0
+  };
+}
+
+export async function saveLineupConfig(patch = {}) {
+  const cur = await getLineupConfig();
+  const rawEntries = Array.isArray(patch.entries) ? patch.entries : cur.entries;
+  const cleanEntries = [];
+  const seen = new Set();
+  for (let i = 0; i < rawEntries.length && cleanEntries.length < 2000; i++) {
+    const it = rawEntries[i];
+    const id = String(it?.id || "").trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    cleanEntries.push({
+      id,
+      name: String(it?.name || id).slice(0, 100),
+      category: String(it?.category || "Live TV").slice(0, 80),
+      providerLabel: String(it?.providerLabel || "").slice(0, 80),
+      number: Math.max(1, Number(it?.number) || (i + 1)),
+      pinned: Boolean(it?.pinned)
+    });
+  }
+  const next = {
+    includeNumbers: typeof patch.includeNumbers === "boolean" ? patch.includeNumbers : cur.includeNumbers,
+    groupMode: ["category", "provider", "none"].includes(patch.groupMode) ? patch.groupMode : cur.groupMode,
+    sportsFirst: typeof patch.sportsFirst === "boolean" ? patch.sportsFirst : cur.sportsFirst,
+    numberOffset: Math.max(1, Math.min(9000, Number(patch.numberOffset ?? cur.numberOffset) || 1)),
+    entries: cleanEntries,
+    updatedAt: Date.now()
+  };
+  await storeSet(KEY_CHANNEL_LINEUP, next);
+  return next;
+}
+
+export async function getChannelOverrides() {
+  const raw = (await storeGet(KEY_CHANNEL_OVERRIDES, {})) || {};
+  return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+}
+
+export async function saveChannelOverride({ id = "", overrideUrl = "", customName = "", customLogo = "" } = {}) {
+  const chId = String(id || "").trim();
+  if (!chId) throw new Error("Identifiant chaîne requis.");
+  const map = { ...(await getChannelOverrides()) };
+  const cleanUrl = String(overrideUrl || "").trim();
+  const cleanName = String(customName || "").trim().slice(0, 100);
+  const cleanLogo = String(customLogo || "").trim().slice(0, 300);
+
+  if (!cleanUrl && !cleanName && !cleanLogo) {
+    delete map[chId];
+  } else {
+    if (cleanUrl && !/^https?:\/\//i.test(cleanUrl)) {
+      throw new Error("L'URL de substitution doit commencer par http:// ou https://");
+    }
+    map[chId] = {
+      id: chId,
+      overrideUrl: cleanUrl,
+      customName: cleanName,
+      customLogo: cleanLogo,
+      updatedAt: Date.now()
+    };
+  }
+  await storeSet(KEY_CHANNEL_OVERRIDES, map);
+  return map;
+}
+
+export async function getStreamQuarantineState() {
+  const raw = (await storeGet(KEY_STREAM_QUARANTINE, {})) || {};
+  const items = raw.items && typeof raw.items === "object" ? { ...raw.items } : {};
+  const now = Date.now();
+  const activeList = Object.values(items).filter((x) => x && Number(x.cooldownUntil || 0) > now);
+  return {
+    items,
+    activeList,
+    stats: {
+      failoverSwitches: Number(raw.stats?.failoverSwitches || 0),
+      frozenCount: Number(raw.stats?.frozenCount || 0),
+      connectErrorCount: Number(raw.stats?.connectErrorCount || 0),
+      totalTests: Number(raw.stats?.totalTests || 0),
+      lastRefreshAt: Number(raw.stats?.lastRefreshAt || 0),
+      lastRefreshDurationMs: Number(raw.stats?.lastRefreshDurationMs || 0)
+    }
+  };
+}
+
+export async function recordStreamProbeOutcome(ch, isOk, reason = "") {
+  return await recordBatchProbeOutcomes([
+    {
+      id: ch?.id,
+      name: ch?.name,
+      source: ch?.providerLabel || ch?.source || "",
+      status: isOk ? "online" : "dead",
+      reason
+    }
+  ]);
+}
+
+export async function recordBatchProbeOutcomes(results = []) {
+  const [state, cfg] = await Promise.all([
+    getStreamQuarantineState(),
+    getStreamingSettings()
+  ]);
+  const items = { ...state.items };
+  const stats = { ...state.stats };
+  const now = Date.now();
+
+  for (const r of Array.isArray(results) ? results : []) {
+    const chId = String(r?.id || "").trim();
+    if (!chId) continue;
+    stats.totalTests += 1;
+    const isOk = r?.status === "online";
+    const reason = String(r?.reason || "Flux hors ligne");
+    const prev = items[chId] || { id: chId, name: r?.name || chId, providerLabel: r?.source || "", failCount: 0 };
+    if (isOk) {
+      delete items[chId];
+    } else {
+      const nextFails = (Number(prev.failCount) || 0) + 1;
+      if (/timeout|abort|figé|stall/i.test(reason)) stats.frozenCount += 1;
+      else stats.connectErrorCount += 1;
+      if (nextFails >= cfg.quarantineThreshold) {
+        stats.failoverSwitches += 1;
+      }
+      items[chId] = {
+        ...prev,
+        failCount: nextFails,
+        lastError: reason.slice(0, 120),
+        lastFailedAt: now,
+        cooldownUntil: nextFails >= cfg.quarantineThreshold ? (now + cfg.quarantineMinutes * 60_000) : 0
+      };
+    }
+  }
+  await storeSet(KEY_STREAM_QUARANTINE, { items, stats });
+  return { items, stats };
+}
+
+export async function wakeQuarantinedStream(id = "all") {
+  const state = await getStreamQuarantineState();
+  const items = { ...state.items };
+  if (id === "all") {
+    for (const k of Object.keys(items)) delete items[k];
+  } else if (items[id]) {
+    delete items[id];
+  }
+  await storeSet(KEY_STREAM_QUARANTINE, { items, stats: state.stats });
+  return await getStreamQuarantineState();
+}
+
+export async function clearQuarantineAndStats() {
+  const fresh = {
+    items: {},
+    stats: { failoverSwitches: 0, frozenCount: 0, connectErrorCount: 0, totalTests: 0, lastRefreshAt: 0, lastRefreshDurationMs: 0 }
+  };
+  await storeSet(KEY_STREAM_QUARANTINE, fresh);
+  return fresh;
+}
+
+export async function recordDataRefreshTiming(durationMs) {
+  const state = await getStreamQuarantineState();
+  state.stats.lastRefreshAt = Date.now();
+  state.stats.lastRefreshDurationMs = Math.max(0, Number(durationMs) || 0);
+  await storeSet(KEY_STREAM_QUARANTINE, { items: state.items, stats: state.stats });
+  return state.stats;
 }

@@ -590,6 +590,9 @@ export async function GET(request) {
         lastSeen: Date.now()
       };
       const sharedAccess = await getActiveSharedAccessForMember(gEmail, users);
+      if (isNew) {
+        await applySignupPromoIfEligible(users[gEmail]);
+      }
       registerUserSession(users[gEmail], sid, sharedAccess, request.headers.get("user-agent") || "");
       await saveUsers(users);
 

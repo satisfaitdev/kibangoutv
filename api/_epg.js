@@ -3,6 +3,11 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { loadActiveIptvSourcesEpgMap } from "./_iptv_sources.js";
+import { storeGet, storeSet } from "./_store.js";
+import { validatePublicUrlAsync } from "./_streamUtils.js";
+
+export const KEY_CUSTOM_EPG_SOURCES = "kibangou_custom_epg_sources";
+export const KEY_EPG_META = "kibangou_epg_meta";
 
 const CACHE_DIR = path.join(process.platform === "win32" ? os.tmpdir() : "/tmp", "kibangou_epg_cache");
 try { fs.mkdirSync(CACHE_DIR, { recursive: true }); } catch {}
@@ -11,9 +16,11 @@ const XMLTV_CACHE_FILE = path.join(CACHE_DIR, "xmltv_fr_compact_v3.json");
 const XMLTV_WEEKLY_CACHE_FILE = path.join(CACHE_DIR, "xmltv_fr_7d_v1.json");
 const XMLTV_INTL_CACHE_FILE = path.join(CACHE_DIR, "xmltv_intl_compact_v1.json");
 const XMLTV_INTL_WEEKLY_CACHE_FILE = path.join(CACHE_DIR, "xmltv_intl_7d_v1.json");
+const CUSTOM_OWN_EPG_CACHE_FILE = path.join(CACHE_DIR, "custom_own_epg_v1.json");
 const VAVOO_CACHE_FILE = path.join(CACHE_DIR, "vavoo_epg_compact_v2.json");
 const XMLTV_TTL_MS = 3 * 60 * 60_000;
 const XMLTV_INTL_TTL_MS = 6 * 60 * 60_000;
+const CUSTOM_EPG_TTL_MS = 60 * 60_000;
 const VAVOO_TTL_MS = 20 * 60_000;
 
 let memXmltvMap = null;
@@ -24,10 +31,13 @@ let memIntlMap = null;
 let memIntlExp = 0;
 let memIntlWeeklyMap = null;
 let memIntlWeeklyExp = 0;
+let memCustomOwnMap = null;
+let memCustomOwnExp = 0;
 let memVavooMap = null;
 let memVavooExp = 0;
 let inflightXmltv = null;
 let inflightIntl = null;
+let inflightCustomOwn = null;
 let inflightVavoo = null;
 
 const INTL_EPG_FEEDS = [
@@ -435,24 +445,229 @@ const EPG_ALIASES = {
   france5: "france5"
 };
 
+async function loadCustomOwnEpgMap(forceReload = false) {
+  if (!forceReload && memCustomOwnMap && Date.now() < memCustomOwnExp) return memCustomOwnMap;
+  if (!forceReload) {
+    const disk = readDiskJson(CUSTOM_OWN_EPG_CACHE_FILE);
+    if (disk) {
+      memCustomOwnMap = disk;
+      memCustomOwnExp = Date.now() + 15 * 60_000;
+      return disk;
+    }
+  }
+  if (inflightCustomOwn && !forceReload) return inflightCustomOwn;
+
+  inflightCustomOwn = (async () => {
+    const rawList = await storeGet(KEY_CUSTOM_EPG_SOURCES, []);
+    const sources = Array.isArray(rawList) ? rawList : [];
+    const active = sources.filter((s) => s && s.enabled !== false && s.url);
+    if (active.length === 0) {
+      memCustomOwnMap = {};
+      memCustomOwnExp = Date.now() + CUSTOM_EPG_TTL_MS;
+      inflightCustomOwn = null;
+      return {};
+    }
+
+    const channelNames = new Map();
+    const byChanCompact = new Map();
+    const byChanWeekly = new Map();
+    const updatedSources = [...sources];
+
+    for (let i = 0; i < updatedSources.length; i++) {
+      const src = updatedSources[i];
+      if (!src || src.enabled === false || !src.url) continue;
+      const started = Date.now();
+      try {
+        const checkedUrl = await validatePublicUrlAsync(src.url).catch(() => null);
+        if (!checkedUrl) throw new Error("URL XMLTV refusée (SSRF / non publique)");
+        const res = await fetch(checkedUrl, {
+          headers: { "User-Agent": "Mozilla/5.0" },
+          signal: AbortSignal.timeout(14000)
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const buf = Buffer.from(await res.arrayBuffer());
+        const isGz = buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b;
+        const xml = (isGz ? zlib.gunzipSync(buf) : buf).toString("utf8");
+        const beforeCh = byChanWeekly.size;
+        parseXmltvFeedIntoBuckets(xml, {
+          channelNames,
+          byChanCompact,
+          byChanWeekly,
+          maxCompactPerChan: 24,
+          maxWeeklyPerChan: 220
+        });
+        updatedSources[i] = {
+          ...src,
+          lastLoadedAt: Date.now(),
+          lastDurationMs: Date.now() - started,
+          mappedChannels: Math.max(0, byChanWeekly.size - beforeCh),
+          lastError: ""
+        };
+      } catch (err) {
+        updatedSources[i] = {
+          ...src,
+          lastDurationMs: Date.now() - started,
+          lastError: String(err?.message || "Erreur chargement XMLTV").slice(0, 140)
+        };
+      }
+    }
+
+    await storeSet(KEY_CUSTOM_EPG_SOURCES, updatedSources).catch(() => {});
+    const out = buildIndexedXmltvMap(byChanWeekly, channelNames);
+    if (Object.keys(out).length > 0) {
+      memCustomOwnMap = out;
+      memCustomOwnExp = Date.now() + CUSTOM_EPG_TTL_MS;
+      writeDiskJson(CUSTOM_OWN_EPG_CACHE_FILE, out, 24 * 60 * 60_000);
+    } else {
+      const lastGood = readDiskJson(CUSTOM_OWN_EPG_CACHE_FILE);
+      if (lastGood) {
+        memCustomOwnMap = lastGood;
+        memCustomOwnExp = Date.now() + 10 * 60_000;
+      }
+    }
+    inflightCustomOwn = null;
+    return memCustomOwnMap || out;
+  })().catch(() => {
+    inflightCustomOwn = null;
+    return readDiskJson(CUSTOM_OWN_EPG_CACHE_FILE) || {};
+  });
+
+  return inflightCustomOwn;
+}
+
 export async function getCombinedRealEpgMap(allowBlocking = true) {
-  const [vavooMap, intlMap, xmltvMap, customIptvMap] = await Promise.all([
+  const [vavooMap, intlMap, xmltvMap, customIptvMap, customOwnMap] = await Promise.all([
     loadVavooEpgMap().catch(() => ({})),
     loadIntlSportsEpgMap(allowBlocking, false).catch(() => ({})),
     loadXmltvEpgMap(allowBlocking, false).catch(() => ({})),
-    loadActiveIptvSourcesEpgMap().catch(() => ({}))
+    loadActiveIptvSourcesEpgMap().catch(() => ({})),
+    loadCustomOwnEpgMap(false).catch(() => ({}))
   ]);
-  return { ...vavooMap, ...intlMap, ...xmltvMap, ...customIptvMap };
+  return { ...vavooMap, ...intlMap, ...xmltvMap, ...customIptvMap, ...customOwnMap };
 }
 
 export async function getWeeklyRealEpgMap(allowBlocking = true) {
-  const [vavooMap, intlWeeklyMap, xmltvWeeklyMap, customIptvMap] = await Promise.all([
+  const [vavooMap, intlWeeklyMap, xmltvWeeklyMap, customIptvMap, customOwnMap] = await Promise.all([
     loadVavooEpgMap().catch(() => ({})),
     loadIntlSportsEpgMap(allowBlocking, true).catch(() => ({})),
     loadXmltvEpgMap(allowBlocking, true).catch(() => ({})),
-    loadActiveIptvSourcesEpgMap().catch(() => ({}))
+    loadActiveIptvSourcesEpgMap().catch(() => ({})),
+    loadCustomOwnEpgMap(false).catch(() => ({}))
   ]);
-  return { ...vavooMap, ...intlWeeklyMap, ...xmltvWeeklyMap, ...customIptvMap };
+  return { ...vavooMap, ...intlWeeklyMap, ...xmltvWeeklyMap, ...customIptvMap, ...customOwnMap };
+}
+
+export async function getCustomEpgSources() {
+  const raw = await storeGet(KEY_CUSTOM_EPG_SOURCES, []);
+  return Array.isArray(raw) ? raw : [];
+}
+
+export async function saveCustomEpgSource({ id = "", name = "", url = "", enabled = true } = {}) {
+  const cleanUrl = String(url || "").trim();
+  if (!/^https?:\/\//i.test(cleanUrl)) {
+    throw new Error("URL XMLTV (.xml ou .xml.gz) invalide.");
+  }
+  const checked = await validatePublicUrlAsync(cleanUrl).catch(() => null);
+  if (!checked) {
+    throw new Error("URL XMLTV bloquée pour raison de sécurité (SSRF).");
+  }
+  const list = await getCustomEpgSources();
+  const safeId = id ? String(id).trim() : `epg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const idx = list.findIndex((s) => s && s.id === safeId);
+  const prev = idx >= 0 ? list[idx] : {};
+  const entry = {
+    ...prev,
+    id: safeId,
+    name: String(name || prev.name || "Guide XMLTV Personnalisé").trim().slice(0, 80),
+    url: cleanUrl,
+    enabled: Boolean(enabled),
+    updatedAt: Date.now()
+  };
+  if (idx >= 0) list[idx] = entry;
+  else list.unshift(entry);
+  await storeSet(KEY_CUSTOM_EPG_SOURCES, list);
+  await loadCustomOwnEpgMap(true).catch(() => {});
+  return await getCustomEpgSources();
+}
+
+export async function deleteCustomEpgSource(id) {
+  const target = String(id || "").trim();
+  const list = (await getCustomEpgSources()).filter((s) => s && s.id !== target);
+  await storeSet(KEY_CUSTOM_EPG_SOURCES, list);
+  memCustomOwnMap = null;
+  memCustomOwnExp = 0;
+  try { fs.unlinkSync(CUSTOM_OWN_EPG_CACHE_FILE); } catch {}
+  await loadCustomOwnEpgMap(true).catch(() => {});
+  return list;
+}
+
+export async function reloadAllEpgCaches({ scope = "all" } = {}) {
+  const started = Date.now();
+  if (scope === "all" || scope === "server") {
+    memXmltvMap = null; memXmltvExp = 0;
+    memXmltvWeeklyMap = null; memXmltvWeeklyExp = 0;
+    memIntlMap = null; memIntlExp = 0;
+    memIntlWeeklyMap = null; memIntlWeeklyExp = 0;
+    memVavooMap = null; memVavooExp = 0;
+    for (const f of [XMLTV_CACHE_FILE, XMLTV_WEEKLY_CACHE_FILE, XMLTV_INTL_CACHE_FILE, XMLTV_INTL_WEEKLY_CACHE_FILE, VAVOO_CACHE_FILE]) {
+      try { fs.unlinkSync(f); } catch {}
+    }
+  }
+  memCustomOwnMap = null;
+  memCustomOwnExp = 0;
+
+  const customMap = await loadCustomOwnEpgMap(true).catch(() => ({}));
+  const weekly = scope === "custom" ? customMap : await getWeeklyRealEpgMap(true).catch(() => ({}));
+  const channelKeysCount = Object.keys(weekly).filter((k) => k.startsWith("tvg:") || k.startsWith("name:")).length;
+  const meta = {
+    lastReloadAt: Date.now(),
+    durationMs: Date.now() - started,
+    mappedChannels: channelKeysCount
+  };
+  await storeSet(KEY_EPG_META, meta).catch(() => {});
+  return { ok: true, ...meta, customSources: await getCustomEpgSources() };
+}
+
+export async function getEpgStatusSummary() {
+  const [customSources, meta] = await Promise.all([
+    getCustomEpgSources(),
+    storeGet(KEY_EPG_META, { lastReloadAt: 0, durationMs: 0, mappedChannels: 0 })
+  ]);
+  const weekly = await getWeeklyRealEpgMap(false).catch(() => ({}));
+  const liveCount = Object.keys(weekly).filter((k) => k.startsWith("tvg:") || k.startsWith("name:")).length;
+  return {
+    lastReloadAt: meta?.lastReloadAt || 0,
+    durationMs: meta?.durationMs || 0,
+    mappedChannels: liveCount || meta?.mappedChannels || 0,
+    builtinFeeds: [
+      { id: "fr", name: "Guide TV France 7 Jours", url: "https://xmltvfr.fr/xmltv/xmltv_fr.xml.gz" },
+      ...INTL_EPG_FEEDS.map((f) => ({ id: f.key, name: `Sports & International (${f.key})`, url: f.url }))
+    ],
+    customSources
+  };
+}
+
+export async function getSingleChannelSchedule(chObj) {
+  const weekly = await getWeeklyRealEpgMap(true).catch(() => ({}));
+  const matched = findRealEpgForItem(chObj, weekly) || [];
+  const nowMs = Date.now();
+  let current = null;
+  const upcoming = [];
+  for (const p of matched) {
+    const s = Date.parse(p.start || "");
+    const e = Date.parse(p.end || "");
+    if (Number.isNaN(s) || Number.isNaN(e)) continue;
+    if (!current && s <= nowMs && e > nowMs) {
+      current = { ...p, progressPct: Math.min(100, Math.max(0, Math.round(((nowMs - s) / Math.max(1, e - s)) * 100))), remainingMin: Math.max(1, Math.round((e - nowMs) / 60000)) };
+    } else if (e > nowMs) {
+      upcoming.push(p);
+    }
+  }
+  return {
+    nowProgram: current,
+    nextPrograms: upcoming.slice(0, 6),
+    schedule: matched.slice(0, 80)
+  };
 }
 
 export function findRealEpgForItem(ch, map) {

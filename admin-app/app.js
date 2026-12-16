@@ -11,19 +11,29 @@
     support: "Support Client"
   };
 
-  const ROUTE_META = {
-    dashboard: { title: "Vue d'ensemble", sub: "Indicateurs essentiels et santé de la plateforme" },
-    providers: { title: "Fournisseurs & Sources IPTV", sub: "Activez/désactivez Vuma, M3U 1, M3U 2, EasyPlay, MoviBox et l'Addon Adulte +18" },
-    catalog: { title: "Chaînes & Catégories TV", sub: "Filtrez les chaînes, gérez les catégories et testez les flux automatiquement" },
-    radar: { title: "Radar Actu & Notifications", sub: "Détection automatique des combats, grands matchs et émissions à fort intérêt" },
-    users: { title: "Utilisateurs & Accès VIP", sub: "Recherche, modération et gestion des abonnements clients" },
-    finance: { title: "Formules & Revenus", sub: "Catalogue des offres FCFA, promotions d'inscription et journal financier" },
-    ads: { title: "Régie Publicitaire", sub: "Interrupteur global, bannières internes et régie externe" },
-    security: { title: "Sécurité, RBAC & Anti-Fraude", sub: "Comptes équipe (7 rôles), sessions actives, revue humaine anti-fraude et audit" }
+  const CAT_DOT_COLORS = ["#2563EB", "#16A34A", "#D97706", "#DC2626", "#0891B2", "#4F46E5", "#DB2777", "#65A30D"];
+
+  const SVG = {
+    play: `<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
+    playSm: `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
+    refresh: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>`,
+    tv: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>`,
+    calendar: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
+    trophy: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`,
+    sliders: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/></svg>`,
+    check: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>`,
+    copy: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+    grid: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>`,
+    list: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>`
   };
 
   const state = {
     route: "dashboard",
+    settingsSection: "overview",
+    settingsSearch: "",
+    selectedChannelId: "",
+    selectedChannelName: "",
+    channelViewMode: "mosaic",
     authMode: "key",
     csrfToken: "",
     role: "super_admin",
@@ -32,19 +42,30 @@
     turnstileSiteKey: "",
     turnstileWidgetId: null,
     turnstileToken: "",
-    catalogSubtab: "channels",
-    catalogFilter: { type: "live", provider: "all", category: "all", status: "all", q: "", page: 1, perPage: 25 },
+    catalogFilter: { type: "live", provider: "all", category: "all", status: "all", q: "", page: 1, perPage: 30 },
     dupFilter: { provider: "all", mode: "all", q: "", page: 1, perPage: 15 },
     dupAbort: false,
     catSearch: "",
     catPage: 1,
+    planDurFilter: "all",
+    showPlanForm: false,
+    editingPlanId: "",
+    showAdForm: false,
+    editingAdId: "",
+    guideDay: 0,
+    guideQuery: "",
+    guideChannel: "",
     financeSubtab: "plans",
     securitySubtab: "team",
     usersFilter: { q: "", tier: "all", page: 1 },
     scanAbort: false,
     hlsPlayer: null,
-    cachedProviders: { builtins: [], customIptv: [] },
-    cachedDirectory: { channels: [], categories: [], page: 1, totalPages: 1, totalFiltered: 0, totalAll: 0 }
+    inlineHlsPlayer: null,
+    showAddSourceForm: false,
+    editingSourceId: "",
+    showAddGuideForm: false,
+    lineupDraft: null,
+    lineupFilter: { q: "", provider: "all", mode: "all" }
   };
 
   const esc = (val) =>
@@ -57,8 +78,15 @@
     }[ch]));
 
   const fmtNum = (n) => Number(n || 0).toLocaleString("fr-FR");
-
   const hasPerm = (perm) => !perm || state.permissions.has(perm) || state.role === "super_admin";
+
+  function applySavedTheme(nextTheme) {
+    let t = nextTheme || localStorage.getItem("kib_admin_theme") || "light";
+    if (!["light", "dark"].includes(t)) t = "light";
+    document.documentElement.setAttribute("data-theme", t);
+    localStorage.setItem("kib_admin_theme", t);
+  }
+  applySavedTheme();
 
   function toast(msg, isError = false) {
     const stack = document.getElementById("toast-stack");
@@ -67,9 +95,7 @@
     el.className = `toast${isError ? " err" : ""}`;
     el.textContent = msg;
     stack.appendChild(el);
-    setTimeout(() => {
-      try { el.remove(); } catch {}
-    }, 4200);
+    setTimeout(() => { try { el.remove(); } catch {} }, 4200);
   }
 
   function formatRemaining(ms) {
@@ -79,8 +105,20 @@
     const days = Math.floor(mins / 1440);
     const hrs = Math.floor((mins % 1440) / 60);
     const remM = mins % 60;
-    if (days > 0) return `${days}j ${hrs}h`;
-    return `${hrs}h ${String(remM).padStart(2, "0")}m`;
+    return days > 0 ? `${days}j ${hrs}h` : `${hrs}h ${String(remM).padStart(2, "0")}m`;
+  }
+
+  function formatTime(ts) {
+    if (!ts) return "—";
+    return new Date(ts).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function formatDuration(ms) {
+    const sec = Math.max(1, Math.round(Number(ms || 0) / 1000));
+    if (sec < 60) return `${sec}s`;
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return s > 0 ? `${m}min ${s}s` : `${m}min`;
   }
 
   async function apiFetch(path, { method = "GET", body = null, confirmCritical = false } = {}) {
@@ -103,6 +141,15 @@
     return { ok: res.ok, status: res.status, data };
   }
 
+  async function copyText(text, label = "Copié dans le presse-papier.") {
+    try {
+      await navigator.clipboard.writeText(String(text || ""));
+      toast(label);
+    } catch {
+      toast("Copie impossible sur ce navigateur.", true);
+    }
+  }
+
   function openModal(title, html, onMount) {
     document.getElementById("modal-title").textContent = title;
     const body = document.getElementById("modal-body");
@@ -118,22 +165,21 @@
 
   function askCriticalConfirmation(actionTitle, detailText, onConfirmed) {
     openModal(actionTitle, `
-      <div style="display:flex;flex-direction:column;gap:14px;">
-        <p style="color:var(--text-soft);font-size:0.88rem;">${esc(detailText)}</p>
+      <div class="stack-md">
+        <p style="color:var(--text-soft);font-size:0.86rem;">${esc(detailText)}</p>
         <label class="field">
-          Saisissez exactement <strong class="mono" style="color:#F87171;">CONFIRM</strong> pour valider cette opération sensible :
+          Saisissez exactement <strong class="mono" style="color:var(--danger);">CONFIRM</strong> pour valider :
           <input type="text" id="crit-confirm-input" placeholder="CONFIRM" autocomplete="off">
         </label>
         <div style="display:flex;justify-content:flex-end;gap:8px;">
           <button type="button" class="btn" id="crit-cancel-btn">Annuler</button>
-          <button type="button" class="btn btn-danger" id="crit-ok-btn">Exécuter l'opération</button>
+          <button type="button" class="btn btn-danger" id="crit-ok-btn">Exécuter</button>
         </div>
       </div>
     `, (box) => {
       box.querySelector("#crit-cancel-btn").onclick = closeModal;
       box.querySelector("#crit-ok-btn").onclick = async () => {
-        const val = box.querySelector("#crit-confirm-input").value.trim();
-        if (val !== "CONFIRM") {
+        if (box.querySelector("#crit-confirm-input").value.trim() !== "CONFIRM") {
           toast("Veuillez saisir exactement CONFIRM.", true);
           return;
         }
@@ -141,6 +187,61 @@
         await onConfirmed();
       };
     });
+  }
+
+  async function ensureHlsScript() {
+    if (window.Hls) return true;
+    return new Promise((resolve) => {
+      const s = document.createElement("script");
+      s.src = "/hls-core.js";
+      s.onload = () => resolve(Boolean(window.Hls));
+      s.onerror = () => resolve(false);
+      document.head.appendChild(s);
+    });
+  }
+
+  function attachHlsToVideo(videoEl, url, statusEl, useInlineSlot = false) {
+    const slotKey = useInlineSlot ? "inlineHlsPlayer" : "hlsPlayer";
+    if (state[slotKey]) {
+      try { state[slotKey].destroy(); } catch {}
+      state[slotKey] = null;
+    }
+    videoEl.pause();
+    videoEl.removeAttribute("src");
+    ensureHlsScript().then(() => {
+      if (window.Hls && window.Hls.isSupported() && (/\.m3u8/i.test(url) || url.includes("/api/stream"))) {
+        const hls = new window.Hls({ lowLatencyMode: true });
+        state[slotKey] = hls;
+        hls.loadSource(url);
+        hls.attachMedia(videoEl);
+        hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
+          if (statusEl) statusEl.textContent = "Diffusion en direct active (HLS).";
+          videoEl.play().catch(() => {});
+        });
+        hls.on(window.Hls.Events.ERROR, (_e, d) => {
+          if (d?.fatal) {
+            hls.destroy();
+            state[slotKey] = null;
+            videoEl.src = url;
+            videoEl.play().catch(() => {});
+          }
+        });
+      } else {
+        videoEl.src = url;
+        if (statusEl) statusEl.textContent = "Lecture directe en cours.";
+        videoEl.play().catch(() => {});
+      }
+    });
+  }
+
+  function openStreamPlayerModal(name, url) {
+    const backdrop = document.getElementById("player-backdrop");
+    const video = document.getElementById("admin-video");
+    const statusEl = document.getElementById("player-status");
+    document.getElementById("player-title").textContent = `Aperçu Direct · ${name}`;
+    backdrop.classList.add("open");
+    statusEl.textContent = "Connexion au flux…";
+    attachHlsToVideo(video, url, statusEl, false);
   }
 
   function ensureTurnstileWidget() {
@@ -152,14 +253,11 @@
       state.turnstileWidgetId = window.turnstile.render(slot, {
         sitekey: state.turnstileSiteKey,
         action: "admin_login",
-        theme: "dark",
+        theme: document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light",
         callback: (tok) => { state.turnstileToken = tok; }
       });
     };
-    if (window.turnstile) {
-      mountWidget();
-      return;
-    }
+    if (window.turnstile) { mountWidget(); return; }
     if (!document.getElementById("cf-turnstile-script")) {
       const s = document.createElement("script");
       s.id = "cf-turnstile-script";
@@ -179,17 +277,82 @@
 
   function showAppScreen() {
     document.getElementById("auth-shell").style.display = "none";
-    document.getElementById("app-shell").style.display = "grid";
-    document.getElementById("admin-user-name").textContent = state.admin?.name || "Administrateur";
+    document.getElementById("app-shell").style.display = "flex";
+    const nm = state.admin?.name || "Administrateur";
+    document.getElementById("admin-user-name").textContent = nm;
     document.getElementById("admin-user-role").textContent = ROLE_LABELS[state.role] || state.role;
+    document.getElementById("admin-avatar-letter").textContent = nm.trim().charAt(0).toUpperCase() || "A";
 
-    document.querySelectorAll("#sidebar-nav .nav-item").forEach((btn) => {
+    document.querySelectorAll("#topnav-links .topnav-link").forEach((btn) => {
       const reqPerm = btn.getAttribute("data-perm");
-      btn.style.display = hasPerm(reqPerm) ? "flex" : "none";
+      btn.style.display = hasPerm(reqPerm) ? "inline-flex" : "none";
     });
   }
 
+  function parseInitialHash() {
+    const h = String(window.location.hash || "").replace(/^#\/?/, "");
+    if (!h) return;
+    if (h.startsWith("channels/")) {
+      state.route = "channel_detail";
+      state.selectedChannelId = decodeURIComponent(h.slice("channels/".length));
+    } else if (h === "channels") {
+      state.route = "channels";
+    } else if (h === "guide") {
+      state.route = "guide";
+    } else if (h === "sports") {
+      state.route = "sports";
+    } else if (h.startsWith("settings/channels")) {
+      state.route = "settings";
+      state.settingsSection = "lineup";
+    } else if (h.startsWith("settings")) {
+      state.route = "settings";
+      const s = new URLSearchParams(h.split("?")[1] || "").get("s");
+      if (s) state.settingsSection = s;
+    }
+  }
+
+  async function navigateTo(route, opts = {}) {
+    if (opts.settingsSection) state.settingsSection = opts.settingsSection;
+    if (opts.channelId) {
+      state.selectedChannelId = opts.channelId;
+      state.selectedChannelName = opts.channelName || "";
+    }
+    state.route = route || "dashboard";
+    if (state.inlineHlsPlayer) {
+      try { state.inlineHlsPlayer.destroy(); } catch {}
+      state.inlineHlsPlayer = null;
+    }
+
+    const activeTop = state.route === "channel_detail" ? "channels" : state.route;
+    document.querySelectorAll("#topnav-links .topnav-link, #mobile-bottom-nav .mob-nav-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-route") === activeTop);
+    });
+
+    const hashTarget =
+      state.route === "dashboard" ? "#/" :
+      state.route === "channels" ? "#/channels" :
+      state.route === "channel_detail" ? `#/channels/${encodeURIComponent(state.selectedChannelId)}` :
+      state.route === "guide" ? "#/guide" :
+      state.route === "sports" ? "#/sports" :
+      state.settingsSection === "lineup" ? "#/settings/channels" :
+      `#/settings?s=${encodeURIComponent(state.settingsSection)}`;
+    if (window.location.hash !== hashTarget) {
+      history.replaceState(null, "", hashTarget);
+    }
+
+    const root = document.getElementById("view-root");
+    root.innerHTML = `<div class="card card-pad empty-state">Chargement en cours…</div>`;
+
+    if (state.route === "dashboard") await renderDashboardView(root);
+    else if (state.route === "channels") await renderChannelsView(root);
+    else if (state.route === "channel_detail") await renderChannelDetailView(root);
+    else if (state.route === "guide") await renderGuideView(root);
+    else if (state.route === "sports") await renderSportsView(root);
+    else if (state.route === "settings") await renderSettingsShell(root);
+  }
+
   async function bootSession() {
+    parseInitialHash();
     const { ok, data } = await apiFetch("/api/telemetry?action=admin_session");
     if (data?.turnstileSiteKey) state.turnstileSiteKey = data.turnstileSiteKey;
     if (!ok || !data?.authenticated) {
@@ -204,669 +367,281 @@
     await navigateTo(state.route);
   }
 
-  async function navigateTo(route) {
-    if (!ROUTE_META[route]) route = "dashboard";
-    state.route = route;
-    document.getElementById("sidebar")?.classList.remove("open");
-    document.getElementById("sidebar-overlay")?.classList.remove("open");
-
-    document.querySelectorAll("#sidebar-nav .nav-item").forEach((btn) => {
-      btn.classList.toggle("active", btn.getAttribute("data-route") === route);
+  async function runDataRefresh(scope, onDone) {
+    toast(scope === "all" ? "Actualisation complète des chaînes, guides et matchs…" : `Actualisation (${scope}) en cours…`);
+    const { ok, data } = await apiFetch("/api/admin?action=data_refresh", {
+      method: "POST",
+      body: { scope }
     });
-    document.getElementById("topbar-title").textContent = ROUTE_META[route].title;
-    document.getElementById("topbar-sub").textContent = ROUTE_META[route].sub;
-    document.getElementById("topbar-primary-slot").innerHTML = "";
-
-    const root = document.getElementById("view-root");
-    root.innerHTML = `<div class="panel"><div class="empty-state">Chargement des données…</div></div>`;
-
-    if (route === "dashboard") await renderDashboardView(root);
-    else if (route === "providers") await renderProvidersView(root);
-    else if (route === "catalog") await renderCatalogView(root);
-    else if (route === "radar") await renderRadarView(root);
-    else if (route === "users") await renderUsersView(root);
-    else if (route === "finance") await renderFinanceView(root);
-    else if (route === "ads") await renderAdsView(root);
-    else if (route === "security") await renderSecurityView(root);
+    if (ok) {
+      const s = data.summary || {};
+      toast(`Actualisation terminée en ${formatDuration(data.durationMs)} (${fmtNum(s.syncedChannels)} chaînes · ${fmtNum(s.mappedEpg)} EPG).`);
+    } else {
+      toast((data?.summary?.errors || []).join(" · ") || data?.error || "Actualisation partielle.", true);
+    }
+    if (typeof onDone === "function") await onDone();
   }
 
-  // ==================== 1. DASHBOARD VIEW ====================
+  function renderDataRefreshCardHtml(kpi) {
+    return `
+      <div class="card card-pad stack-sm">
+        <div class="row-between">
+          <div>
+            <strong>Actualiser maintenant</strong>
+            <div style="font-size:0.78rem;color:var(--muted);">Prochaine actualisation auto vers ${formatTime(kpi.nextAutoRefreshAt)}</div>
+          </div>
+          ${hasPerm("providers:write") ? `
+            <div class="row-wrap">
+              <button type="button" class="btn btn-primary btn-pill btn-sm" data-refresh-scope="all">${SVG.refresh} Tout actualiser</button>
+              <button type="button" class="btn btn-outline-blue btn-pill btn-sm" data-refresh-scope="channels">${SVG.tv} Chaînes</button>
+              <button type="button" class="btn btn-outline-blue btn-pill btn-sm" data-refresh-scope="guide">${SVG.calendar} Guide</button>
+              <button type="button" class="btn btn-outline-blue btn-pill btn-sm" data-refresh-scope="events">${SVG.trophy} Événements</button>
+            </div>
+          ` : ""}
+        </div>
+        <div class="callout-ok">
+          <span>${SVG.check}</span>
+          <div>
+            <strong>${kpi.lastRefreshAt ? `Actualisé à ${formatTime(kpi.lastRefreshAt)} en ${formatDuration(kpi.lastRefreshDurationMs)}` : "Système prêt"}</strong>
+            <div style="font-size:0.78rem;opacity:0.9;">${fmtNum(kpi.onlineCount)} sur ${fmtNum(kpi.totalChannels)} chaînes testées en ligne · ${fmtNum(kpi.epgMappedChannels)} chaînes avec Guide TV EPG</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function bindRefreshScopeButtons(container, reloadFn) {
+    container.querySelectorAll("[data-refresh-scope]").forEach((btn) => {
+      btn.onclick = async () => {
+        btn.disabled = true;
+        await runDataRefresh(btn.getAttribute("data-refresh-scope"), reloadFn);
+      };
+    });
+  }
+
+  function bindHelpBubbles(container) {
+    container.querySelectorAll("[data-help-toggle]").forEach((btn) => {
+      btn.onclick = () => {
+        const target = container.querySelector(`#${btn.getAttribute("data-help-toggle")}`);
+        if (target) target.style.display = target.style.display === "none" ? "block" : "none";
+      };
+    });
+  }
+
+  // ==================== 1. TABLEAU DE BORD (STYLE REBEL IPTV) ====================
   async function renderDashboardView(root) {
-    const [telRes, healthRes, provRes, secRes] = await Promise.all([
+    const [ovRes, telRes, provRes, radarRes] = await Promise.all([
+      apiFetch("/api/admin?action=dashboard_overview"),
       apiFetch("/api/telemetry"),
-      hasPerm("catalog:read") ? apiFetch("/api/admin?action=channel_health") : Promise.resolve({ ok: false }),
-      hasPerm("providers:read") ? apiFetch("/api/admin?action=providers_overview") : Promise.resolve({ ok: false }),
-      hasPerm("security:read") ? apiFetch("/api/admin?action=security_overview") : Promise.resolve({ ok: false })
+      hasPerm("providers:read") ? apiFetch("/api/admin?action=providers_overview") : Promise.resolve({ data: {} }),
+      hasPerm("radar:read") ? apiFetch("/api/admin?action=trending_radar") : Promise.resolve({ data: {} })
     ]);
 
+    const kpi = ovRes.data?.kpi || {};
+    const alerts = ovRes.data?.alerts || [];
     const act = telRes.data?.activity || {};
-    const rep = healthRes.data?.report || {};
-    const deadCount = Number(rep.deadCount || 0);
-    const onlineCount = Number(rep.onlineCount || 0);
+    const topRoutes = telRes.data?.topRoutes || [];
     const customIptv = provRes.data?.customIptv || [];
-    const activeIptv = customIptv.filter((s) => s.status === "active").length;
-    const pendingFraud = (secRes.data?.fraudEvents || []).filter((f) => f.reviewStatus === "pending_human_review").length;
+    const events = radarRes.data?.events || [];
 
     const deadBadge = document.getElementById("nav-dead-badge");
     if (deadBadge) {
-      deadBadge.textContent = String(deadCount);
-      deadBadge.style.display = deadCount > 0 ? "inline-flex" : "none";
-    }
-    const fraudBadge = document.getElementById("nav-fraud-badge");
-    if (fraudBadge) {
-      fraudBadge.textContent = String(pendingFraud);
-      fraudBadge.style.display = pendingFraud > 0 ? "inline-flex" : "none";
+      deadBadge.textContent = String(kpi.deadCount || 0);
+      deadBadge.style.display = (kpi.deadCount || 0) > 0 ? "inline-flex" : "none";
     }
 
-    const topRoutes = telRes.data?.topRoutes || [];
     root.innerHTML = `
-      <div class="kpi-grid">
-        <div class="kpi-card">
-          <span class="kpi-label">Lectures Vidéo</span>
-          <span class="kpi-value" style="color:var(--accent);">${act.totalPlays || 0}</span>
-          <span class="kpi-sub">${act.totalMoves || 0} pages vues · ${act.totalClicks || 0} clics</span>
+      <div class="page-title-bar">
+        <div>
+          <h1>Tableau de bord</h1>
+          <div class="page-subline">
+            <span class="status-dot ${kpi.deadCount > 0 ? "warn" : "ok"}"></span>
+            <span>Actualisé à ${formatTime(kpi.lastRefreshAt || Date.now())} · ${fmtNum(kpi.onlineCount)} sur ${fmtNum(kpi.totalChannels)} chaînes testées en ligne · Prochaine actualisation vers ${formatTime(kpi.nextAutoRefreshAt)}</span>
+            <button type="button" class="btn btn-sm btn-pill" id="dash-server-details-btn">Détails du serveur ›</button>
+          </div>
         </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Sources IPTV M3U Actives</span>
-          <span class="kpi-value" style="color:var(--info);">${activeIptv} / ${customIptv.length}</span>
-          <span class="kpi-sub">${(provRes.data?.builtins || []).filter((b) => b.enabled).length} fournisseurs internes actifs</span>
+        ${hasPerm("providers:write") ? `
+          <div class="row-wrap">
+            <button type="button" class="btn btn-primary btn-pill" data-refresh-scope="all">${SVG.refresh} Tout actualiser</button>
+          </div>
+        ` : ""}
+      </div>
+
+      <div class="kpi-grid-4">
+        <div class="kpi-tile">
+          <div class="kpi-icon-box green"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg></div>
+          <div class="kpi-meta">
+            <div class="kpi-label">Lectures Vidéo</div>
+            <div class="kpi-val">${fmtNum(act.totalPlays || 0)}</div>
+            <div class="kpi-sub">${fmtNum(act.totalMoves || 0)} vues · ${fmtNum(act.totalClicks || 0)} interactions</div>
+          </div>
         </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Santé des Chaînes TV</span>
-          <span class="kpi-value" style="color:var(--ok);">${onlineCount} OK</span>
-          <span class="kpi-sub">${deadCount > 0 ? `${deadCount} morte(s) à nettoyer` : "Aucune chaîne morte en attente"}</span>
+        <div class="kpi-tile">
+          <div class="kpi-icon-box blue">${SVG.tv}</div>
+          <div class="kpi-meta">
+            <div class="kpi-label">Chaînes TV</div>
+            <div class="kpi-val">${fmtNum(kpi.onlineCount)} <span style="font-size:0.9rem;font-weight:600;color:var(--muted);">/ ${fmtNum(kpi.totalChannels)}</span></div>
+            <div class="kpi-sub">${fmtNum(kpi.epgMappedChannels)} avec guide EPG (${kpi.epgCoveragePct || 0} %)</div>
+          </div>
         </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Sécurité &amp; Anti-Fraude</span>
-          <span class="kpi-value" style="color:${pendingFraud > 0 ? "var(--warn)" : "var(--ok)"};">${pendingFraud} alerte(s)</span>
-          <span class="kpi-sub">Rôle actif : ${esc(ROLE_LABELS[state.role] || state.role)}</span>
+        <div class="kpi-tile">
+          <div class="kpi-icon-box amber">${SVG.trophy}</div>
+          <div class="kpi-meta">
+            <div class="kpi-label">Matchs &amp; Radar</div>
+            <div class="kpi-val">${fmtNum(events.length)}</div>
+            <div class="kpi-sub">${kpi.activeBuiltinsCount || 0} fournisseurs internes actifs</div>
+          </div>
+        </div>
+        <div class="kpi-tile">
+          <div class="kpi-icon-box ${kpi.quarantinedCount > 0 ? "red" : "blue"}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+          <div class="kpi-meta">
+            <div class="kpi-label">Sources IPTV</div>
+            <div class="kpi-val">${kpi.activeSourcesCount || 0} / ${kpi.totalSourcesCount || 0}</div>
+            <div class="kpi-sub">${kpi.quarantinedCount || 0} source(s) au repos</div>
+          </div>
         </div>
       </div>
 
-      ${deadCount > 0 ? `
-        <div class="panel" style="border-color:rgba(239,68,68,0.4);background:rgba(239,68,68,0.06);">
-          <div class="panel-head" style="border:none;">
-            <div>
-              <strong style="color:#FCA5A5;">${deadCount} chaîne(s) hors ligne détectée(s)</strong>
-              <p style="font-size:0.82rem;color:var(--text-soft);">Elles sont automatiquement écartées des matchs, mais vous pouvez les nettoyer définitivement.</p>
-            </div>
-            <button type="button" class="btn btn-primary btn-sm" id="dash-go-clean-btn">Gérer dans Chaînes &amp; Catégories</button>
+      ${alerts.length > 0 ? `
+        <div class="card card-pad stack-sm">
+          <div class="row-between">
+            <span class="section-eyebrow">À traiter (${alerts.length})</span>
           </div>
+          ${alerts.map((al) => `
+            <div class="${al.kind === "danger" ? "callout-warn" : "callout-warn"}" style="${al.kind === "danger" ? "background:var(--danger-bg);border-color:var(--danger-border);color:var(--danger);" : ""}">
+              <div>
+                <strong>${esc(al.title)}</strong>
+                <div style="font-size:0.78rem;opacity:0.9;">${esc(al.detail)}</div>
+              </div>
+              <button type="button" class="btn btn-sm btn-pill" data-go-alert="${esc(al.route)}">Gérer ›</button>
+            </div>
+          `).join("")}
         </div>
       ` : ""}
 
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:16px;">
+        <div class="card">
+          <div class="card-head">
+            <span class="section-eyebrow">Diffusion &amp; Résilience</span>
+            <button type="button" class="btn btn-sm btn-pill" id="dash-go-health-btn">Tests &amp; Quarantaine ›</button>
+          </div>
+          <div class="card-pad stack-sm">
+            <div class="callout-ok">
+              <span>${SVG.check}</span>
+              <div>
+                <strong>Surveillance active des flux</strong>
+                <div style="font-size:0.78rem;">${fmtNum(kpi.totalTests)} test(s) effectués · bascule automatique sur sources valides</div>
+              </div>
+            </div>
+            <div class="setting-row" style="padding:10px 4px;">
+              <div>
+                <div class="setting-row-title">Changements de source <button type="button" class="help-bubble-btn" data-help-toggle="help-failover" aria-label="En savoir plus">?</button></div>
+                <div class="setting-row-desc">figé ${kpi.frozenCount || 0} · connexion impossible ${kpi.connectErrorCount || 0}</div>
+                <div id="help-failover" class="help-inline-box" style="display:none;">Nombre de bascules automatiques déclenchées lorsqu'un flux se fige ou refuse la connexion.</div>
+              </div>
+              <strong style="font-size:1.15rem;">${fmtNum(kpi.failoverSwitches)}</strong>
+            </div>
+            <div class="setting-row" style="padding:10px 4px;">
+              <div>
+                <div class="setting-row-title">Sources au repos <button type="button" class="help-bubble-btn" data-help-toggle="help-rest" aria-label="En savoir plus">?</button></div>
+                <div class="setting-row-desc">sur la touche après des ratés</div>
+                <div id="help-rest" class="help-inline-box" style="display:none;">Flux placés temporairement en quarantaine automatique après plusieurs échecs de lecture ou de probe.</div>
+              </div>
+              <button type="button" class="btn btn-sm btn-pill ${kpi.quarantinedCount > 0 ? "btn-warn-outline" : ""}" id="dash-wake-btn">${fmtNum(kpi.quarantinedCount)}</button>
+            </div>
+            <div class="setting-row" style="padding:10px 4px;">
+              <div>
+                <div class="setting-row-title">Chaînes hors ligne</div>
+                <div class="setting-row-desc">${kpi.disabledCount || 0} masquée(s) du catalogue public</div>
+              </div>
+              <strong style="font-size:1.15rem;color:${kpi.deadCount > 0 ? "var(--danger)" : "var(--ok)"};">${fmtNum(kpi.deadCount)}</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="section-eyebrow">Sources IPTV Configurées</span>
+            <button type="button" class="btn btn-sm btn-pill" id="dash-go-sources-btn">Gérer les sources ›</button>
+          </div>
+          <div class="card-pad stack-sm">
+            ${customIptv.map((src) => `
+              <div class="row-between" style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);">
+                <div style="min-width:0;">
+                  <div style="font-weight:600;display:flex;align-items:center;gap:6px;">
+                    <span class="status-dot ${src.status === "active" ? "ok" : "dead"}"></span>
+                    <span>${esc(src.name)}</span>
+                  </div>
+                  <div style="font-size:0.75rem;color:var(--muted);">${fmtNum(src.stats?.totalChannels)} chaînes · ${fmtNum(src.stats?.totalVod)} VOD · ${src.status === "active" ? formatRemaining(src.remainingMs) : esc(src.status)}</div>
+                </div>
+                <button type="button" class="btn btn-sm btn-pill" data-dash-sync="${esc(src.id)}">${SVG.refresh} Sync</button>
+              </div>
+            `).join("") || `<div class="empty-state">Aucune source M3U externe. Ajoutez-en une dans Paramètres › Sources.</div>`}
+          </div>
+        </div>
+      </div>
+
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;">
-        <div class="panel">
-          <div class="panel-head"><strong class="panel-title">Pages les plus consultées</strong></div>
+        <div class="card">
+          <div class="card-head">
+            <span class="section-eyebrow">En direct et à venir (Radar)</span>
+            <button type="button" class="btn btn-sm btn-pill" data-go-route="sports">Tous les matchs ›</button>
+          </div>
+          <div class="card-pad stack-sm">
+            ${events.slice(0, 5).map((ev) => `
+              <div class="row-between" style="padding:8px 0;border-bottom:1px solid var(--border);">
+                <div style="min-width:0;">
+                  <span class="badge badge-info" style="margin-right:6px;">${esc(ev.tag || "SPORT")}</span>
+                  <strong style="font-size:0.84rem;">${esc(ev.title)}</strong>
+                </div>
+                <span class="badge ${ev.interestScore >= 88 ? "badge-ok" : "badge-neutral"}">${ev.interestScore || 80}%</span>
+              </div>
+            `).join("") || `<div class="empty-state">Aucun événement détecté pour l'instant.</div>`}
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="section-eyebrow">Pages les plus consultées</span>
+          </div>
           <div class="table-scroll">
             <table>
               <thead><tr><th>Section</th><th>Visites</th></tr></thead>
               <tbody>
-                ${topRoutes.slice(0, 8).map((r) => `<tr><td>${esc(r.name)}</td><td><strong>${r.count}</strong></td></tr>`).join("") || `<tr><td colspan="2" class="empty-state">Aucune donnée</td></tr>`}
+                ${topRoutes.slice(0, 6).map((r) => `<tr><td>${esc(r.name)}</td><td><strong>${fmtNum(r.count)}</strong></td></tr>`).join("") || `<tr><td colspan="2" class="empty-state">Aucune donnée d'audience enregistrée</td></tr>`}
               </tbody>
             </table>
           </div>
         </div>
-
-        <div class="panel">
-          <div class="panel-head"><strong class="panel-title">Accès Rapides Ordonnés</strong></div>
-          <div class="panel-body" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-            <button type="button" class="btn" data-quick-nav="providers">Fournisseurs &amp; M3U</button>
-            <button type="button" class="btn" data-quick-nav="catalog">Chaînes &amp; Catégories</button>
-            <button type="button" class="btn" data-quick-nav="radar">Radar Actu Sport</button>
-            <button type="button" class="btn" data-quick-nav="users">Utilisateurs VIP</button>
-            <button type="button" class="btn" data-quick-nav="finance">Formules &amp; Tarifs</button>
-            <button type="button" class="btn" data-quick-nav="security">Sécurité &amp; Rôles</button>
-          </div>
-        </div>
       </div>
     `;
 
-    root.querySelector("#dash-go-clean-btn")?.addEventListener("click", () => {
-      state.catalogFilter.status = "dead";
-      navigateTo("catalog");
-    });
-    root.querySelectorAll("[data-quick-nav]").forEach((b) => {
-      b.addEventListener("click", () => navigateTo(b.getAttribute("data-quick-nav")));
-    });
-  }
-
-  // ==================== 2. PROVIDERS & IPTV SOURCES VIEW ====================
-  function openIptvSourceModal(existing = null) {
-    const isEdit = Boolean(existing);
-    openModal(isEdit ? `Modifier ${existing.slotLabel || existing.name}` : "Ajouter une Source IPTV (M3U / Xtream)", `
-      <form id="iptv-modal-form" style="display:flex;flex-direction:column;gap:14px;">
-        <div class="form-grid">
-          <label class="field">
-            Nom affiché
-            <input type="text" id="m-iptv-name" required value="${esc(existing?.name || "")}" placeholder="Ex: M3U LionDNS Sport HD">
-          </label>
-          <label class="field">
-            Mode de connexion
-            <select id="m-iptv-type">
-              <option value="m3u_url" ${existing?.type === "m3u_url" ? "selected" : ""}>Lien M3U / M3U_PLUS (Auto Xtream)</option>
-              <option value="xtream" ${existing?.type === "xtream" ? "selected" : ""}>Xtream Codes (Serveur + User + Pass)</option>
-              <option value="m3u_raw" ${existing?.type === "m3u_raw" ? "selected" : ""}>Texte M3U collé</option>
-            </select>
-          </label>
-        </div>
-
-        <label class="field" id="m-iptv-url-box">
-          Lien M3U / get.php complet (vous pouvez remplacer username &amp; password ici à tout moment)
-          <input type="url" id="m-iptv-url" value="${esc(existing?.urlMasked || "")}" placeholder="http://serveur:80/get.php?username=...&password=...&type=m3u_plus&output=ts">
-        </label>
-
-        <div class="form-grid" id="m-iptv-xtream-box" style="display:none;">
-          <label class="field">Serveur (http://host:port)<input type="text" id="m-iptv-srv" value="${esc(existing?.serverUrl || "")}" placeholder="http://line.exemple.com:80"></label>
-          <label class="field">Identifiant (Username)<input type="text" id="m-iptv-usr" value="${esc(existing?.username || "")}"></label>
-          <label class="field">Mot de passe<input type="password" id="m-iptv-pwd" value="${existing?.hasPassword ? "••••••••" : ""}" placeholder="Nouveau mot de passe"></label>
-        </div>
-
-        <label class="field" id="m-iptv-raw-box" style="display:none;">
-          Contenu #EXTM3U
-          <textarea id="m-iptv-raw" rows="4" placeholder="#EXTM3U..."></textarea>
-        </label>
-
-        <div class="form-grid">
-          <label class="field">
-            Durée de validité (heures — 0 = illimité)
-            <input type="number" id="m-iptv-hours" min="0" max="17520" value="${Number(existing?.durationHours ?? 12)}">
-          </label>
-          <label class="field">
-            Connexions max simultanées
-            <select id="m-iptv-conn">
-              <option value="1" ${(existing?.maxConnections || 1) === 1 ? "selected" : ""}>1 connexion (Protection Séquentielle)</option>
-              <option value="2" ${existing?.maxConnections === 2 ? "selected" : ""}>2 connexions</option>
-              <option value="5" ${(existing?.maxConnections || 1) >= 5 ? "selected" : ""}>5+ connexions</option>
-            </select>
-          </label>
-        </div>
-
-        <div class="form-grid">
-          <label class="field">
-            Périmètre d'import
-            <select id="m-iptv-scope">
-              <option value="all" ${(!existing?.importScope || existing?.importScope === "all") ? "selected" : ""}>Catalogue Complet Monde (20k+ Chaînes &amp; 200k+ VOD)</option>
-              <option value="francophone_sports" ${existing?.importScope === "francophone_sports" ? "selected" : ""}>FR + Afrique/Congo + Tous Sports uniquement</option>
-              <option value="sports_only" ${existing?.importScope === "sports_only" ? "selected" : ""}>Sports &amp; Combats uniquement</option>
-            </select>
-          </label>
-          <label class="field">
-            Filtre catégories optionnel
-            <input type="text" id="m-iptv-filter" value="${esc(existing?.categoryFilter || "")}" placeholder="Vide = toutes les catégories">
-          </label>
-        </div>
-
-        <div style="display:flex;gap:16px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:#0B0F14;border:1px solid var(--border);font-size:0.83rem;">
-          <label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer;">
-            <input type="checkbox" id="m-iptv-vod" ${existing?.includeVod !== false ? "checked" : ""} style="accent-color:var(--accent);">
-            <span>Importer Films VOD</span>
-          </label>
-          <label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer;">
-            <input type="checkbox" id="m-iptv-series" ${existing?.includeSeries !== false ? "checked" : ""} style="accent-color:var(--accent);">
-            <span>Importer Séries</span>
-          </label>
-          <label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer;">
-            <input type="checkbox" id="m-iptv-adult" ${existing?.includeAdult !== false ? "checked" : ""} style="accent-color:var(--accent);">
-            <span>Inclure Chaînes &amp; Films +18 (routés auto vers Espace Adulte +18)</span>
-          </label>
-        </div>
-
-        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
-          <button type="button" class="btn" id="m-iptv-cancel">Annuler</button>
-          <button type="submit" class="btn btn-primary" id="m-iptv-submit">Synchroniser &amp; Enregistrer</button>
-        </div>
-      </form>
-    `, (box) => {
-      const typeSel = box.querySelector("#m-iptv-type");
-      const syncVis = () => {
-        const v = typeSel.value;
-        box.querySelector("#m-iptv-url-box").style.display = v === "m3u_url" ? "flex" : "none";
-        box.querySelector("#m-iptv-xtream-box").style.display = v === "xtream" ? "grid" : "none";
-        box.querySelector("#m-iptv-raw-box").style.display = v === "m3u_raw" ? "flex" : "none";
-      };
-      typeSel.onchange = syncVis;
-      syncVis();
-      box.querySelector("#m-iptv-cancel").onclick = closeModal;
-      box.querySelector("#iptv-modal-form").onsubmit = async (ev) => {
-        ev.preventDefault();
-        const btn = box.querySelector("#m-iptv-submit");
-        btn.disabled = true;
-        btn.textContent = "Synchronisation…";
-        const { ok, data } = await apiFetch("/api/admin?action=iptv_source_save", {
-          method: "POST",
-          body: {
-            id: existing?.id || "",
-            name: box.querySelector("#m-iptv-name").value.trim(),
-            type: typeSel.value,
-            url: box.querySelector("#m-iptv-url").value.trim(),
-            serverUrl: box.querySelector("#m-iptv-srv").value.trim(),
-            username: box.querySelector("#m-iptv-usr").value.trim(),
-            password: box.querySelector("#m-iptv-pwd").value,
-            m3uContent: box.querySelector("#m-iptv-raw").value,
-            durationHours: Number(box.querySelector("#m-iptv-hours").value || 0),
-            maxConnections: Number(box.querySelector("#m-iptv-conn").value || 1),
-            importScope: box.querySelector("#m-iptv-scope").value,
-            includeVod: box.querySelector("#m-iptv-vod").checked,
-            includeSeries: box.querySelector("#m-iptv-series").checked,
-            includeAdult: box.querySelector("#m-iptv-adult").checked,
-            categoryFilter: box.querySelector("#m-iptv-filter").value.trim(),
-            enabled: existing ? existing.enabled !== false : true,
-            resetTimer: true
-          }
-        });
-        if (!ok) {
-          btn.disabled = false;
-          btn.textContent = "Synchroniser & Enregistrer";
-          toast(data?.error || "Échec de l'enregistrement.", true);
-          return;
-        }
-        closeModal();
-        const st = data.source?.stats || {};
-        toast(`Source enregistrée (${fmtNum(st.totalChannels)} Live · ${fmtNum(st.totalVod)} Films · ${fmtNum(st.totalSeries)} Séries).`);
-        await renderProvidersView(document.getElementById("view-root"));
-      };
-    });
-  }
-
-  function openFullIndexProgressModal(src, onComplete) {
-    let abortIdx = false;
-    openModal(`Indexation 100% — ${src.slotLabel || src.name}`, `
-      <div style="display:flex;flex-direction:column;gap:14px;">
-        <p style="font-size:0.85rem;color:var(--text-soft);">Indexation par lots de toutes les catégories Live TV, Films VOD, Séries et Adultes +18 du serveur Xtream.</p>
-        <div style="height:10px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden;">
-          <div id="idx-bar" style="height:100%;width:4%;background:var(--accent);transition:width 220ms ease;"></div>
-        </div>
-        <div id="idx-status" class="mono" style="font-size:0.8rem;color:var(--text-soft);">Préparation des catégories…</div>
-        <div style="display:flex;justify-content:flex-end;">
-          <button type="button" class="btn btn-danger btn-sm" id="idx-stop-btn">Interrompre</button>
-        </div>
-      </div>
-    `, async (box) => {
-      const bar = box.querySelector("#idx-bar");
-      const statusEl = box.querySelector("#idx-status");
-      box.querySelector("#idx-stop-btn").onclick = () => { abortIdx = true; };
-
-      const kinds = ["live"];
-      if (src.includeVod !== false) kinds.push("vod");
-      if (src.includeSeries !== false) kinds.push("series");
-
-      for (let kIdx = 0; kIdx < kinds.length; kIdx++) {
-        const kind = kinds[kIdx];
-        let offset = 0;
-        const limit = kind === "vod" ? 30 : 45;
-        while (!abortIdx) {
-          const { ok, data } = await apiFetch("/api/admin?action=iptv_source_index_batch", {
-            method: "POST",
-            body: { id: src.id, kind, offset, limit }
-          });
-          if (!ok) {
-            toast(data?.error || "Erreur durant l'indexation.", true);
-            abortIdx = true;
-            break;
-          }
-          const tot = Math.max(1, Number(data.totalCategories || 1));
-          const cur = Math.min(tot, Number(data.nextOffset || tot));
-          const globalPct = Math.min(100, Math.round(((kIdx + cur / tot) / kinds.length) * 100));
-          bar.style.width = `${globalPct}%`;
-          const st = data.source?.stats || {};
-          statusEl.textContent = `[${kind.toUpperCase()} ${cur}/${tot} cat.] Live: ${fmtNum(st.totalChannels)} · Films: ${fmtNum(st.totalVod)} · Séries: ${fmtNum(st.totalSeries)} · +18: ${fmtNum((st.totalAdultLive || 0) + (st.totalAdultVod || 0))}`;
-          if (data.done) break;
-          offset = cur;
-        }
-      }
-      closeModal();
-      toast(abortIdx ? "Indexation interrompue (les lots récupérés sont conservés)." : "Catalogue Xtream indexé à 100% !");
-      if (typeof onComplete === "function") await onComplete();
-    });
-  }
-
-  async function renderProvidersView(root) {
-    if (hasPerm("providers:write")) {
-      document.getElementById("topbar-primary-slot").innerHTML =
-        `<button type="button" class="btn btn-primary btn-sm" id="top-add-iptv-btn">+ Ajouter une Source IPTV</button>`;
-      document.getElementById("top-add-iptv-btn").onclick = () => openIptvSourceModal(null);
-    }
-
-    const [provRes, tokRes, visRes] = await Promise.all([
-      apiFetch("/api/admin?action=providers_overview"),
-      apiFetch("/api/admin?action=moviebox_token"),
-      hasPerm("providers:read") ? apiFetch("/api/admin?action=vision_ai_status") : Promise.resolve({ ok: false })
-    ]);
-    const builtins = provRes.data?.builtins || [];
-    const customIptv = provRes.data?.customIptv || [];
-    state.cachedProviders = { builtins, customIptv };
-    const tok = tokRes.data?.tokenStatus || {};
-    const vis = visRes.data?.visionStatus || { configured: false, provider: "none" };
-
-    root.innerHTML = `
-      <div class="panel">
-        <div class="panel-head">
-          <div>
-            <strong class="panel-title">Sources IPTV Dynamiques (M3U 1, M3U 2, Xtream…)</strong>
-            <p style="font-size:0.8rem;color:var(--muted);">Modifiez les identifiants expirés, désactivez une ligne ou ajoutez un nouveau test 12h/30j en un clic.</p>
-          </div>
-          ${hasPerm("providers:write") ? `<button type="button" class="btn btn-sm" id="sync-all-iptv-btn">Tout Resynchroniser</button>` : ""}
-        </div>
-        <div class="panel-body">
-          ${customIptv.length === 0
-            ? `<div class="empty-state">Aucune source M3U externe enregistrée. Cliquez sur « + Ajouter une Source IPTV ».</div>`
-            : `<div class="providers-grid">
-                ${customIptv.map((src) => {
-                  const isOn = src.enabled !== false && src.status !== "expired";
-                  const badgeCls = src.status === "active" ? "badge-ok" : (src.status === "expired" ? "badge-danger" : "badge-warn");
-                  const badgeTxt = src.status === "active"
-                    ? `Actif · ${formatRemaining(src.remainingMs)}`
-                    : (src.status === "expired" ? "Expirée" : "Désactivée");
-                  const st = src.stats || {};
-                  const totalCats = (st.liveCategoriesCount || 0) + (st.vodCategoriesCount || 0) + (st.seriesCategoriesCount || 0);
-                  return `
-                    <div class="provider-card ${!isOn ? "disabled-card" : ""}">
-                      <div class="provider-card-top">
-                        <div>
-                          <span class="badge badge-info mono" style="margin-bottom:5px;">${esc(src.slotLabel)}</span>
-                          <div style="font-weight:700;font-size:0.95rem;">${esc(src.name)}</div>
-                          <div style="font-size:0.76rem;color:var(--muted);">Max ${src.maxConnections || 1} conn. · ${fmtNum(totalCats)} catégories</div>
-                        </div>
-                        <button type="button" class="switch ${src.enabled !== false ? "on" : ""}" data-iptv-switch="${esc(src.id)}" data-cur="${src.enabled !== false ? "1" : "0"}" aria-label="Activer ou désactiver ${esc(src.name)}">
-                          <span class="switch-knob"></span>
-                        </button>
-                      </div>
-                      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#0B0F14;padding:8px 10px;border-radius:9px;border:1px solid var(--border);font-size:0.76rem;">
-                        <div>📺 Live: <strong style="color:#F8FAFC;">${fmtNum(st.totalChannels)}</strong> <span style="color:var(--muted);">(${st.liveCategoriesCount || 0} cat.)</span></div>
-                        <div>🎬 Films: <strong style="color:#F8FAFC;">${fmtNum(st.totalVod)}</strong> <span style="color:var(--muted);">(${st.vodCategoriesCount || 0} cat.)</span></div>
-                        <div>🍿 Séries: <strong style="color:#F8FAFC;">${fmtNum(st.totalSeries)}</strong> <span style="color:var(--muted);">(${st.seriesCategoriesCount || 0} cat.)</span></div>
-                        <div>🔞 +18: <strong style="color:#FCA5A5;">${fmtNum(st.totalAdultLive)} TV · ${fmtNum(st.totalAdultVod)} VOD</strong></div>
-                      </div>
-                      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                        <span class="badge ${badgeCls}">${esc(badgeTxt)}</span>
-                        <span style="font-size:0.75rem;color:var(--muted);">Testées OK: <strong style="color:#4ADE80;">${fmtNum(st.onlineCount)}</strong> · Mortes: <strong style="color:#F87171;">${fmtNum(st.deadCount)}</strong></span>
-                      </div>
-                      ${src.username ? `<div class="mono" style="color:var(--text-soft);background:#0B0F14;padding:6px 9px;border-radius:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">User: ${esc(src.username)} · ${esc(src.serverUrl || "M3U")}</div>` : ""}
-                      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;">
-                        <button type="button" class="btn btn-sm" data-iptv-edit="${esc(src.id)}">Identifiants / MAJ</button>
-                        <button type="button" class="btn btn-primary btn-sm" data-iptv-fullidx="${esc(src.id)}">Index 100%</button>
-                        <button type="button" class="btn btn-ok btn-sm" data-iptv-ext="${esc(src.id)}">+12h</button>
-                        <button type="button" class="btn btn-sm" data-iptv-sync="${esc(src.id)}">Sync</button>
-                        <button type="button" class="btn btn-sm" data-iptv-channels="${esc(src.id)}">Explorer</button>
-                        <button type="button" class="btn btn-danger btn-sm" data-iptv-del="${esc(src.id)}" data-name="${esc(src.name)}">Suppr.</button>
-                      </div>
-                    </div>
-                  `;
-                }).join("")}
-              </div>`
-          }
-        </div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-head">
-          <div>
-            <strong class="panel-title">Fournisseurs Intégrés &amp; Addons (Vuma, EasyPlay, MoviBox, Adulte +18)</strong>
-            <p style="font-size:0.8rem;color:var(--muted);">Coupez ou réactivez n'importe quel fournisseur instantanément sur toute l'application client.</p>
-          </div>
-          ${hasPerm("secrets:write") ? `
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-sm" id="update-vision-key-btn">Clé Vision IA (${vis.configured ? esc(vis.provider.toUpperCase()) : "Non configurée"})</button>
-              <button type="button" class="btn btn-sm" id="update-vod-token-btn">Token VOD (${tok.daysRemaining ?? "—"}j)</button>
-            </div>
-          ` : ""}
-        </div>
-        <div class="panel-body">
-          <div class="providers-grid">
-            ${builtins.map((p) => `
-              <div class="provider-card ${!p.enabled ? "disabled-card" : ""}">
-                <div class="provider-card-top">
-                  <div>
-                    <span class="badge ${p.id === "adult_addon" ? "badge-danger" : "badge-neutral"}" style="margin-bottom:5px;">${esc(p.category)}</span>
-                    <div style="font-weight:700;font-size:0.95rem;">${esc(p.name)}</div>
-                  </div>
-                  <button type="button" class="switch ${p.enabled ? "on" : ""}" data-builtin-switch="${esc(p.id)}" data-cur="${p.enabled ? "1" : "0"}" aria-label="Basculer ${esc(p.name)}">
-                    <span class="switch-knob"></span>
-                  </button>
-                </div>
-                <p style="font-size:0.8rem;color:var(--muted);">${esc(p.description)}</p>
-                <div style="margin-top:auto;">
-                  <span class="badge ${p.enabled ? "badge-ok" : "badge-warn"}">${p.enabled ? "Actif côté clients" : "Désactivé globalement"}</span>
-                </div>
-              </div>
-            `).join("")}
-          </div>
-        </div>
-      </div>
-    `;
-
-    root.querySelector("#sync-all-iptv-btn")?.addEventListener("click", async () => {
-      toast("Resynchronisation de toutes les sources M3U…");
-      const { ok, data } = await apiFetch("/api/admin?action=iptv_source_sync", { method: "POST", body: { id: "all" } });
-      toast(ok ? `${data.syncedChannels || 0} chaînes synchronisées.` : "Erreur de synchronisation.", !ok);
-      await renderProvidersView(root);
-    });
-
-    root.querySelectorAll("[data-builtin-switch]").forEach((sw) => {
-      sw.onclick = async () => {
-        const id = sw.getAttribute("data-builtin-switch");
-        const nextOn = sw.getAttribute("data-cur") !== "1";
-        const { ok, data } = await apiFetch("/api/admin?action=provider_toggle", {
-          method: "POST",
-          body: { providerId: id, enabled: nextOn }
-        });
-        if (!ok) {
-          toast(data?.error || "Permission refusée.", true);
-          return;
-        }
-        toast(`Fournisseur ${nextOn ? "activé" : "désactivé"}.`);
-        await renderProvidersView(root);
-      };
-    });
-
-    root.querySelectorAll("[data-iptv-switch]").forEach((sw) => {
-      sw.onclick = async () => {
-        const id = sw.getAttribute("data-iptv-switch");
-        const nextOn = sw.getAttribute("data-cur") !== "1";
-        const { ok } = await apiFetch("/api/admin?action=iptv_source_toggle", {
-          method: "POST",
-          body: { id, enabled: nextOn }
-        });
-        if (ok) {
-          toast(`Source IPTV ${nextOn ? "activée" : "mise en pause"}.`);
-          await renderProvidersView(root);
-        }
-      };
-    });
-
-    root.querySelectorAll("[data-iptv-edit]").forEach((b) => {
+    bindRefreshScopeButtons(root, () => renderDashboardView(root));
+    bindHelpBubbles(root);
+    root.querySelector("#dash-server-details-btn")?.addEventListener("click", () => navigateTo("settings", { settingsSection: "overview" }));
+    root.querySelector("#dash-go-health-btn")?.addEventListener("click", () => navigateTo("settings", { settingsSection: "health" }));
+    root.querySelector("#dash-wake-btn")?.addEventListener("click", () => navigateTo("settings", { settingsSection: "health" }));
+    root.querySelector("#dash-go-sources-btn")?.addEventListener("click", () => navigateTo("settings", { settingsSection: "sources" }));
+    root.querySelectorAll("[data-go-route]").forEach((b) => { b.onclick = () => navigateTo(b.getAttribute("data-go-route")); });
+    root.querySelectorAll("[data-go-alert]").forEach((b) => {
       b.onclick = () => {
-        const src = customIptv.find((s) => s.id === b.getAttribute("data-iptv-edit"));
-        if (src) openIptvSourceModal(src);
+        const parts = b.getAttribute("data-go-alert").split(":");
+        navigateTo(parts[0] || "settings", { settingsSection: parts[1] || "overview" });
       };
     });
-
-    root.querySelectorAll("[data-iptv-fullidx]").forEach((b) => {
-      b.onclick = () => {
-        const src = customIptv.find((s) => s.id === b.getAttribute("data-iptv-fullidx"));
-        if (src) openFullIndexProgressModal(src, () => renderProvidersView(root));
-      };
-    });
-
-    root.querySelectorAll("[data-iptv-ext]").forEach((b) => {
+    root.querySelectorAll("[data-dash-sync]").forEach((b) => {
       b.onclick = async () => {
-        const id = b.getAttribute("data-iptv-ext");
-        const { ok } = await apiFetch("/api/admin?action=iptv_source_toggle", { method: "POST", body: { id, extendHours: 12 } });
-        if (ok) {
-          toast("Validité prolongée de +12 heures.");
-          await renderProvidersView(root);
-        }
+        b.disabled = true;
+        toast("Synchronisation de la source…");
+        const { ok, data } = await apiFetch("/api/admin?action=iptv_source_sync", { method: "POST", body: { id: b.getAttribute("data-dash-sync") } });
+        toast(ok ? `${fmtNum(data.syncedChannels)} chaînes synchronisées.` : "Erreur sync.", !ok);
+        await renderDashboardView(root);
       };
-    });
-
-    root.querySelectorAll("[data-iptv-sync]").forEach((b) => {
-      b.onclick = async () => {
-        toast("Synchronisation en cours…");
-        const { ok, data } = await apiFetch("/api/admin?action=iptv_source_sync", { method: "POST", body: { id: b.getAttribute("data-iptv-sync") } });
-        toast(ok ? `${data.syncedChannels || 0} chaînes synchronisées.` : "Erreur sync.", !ok);
-        await renderProvidersView(root);
-      };
-    });
-
-    root.querySelectorAll("[data-iptv-channels]").forEach((b) => {
-      b.onclick = () => {
-        state.catalogSubtab = "channels";
-        state.catalogFilter.provider = `iptv:${b.getAttribute("data-iptv-channels")}`;
-        state.catalogFilter.page = 1;
-        navigateTo("catalog");
-      };
-    });
-
-    root.querySelectorAll("[data-iptv-del]").forEach((b) => {
-      b.onclick = async () => {
-        const id = b.getAttribute("data-iptv-del");
-        const nm = b.getAttribute("data-name");
-        if (!confirm(`Supprimer la source IPTV « ${nm} » ?`)) return;
-        const { ok } = await apiFetch("/api/admin?action=iptv_source_delete", { method: "POST", body: { id } });
-        if (ok) {
-          toast("Source supprimée.");
-          await renderProvidersView(root);
-        }
-      };
-    });
-
-    root.querySelector("#update-vision-key-btn")?.addEventListener("click", () => {
-      openModal("Configurer la Clé API Vision IA (Recherche par Image)", `
-        <form id="vis-key-form" style="display:flex;flex-direction:column;gap:14px;">
-          <p style="font-size:0.82rem;color:var(--text-soft);">Permet aux utilisateurs d'envoyer une capture d'écran de film sans texte pour l'identifier instantanément (Gemini Flash ou OpenAI). La recherche par description/scène/Wikipedia fonctionne même sans clé.</p>
-          <label class="field">
-            Fournisseur IA
-            <select id="vis-prov">
-              <option value="gemini" ${vis.provider === "gemini" ? "selected" : ""}>Google Gemini Vision (Recommandé)</option>
-              <option value="openai" ${vis.provider === "openai" ? "selected" : ""}>OpenAI Vision (GPT-4o-mini)</option>
-            </select>
-          </label>
-          <label class="field">
-            Clé API secrète ${vis.configured ? `(actuelle : ${esc(vis.keyMasked)})` : ""}
-            <input type="password" id="vis-key-val" placeholder="AIza... ou sk-... (laisser vide pour désactiver)" autocomplete="off">
-          </label>
-          <label class="field">
-            Confirmation critique : tapez <strong class="mono" style="color:#F87171;">CONFIRM</strong>
-            <input type="text" id="vis-confirm" required placeholder="CONFIRM" autocomplete="off">
-          </label>
-          <button type="submit" class="btn btn-primary">Enregistrer la clé Vision</button>
-        </form>
-      `, (box) => {
-        box.querySelector("#vis-key-form").onsubmit = async (e) => {
-          e.preventDefault();
-          if (box.querySelector("#vis-confirm").value.trim() !== "CONFIRM") {
-            toast("Saisissez CONFIRM.", true);
-            return;
-          }
-          const { ok, data } = await apiFetch("/api/admin?action=vision_ai_save", {
-            method: "POST",
-            confirmCritical: true,
-            body: {
-              provider: box.querySelector("#vis-prov").value,
-              apiKey: box.querySelector("#vis-key-val").value.trim(),
-              confirmCritical: "CONFIRM"
-            }
-          });
-          if (ok) {
-            closeModal();
-            toast("Configuration Vision IA enregistrée.");
-            await renderProvidersView(root);
-          } else {
-            toast(data?.error || "Clé invalide.", true);
-          }
-        };
-      });
-    });
-
-    root.querySelector("#update-vod-token-btn")?.addEventListener("click", () => {
-      openModal("Renouveler le Token JWT MoviBox VOD", `
-        <form id="vod-tok-form" style="display:flex;flex-direction:column;gap:14px;">
-          <label class="field">
-            Nouveau jeton JWT (eyJ...)
-            <textarea id="vod-tok-val" rows="3" required placeholder="eyJhbGciOi..."></textarea>
-          </label>
-          <label class="field">
-            Confirmation critique : tapez <strong class="mono" style="color:#F87171;">CONFIRM</strong>
-            <input type="text" id="vod-tok-confirm" required placeholder="CONFIRM">
-          </label>
-          <button type="submit" class="btn btn-primary">Mettre à jour le Token</button>
-        </form>
-      `, (box) => {
-        box.querySelector("#vod-tok-form").onsubmit = async (e) => {
-          e.preventDefault();
-          if (box.querySelector("#vod-tok-confirm").value.trim() !== "CONFIRM") {
-            toast("Saisissez CONFIRM.", true);
-            return;
-          }
-          const { ok, data } = await apiFetch("/api/admin?action=moviebox_token_save", {
-            method: "POST",
-            confirmCritical: true,
-            body: { token: box.querySelector("#vod-tok-val").value.trim(), confirmCritical: "CONFIRM" }
-          });
-          if (ok) {
-            closeModal();
-            toast("Token VOD mis à jour.");
-            await renderProvidersView(root);
-          } else {
-            toast(data?.error || "Jeton invalide.", true);
-          }
-        };
-      });
     });
   }
 
-  // ==================== 3. CHANNELS & CATEGORIES VIEW ====================
-  async function ensureHlsScript() {
-    if (window.Hls) return true;
-    return new Promise((resolve) => {
-      const s = document.createElement("script");
-      s.src = "/hls-core.js";
-      s.onload = () => resolve(Boolean(window.Hls));
-      s.onerror = () => resolve(false);
-      document.head.appendChild(s);
-    });
-  }
-
-  async function openStreamPlayer(name, url) {
-    const backdrop = document.getElementById("player-backdrop");
-    const video = document.getElementById("admin-video");
-    const statusEl = document.getElementById("player-status");
-    document.getElementById("player-title").textContent = `Aperçu Direct · ${name}`;
-    backdrop.classList.add("open");
-    statusEl.textContent = "Connexion au flux…";
-
-    if (state.hlsPlayer) {
-      try { state.hlsPlayer.destroy(); } catch {}
-      state.hlsPlayer = null;
-    }
-    video.pause();
-    video.removeAttribute("src");
-    await ensureHlsScript();
-    if (window.Hls && window.Hls.isSupported()) {
-      const hls = new window.Hls({ lowLatencyMode: true });
-      state.hlsPlayer = hls;
-      hls.loadSource(url);
-      hls.attachMedia(video);
-      hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
-        statusEl.textContent = "Diffusion en direct active.";
-        video.play().catch(() => {});
-      });
-      hls.on(window.Hls.Events.ERROR, (_e, d) => {
-        if (d?.fatal) {
-          hls.destroy();
-          state.hlsPlayer = null;
-          video.src = url;
-          video.play().catch(() => {});
-        }
-      });
-    } else {
-      video.src = url;
-      video.play().catch(() => {});
-    }
-  }
-
-  async function renderCatalogView(root) {
+  // ==================== 2. CHANNELS DIRECTORY (MOSAÏQUE / LISTE REBEL IPTV) ====================
+  async function renderChannelsView(root) {
     const f = state.catalogFilter;
     const qs = new URLSearchParams({
       type: f.type || "live",
@@ -877,912 +652,536 @@
       page: String(f.page),
       perPage: String(f.perPage)
     });
-    const [dirRes, provRes, dupRes] = await Promise.all([
-      state.catalogSubtab === "duplicates"
-        ? Promise.resolve({ data: state.cachedDirectory })
-        : apiFetch(`/api/admin?action=channels_directory&${qs.toString()}`),
-      apiFetch("/api/admin?action=providers_overview"),
-      state.catalogSubtab === "duplicates"
-        ? apiFetch(`/api/admin?action=channel_duplicates&${new URLSearchParams({
-            provider: state.dupFilter.provider,
-            mode: state.dupFilter.mode,
-            q: state.dupFilter.q,
-            page: String(state.dupFilter.page),
-            perPage: String(state.dupFilter.perPage)
-          }).toString()}`)
-        : Promise.resolve({ data: null })
+
+    const [dirRes, provRes] = await Promise.all([
+      apiFetch(`/api/admin?action=channels_directory&${qs.toString()}`),
+      apiFetch("/api/admin?action=providers_overview")
     ]);
     const dir = dirRes.data || { channels: [], categories: [], page: 1, totalPages: 1, totalFiltered: 0, totalAll: 0 };
-    state.cachedDirectory = dir;
     const customIptv = provRes.data?.customIptv || [];
+    const onlineCount = (dir.channels || []).filter((c) => c.status === "online").length;
 
-    const buildProviderOptions = (sel) => [
-      `<option value="all" ${sel === "all" ? "selected" : ""}>Tous les fournisseurs</option>`,
-      ...customIptv.map((s) => `<option value="iptv:${esc(s.id)}" ${sel === `iptv:${s.id}` ? "selected" : ""}>${esc(s.slotLabel)} · ${esc(s.name)}</option>`),
-      `<option value="local" ${sel === "local" ? "selected" : ""}>Bouquets Locaux &amp; Canal+ Congo</option>`,
-      `<option value="easyplay" ${sel === "easyplay" ? "selected" : ""}>EasyPlay Live</option>`,
-      `<option value="adult" ${sel === "adult" ? "selected" : ""}>Addon Adulte +18</option>`
-    ].join("");
-    const providerOptions = buildProviderOptions(f.provider);
-
-    const categoryOptions = [
-      `<option value="all" ${f.category === "all" ? "selected" : ""}>Toutes les catégories (${fmtNum((dir.categories || []).length)})</option>`,
-      ...(dir.categories || []).slice(0, 600).map((c) =>
-        `<option value="${esc(c.key)}" ${f.category === c.key ? "selected" : ""}>${esc(c.displayLabel)} (${fmtNum(c.total)})</option>`
-      )
+    const providerOptions = [
+      `<option value="all" ${f.provider === "all" ? "selected" : ""}>Tous les fournisseurs</option>`,
+      ...customIptv.map((s) => `<option value="iptv:${esc(s.id)}" ${f.provider === `iptv:${s.id}` ? "selected" : ""}>${esc(s.slotLabel)} · ${esc(s.name)}</option>`),
+      `<option value="local" ${f.provider === "local" ? "selected" : ""}>Bouquets Locaux &amp; Canal+ Congo</option>`,
+      `<option value="easyplay" ${f.provider === "easyplay" ? "selected" : ""}>EasyPlay Live</option>`,
+      `<option value="adult" ${f.provider === "adult" ? "selected" : ""}>Addon Adulte +18</option>`
     ].join("");
 
-    let bodyHtml = "";
-    if (state.catalogSubtab === "channels") {
-      bodyHtml = `
-        <div class="panel">
-          <div class="filter-bar">
-            <input type="search" id="cat-q-input" value="${esc(f.q)}" placeholder="Rechercher chaîne, film VOD, série ou catégorie…">
-            <select id="cat-type-sel">
-              <option value="live" ${(f.type || "live") === "live" ? "selected" : ""}>📺 Chaînes Live TV</option>
-              <option value="vod" ${f.type === "vod" ? "selected" : ""}>🎬 Films VOD</option>
-              <option value="series" ${f.type === "series" ? "selected" : ""}>🍿 Séries</option>
-              <option value="adult" ${f.type === "adult" ? "selected" : ""}>🔞 Adultes +18 (Live &amp; VOD)</option>
-              <option value="all" ${f.type === "all" ? "selected" : ""}>🌍 Tout le catalogue</option>
-            </select>
-            <select id="cat-prov-sel">${providerOptions}</select>
-            <select id="cat-cat-sel">${categoryOptions}</select>
-            <select id="cat-status-sel">
-              <option value="all" ${f.status === "all" ? "selected" : ""}>Tous les statuts (${fmtNum(dir.totalAll || 0)})</option>
-              <option value="online" ${f.status === "online" ? "selected" : ""}>En ligne uniquement</option>
-              <option value="dead" ${f.status === "dead" ? "selected" : ""}>Hors ligne / Mortes</option>
-              <option value="disabled" ${f.status === "disabled" ? "selected" : ""}>Masquées</option>
-              <option value="untested" ${f.status === "untested" ? "selected" : ""}>Non testées</option>
-            </select>
+    const topCats = (dir.categories || []).slice(0, 18);
+
+    root.innerHTML = `
+      <div class="page-title-bar">
+        <div>
+          <h1>Chaînes</h1>
+          <div class="page-subline">${fmtNum(dir.totalFiltered)} résultats (${onlineCount} testées en ligne sur cette page) · ${fmtNum(dir.totalAll)} au total</div>
+        </div>
+        <div class="row-wrap">
+          <div class="segmented">
+            <button type="button" class="seg-btn ${state.channelViewMode === "mosaic" ? "active" : ""}" data-cmode="mosaic">${SVG.grid} Mosaïque</button>
+            <button type="button" class="seg-btn ${state.channelViewMode === "list" ? "active" : ""}" data-cmode="list">${SVG.list} Liste</button>
           </div>
+          ${hasPerm("catalog:write") ? `<button type="button" class="btn btn-pill" id="ch-edit-lineup-btn">${SVG.sliders} Modifier la liste des chaînes</button>` : ""}
+        </div>
+      </div>
+
+      <div class="card card-pad stack-sm">
+        <div class="filter-toolbar">
+          <input type="search" id="ch-q-inp" value="${esc(f.q)}" placeholder="Rechercher des chaînes, films, séries…">
+          <select id="ch-type-sel">
+            <option value="live" ${f.type === "live" ? "selected" : ""}>Chaînes Live TV</option>
+            <option value="vod" ${f.type === "vod" ? "selected" : ""}>Films VOD</option>
+            <option value="series" ${f.type === "series" ? "selected" : ""}>Séries</option>
+            <option value="adult" ${f.type === "adult" ? "selected" : ""}>Adultes +18</option>
+            <option value="all" ${f.type === "all" ? "selected" : ""}>Tout le catalogue</option>
+          </select>
+          <select id="ch-prov-sel">${providerOptions}</select>
+          <select id="ch-stat-sel">
+            <option value="all" ${f.status === "all" ? "selected" : ""}>Tous les états</option>
+            <option value="online" ${f.status === "online" ? "selected" : ""}>En ligne</option>
+            <option value="dead" ${f.status === "dead" ? "selected" : ""}>Hors ligne</option>
+            <option value="quarantined" ${f.status === "quarantined" ? "selected" : ""}>Au repos (quarantaine)</option>
+            <option value="untested" ${f.status === "untested" ? "selected" : ""}>Non testées</option>
+            <option value="disabled" ${f.status === "disabled" ? "selected" : ""}>Masquées</option>
+          </select>
+        </div>
+
+        <div class="cat-pills-row">
+          <button type="button" class="cat-pill ${f.category === "all" ? "active" : ""}" data-cpill="all">Tout</button>
+          ${topCats.map((c, idx) => `
+            <button type="button" class="cat-pill ${f.category === c.key ? "active" : ""}" data-cpill="${esc(c.key)}">
+              <span class="cat-dot" style="background:${CAT_DOT_COLORS[idx % CAT_DOT_COLORS.length]};"></span>
+              <span>${esc(c.displayLabel)}</span>
+            </button>
+          `).join("")}
+        </div>
+      </div>
+
+      ${state.channelViewMode === "mosaic" ? `
+        <div class="channels-mosaic">
+          ${(dir.channels || []).map((ch, idx) => {
+            const isOff = ch.status === "dead" || ch.status === "disabled" || ch.status === "quarantined";
+            const dotCls = ch.status === "online" ? "ok" : (ch.status === "quarantined" ? "warn" : "dead");
+            const statusText = ch.status === "online" ? "En ligne" : ch.status === "quarantined" ? "Au repos" : ch.status === "dead" ? "Hors ligne" : ch.status === "disabled" ? "Masquée" : "Prêt";
+            const dispNum = ch.channelNumber || ((dir.page - 1) * f.perPage + idx + 1);
+            return `
+              <article class="channel-card">
+                <div class="channel-banner ${isOff ? "offline" : ""}" data-open-ch="${esc(ch.id)}" data-ch-name="${esc(ch.name)}">
+                  <span class="ch-num-tag">${dispNum}</span>
+                  <span class="ch-prov-tag">${esc(String(ch.providerLabel || "").slice(0, 12))}</span>
+                  ${ch.logo ? `<img src="${esc(ch.logo)}" alt="" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='block';"><span class="channel-banner-fallback" style="display:none;">${esc(ch.name)}</span>` : `<span class="channel-banner-fallback">${esc(ch.name)}</span>`}
+                </div>
+                <div class="channel-card-body">
+                  <div class="ch-title-row" data-open-ch="${esc(ch.id)}" data-ch-name="${esc(ch.name)}" style="cursor:pointer;">
+                    <span>${esc(ch.name)}</span>
+                    <span class="status-dot ${dotCls}" title="${esc(statusText)}"></span>
+                  </div>
+                  <div class="ch-sub-line">${esc(ch.displayCategory)} · ${esc(statusText)}${ch.latencyMs ? ` (${ch.latencyMs}ms)` : ""}</div>
+                  ${ch.hasOverride ? `<div><span class="badge badge-info">Flux substitué</span></div>` : ""}
+                  <div class="ch-mini-progress"><span style="width:${ch.status === "online" ? "75%" : "0%"};"></span></div>
+                  <div class="ch-card-actions">
+                    <button type="button" class="btn btn-sm" style="flex:1;" data-ch-test="${esc(ch.id)}" data-src="${esc(ch.providerId)}" data-url="${esc(ch.url)}" data-name="${esc(ch.name)}" data-grp="${esc(ch.category)}">Tester</button>
+                    <button type="button" class="btn btn-outline-blue btn-sm" data-open-ch="${esc(ch.id)}" data-ch-name="${esc(ch.name)}">Fiche</button>
+                  </div>
+                </div>
+              </article>
+            `;
+          }).join("") || `<div class="card card-pad empty-state" style="grid-column:1/-1;">Aucune chaîne ne correspond à vos filtres.</div>`}
+        </div>
+      ` : `
+        <div class="card">
           <div class="table-scroll">
             <table>
-              <thead>
-                <tr>
-                  <th>Chaîne</th>
-                  <th>Catégorie</th>
-                  <th>Fournisseur</th>
-                  <th>Statut</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
+              <thead><tr><th>#</th><th>Chaîne</th><th>Catégorie</th><th>Fournisseur</th><th>État</th><th>Actions</th></tr></thead>
               <tbody>
-                ${(dir.channels || []).map((ch) => {
-                  const stBadge = ch.status === "online"
-                    ? `<span class="badge badge-ok">En ligne${ch.latencyMs ? ` · ${ch.latencyMs}ms` : ""}</span>`
-                    : ch.status === "dead"
-                      ? `<span class="badge badge-danger">Morte</span>`
-                      : ch.status === "disabled"
-                        ? `<span class="badge badge-warn">Masquée</span>`
-                        : `<span class="badge badge-neutral">Non testée</span>`;
+                ${(dir.channels || []).map((ch, idx) => {
+                  const dispNum = ch.channelNumber || ((dir.page - 1) * f.perPage + idx + 1);
+                  const badgeCls = ch.status === "online" ? "badge-ok" : ch.status === "dead" ? "badge-danger" : ch.status === "quarantined" || ch.status === "disabled" ? "badge-warn" : "badge-neutral";
                   return `
                     <tr>
+                      <td class="mono">${dispNum}</td>
                       <td>
-                        <strong>${esc(ch.name)}</strong>
-                        ${ch.isAdult ? ` <span class="badge badge-danger">+18</span>` : ""}
-                        ${ch.mediaKind === "vod" ? ` <span class="badge badge-neutral">FILM</span>` : (ch.mediaKind === "series" ? ` <span class="badge badge-neutral">SÉRIE</span>` : "")}
-                        <div class="mono" style="color:var(--muted);">${esc(ch.id)}</div>
+                        <button type="button" style="background:none;border:none;font-weight:700;text-align:left;color:var(--primary);" data-open-ch="${esc(ch.id)}" data-ch-name="${esc(ch.name)}">${esc(ch.name)}</button>
+                        ${ch.hasOverride ? `<span class="badge badge-info">Substitué</span>` : ""}
                       </td>
-                      <td>${esc(ch.displayCategory)}${!ch.categoryEnabled ? ` <span class="badge badge-warn">Cat. masquée</span>` : ""}</td>
-                      <td><span class="badge badge-info">${esc(ch.providerLabel)}</span></td>
-                      <td>${stBadge}<div style="font-size:0.73rem;color:var(--muted);margin-top:2px;">${esc(ch.reason || "")}</div></td>
+                      <td>${esc(ch.displayCategory)}</td>
+                      <td><span class="badge badge-neutral">${esc(ch.providerLabel)}</span></td>
+                      <td><span class="badge ${badgeCls}">${esc(ch.status)}</span> <small style="color:var(--muted);">${esc(ch.reason || "")}</small></td>
                       <td>
-                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                        <div class="row-wrap">
                           <button type="button" class="btn btn-sm" data-ch-test="${esc(ch.id)}" data-src="${esc(ch.providerId)}" data-url="${esc(ch.url)}" data-name="${esc(ch.name)}" data-grp="${esc(ch.category)}">Tester</button>
-                          <button type="button" class="btn btn-ok btn-sm" data-ch-play="${esc(ch.id)}" data-src="${esc(ch.providerId)}" data-url="${esc(ch.url)}" data-name="${esc(ch.name)}" data-grp="${esc(ch.category)}">Aperçu</button>
-                          ${ch.status === "disabled"
-                            ? `<button type="button" class="btn btn-sm" data-ch-act="restore" data-id="${esc(ch.id)}" data-name="${esc(ch.name)}" data-grp="${esc(ch.category)}">Restaurer</button>`
-                            : `<button type="button" class="btn btn-danger btn-sm" data-ch-act="delete" data-id="${esc(ch.id)}" data-name="${esc(ch.name)}" data-grp="${esc(ch.category)}">Masquer</button>`
-                          }
+                          <button type="button" class="btn btn-primary btn-sm" data-open-ch="${esc(ch.id)}" data-ch-name="${esc(ch.name)}">Ouvrir</button>
                         </div>
                       </td>
                     </tr>
                   `;
-                }).join("") || `<tr><td colspan="5" class="empty-state">Aucune chaîne ne correspond à ces filtres.</td></tr>`}
+                }).join("") || `<tr><td colspan="6" class="empty-state">Aucune chaîne trouvée.</td></tr>`}
               </tbody>
             </table>
           </div>
-          <div class="pagination-bar">
-            <span>${dir.totalFiltered || 0} chaîne(s) filtrée(s) — Page ${dir.page || 1} sur ${dir.totalPages || 1}</span>
-            <div style="display:flex;gap:8px;">
-              <button type="button" class="btn btn-sm" id="cat-prev-page" ${(dir.page || 1) <= 1 ? "disabled" : ""}>← Précédent</button>
-              <button type="button" class="btn btn-sm" id="cat-next-page" ${(dir.page || 1) >= (dir.totalPages || 1) ? "disabled" : ""}>Suivant →</button>
-            </div>
-          </div>
         </div>
-      `;
-    } else if (state.catalogSubtab === "categories") {
-      const cq = state.catSearch.toLowerCase();
-      const cats = (dir.categories || []).filter((c) => !cq || `${c.key} ${c.displayLabel} ${c.kind || ""} ${c.providers.join(" ")}`.toLowerCase().includes(cq));
-      const catPerPage = 60;
-      const totalCatPages = Math.max(1, Math.ceil(cats.length / catPerPage));
-      const safeCatPage = Math.max(1, Math.min(totalCatPages, state.catPage || 1));
-      const catSlice = cats.slice((safeCatPage - 1) * catPerPage, safeCatPage * catPerPage);
-      bodyHtml = `
-        <div class="panel">
-          <div class="panel-head">
-            <div>
-              <strong class="panel-title">Gestion des Catégories &amp; Bouquets (${fmtNum(cats.length)})</strong>
-              <p style="font-size:0.8rem;color:var(--muted);">Les 341 catégories Live, 140 catégories VOD et 96 catégories Séries sont pilotables ici.</p>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <select id="cat-manage-type" style="max-width:210px;">
-                <option value="all" ${f.type === "all" ? "selected" : ""}>Toutes (Live + VOD + Séries)</option>
-                <option value="live" ${(f.type || "live") === "live" ? "selected" : ""}>📺 Catégories Live TV</option>
-                <option value="vod" ${f.type === "vod" ? "selected" : ""}>🎬 Catégories Films VOD</option>
-                <option value="series" ${f.type === "series" ? "selected" : ""}>🍿 Catégories Séries</option>
-                <option value="adult" ${f.type === "adult" ? "selected" : ""}>🔞 Catégories Adultes +18</option>
-              </select>
-              <input type="search" id="cat-manage-search" value="${esc(state.catSearch)}" placeholder="Filtrer une catégorie…" style="max-width:240px;">
-            </div>
-          </div>
-          <div class="table-scroll">
-            <table>
-              <thead><tr><th>Nom affiché</th><th>Type</th><th>Fournisseur(s)</th><th>Éléments</th><th>Visibilité</th><th>Actions</th></tr></thead>
-              <tbody>
-                ${catSlice.map((cat) => `
-                  <tr>
-                    <td>
-                      <strong>${esc(cat.displayLabel)}</strong>
-                      ${cat.displayLabel !== cat.key ? `<div class="mono" style="color:var(--muted);">${esc(cat.key)}</div>` : ""}
-                    </td>
-                    <td>
-                      <span class="badge ${cat.isAdult ? "badge-danger" : "badge-info"}">${cat.isAdult ? "+18 " : ""}${esc((cat.kind || "live").toUpperCase())}</span>
-                    </td>
-                    <td>${cat.providers.slice(0, 2).map((p) => `<span class="badge badge-neutral" style="margin-right:4px;">${esc(p)}</span>`).join("")}</td>
-                    <td><strong>${cat.total > 0 ? fmtNum(cat.total) : "À la demande"}</strong></td>
-                    <td>
-                      <button type="button" class="switch ${cat.enabled ? "on" : ""}" data-cat-toggle="${esc(cat.key)}" data-cur="${cat.enabled ? "1" : "0"}" aria-label="Basculer catégorie ${esc(cat.displayLabel)}">
-                        <span class="switch-knob"></span>
-                      </button>
-                    </td>
-                    <td>
-                      <div style="display:flex;gap:6px;">
-                        <button type="button" class="btn btn-sm" data-cat-rename="${esc(cat.key)}" data-label="${esc(cat.displayLabel)}">Renommer</button>
-                        <button type="button" class="btn btn-sm" data-cat-view="${esc(cat.key)}" data-cat-kind="${esc(cat.kind || "live")}">Charger &amp; Voir</button>
-                      </div>
-                    </td>
-                  </tr>
-                `).join("") || `<tr><td colspan="6" class="empty-state">Aucune catégorie trouvée.</td></tr>`}
-              </tbody>
-            </table>
-          </div>
-          <div class="pagination-bar">
-            <span>${fmtNum(cats.length)} catégorie(s) — Page ${safeCatPage} sur ${totalCatPages}</span>
-            <div style="display:flex;gap:8px;">
-              <button type="button" class="btn btn-sm" id="cat-list-prev" ${safeCatPage <= 1 ? "disabled" : ""}>← Précédent</button>
-              <button type="button" class="btn btn-sm" id="cat-list-next" ${safeCatPage >= totalCatPages ? "disabled" : ""}>Suivant →</button>
-            </div>
-          </div>
-        </div>
-      `;
-    } else if (state.catalogSubtab === "duplicates") {
-      const df = state.dupFilter;
-      const dups = dupRes?.data || { groups: [], totalChannelsChecked: 0, totalDuplicateGroups: 0, totalDuplicateCopies: 0, totalDeadInDuplicates: 0, page: 1, totalPages: 1 };
-      const groups = dups.groups || [];
-      bodyHtml = `
-        <div class="panel">
-          <div class="panel-head">
-            <div>
-              <strong class="panel-title">Scanner &amp; Testeur de Chaînes Doubles / Mortes</strong>
-              <p style="font-size:0.8rem;color:var(--muted);">Repère automatiquement les chaînes en double, permet de <strong>tester chaque flux en direct</strong> avant de masquer ou supprimer, et protège toujours au moins une copie fonctionnelle.</p>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-primary btn-sm" id="dup-test-page-btn">Tester toute la page avant nettoyage</button>
-              <button type="button" class="btn btn-danger btn-sm" id="dup-clean-dead-page-btn">Nettoyer les doublons morts testés</button>
-            </div>
-          </div>
+      `}
 
-          <div class="filter-bar">
-            <input type="search" id="dup-q-input" value="${esc(df.q)}" placeholder="Filtrer un doublon (Canal+, beIN, TF1, Congo)…">
-            <select id="dup-prov-sel">${buildProviderOptions(df.provider)}</select>
-            <select id="dup-mode-sel">
-              <option value="all" ${df.mode === "all" ? "selected" : ""}>Tous les groupes en double (${fmtNum(dups.totalDuplicateGroups || 0)})</option>
-              <option value="dead_dups" ${df.mode === "dead_dups" ? "selected" : ""}>Doublons contenant des chaînes mortes (${fmtNum(dups.totalDeadInDuplicates || 0)})</option>
-              <option value="with_disabled" ${df.mode === "with_disabled" ? "selected" : ""}>Inclure déjà masquées</option>
-            </select>
+      <div class="card">
+        <div class="pagination-bar">
+          <span>${fmtNum(dir.totalFiltered)} chaîne(s) · Page ${dir.page || 1} sur ${dir.totalPages || 1}</span>
+          <div class="row-wrap">
+            <button type="button" class="btn btn-sm" id="ch-prev" ${(dir.page || 1) <= 1 ? "disabled" : ""}>← Précédent</button>
+            <button type="button" class="btn btn-sm" id="ch-next" ${(dir.page || 1) >= (dir.totalPages || 1) ? "disabled" : ""}>Suivant →</button>
           </div>
-
-          <div id="dup-progress-box" style="display:none;margin:0 16px 12px;background:#0B0F14;padding:12px 14px;border-radius:12px;border:1px solid var(--border);">
-            <div style="height:8px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden;">
-              <div id="dup-bar" style="height:100%;width:0%;background:var(--accent);transition:width 180ms ease;"></div>
-            </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;">
-              <span id="dup-text" style="font-size:0.8rem;color:var(--text-soft);">Test en cours…</span>
-              <button type="button" class="btn btn-danger btn-sm" id="dup-stop-btn">Arrêter</button>
-            </div>
-          </div>
-
-          <div class="panel-body" style="display:flex;flex-direction:column;gap:12px;">
-            <div style="font-size:0.8rem;color:var(--muted);">
-              Analyse sur <strong>${fmtNum(dups.totalChannelsChecked || 0)}</strong> chaînes : <strong style="color:#F8FAFC;">${fmtNum(dups.totalDuplicateGroups || 0)}</strong> groupes en double (<strong style="color:#FBBF24;">${fmtNum(dups.totalDuplicateCopies || 0)}</strong> copies · <strong style="color:#F87171;">${fmtNum(dups.totalDeadInDuplicates || 0)}</strong> déjà détectées mortes)
-            </div>
-            ${groups.map((grp, gIdx) => `
-              <div style="border:1px solid var(--border);border-radius:12px;background:#0B0F14;overflow:hidden;">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:rgba(255,255,255,0.025);border-bottom:1px solid var(--border);flex-wrap:wrap;">
-                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                    <strong>${esc(grp.canonicalName)}</strong>
-                    <span class="badge badge-warn">${grp.count} exemplaires</span>
-                    ${grp.onlineCount > 0 ? `<span class="badge badge-ok">${grp.onlineCount} en ligne</span>` : ""}
-                    ${grp.deadCount > 0 ? `<span class="badge badge-danger">${grp.deadCount} morte(s)</span>` : ""}
-                  </div>
-                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                    <button type="button" class="btn btn-sm" data-dup-test-grp="${gIdx}">Tester toutes les copies</button>
-                    <button type="button" class="btn btn-ok btn-sm" data-dup-keep-best="${gIdx}" data-hard="0">Garder la meilleure &amp; masquer</button>
-                    <button type="button" class="btn btn-danger btn-sm" data-dup-keep-best="${gIdx}" data-hard="1">Garder la meilleure &amp; supprimer</button>
-                  </div>
-                </div>
-                <div class="table-scroll">
-                  <table>
-                    <thead><tr><th>Nom exact</th><th>Catégorie / Source</th><th>Statut flux</th><th>Actions avant nettoyage</th></tr></thead>
-                    <tbody>
-                      ${(grp.items || []).map((it) => {
-                        const isBest = it.id === grp.recommendedKeepId;
-                        const stBadge = it.status === "online"
-                          ? `<span class="badge badge-ok">En ligne${it.latencyMs ? ` · ${it.latencyMs}ms` : ""}</span>`
-                          : it.status === "dead"
-                            ? `<span class="badge badge-danger">Morte</span>`
-                            : it.status === "disabled"
-                              ? `<span class="badge badge-warn">Masquée</span>`
-                              : `<span class="badge badge-neutral">Non testée</span>`;
-                        return `
-                          <tr>
-                            <td>
-                              <strong>${esc(it.name)}</strong>
-                              ${isBest ? ` <span class="badge badge-info">Recommandée</span>` : ""}
-                              <div class="mono" style="color:var(--muted);">${esc(it.id)}</div>
-                            </td>
-                            <td>
-                              <div>${esc(it.group)}</div>
-                              <span class="badge badge-neutral">${esc(it.providerLabel)}</span>
-                            </td>
-                            <td>${stBadge}<div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">${esc(it.reason)}</div></td>
-                            <td>
-                              <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                                <button type="button" class="btn btn-sm" data-ch-test="${esc(it.id)}" data-src="${esc(it.providerId)}" data-url="${esc(it.url)}" data-name="${esc(it.name)}" data-grp="${esc(it.group)}">Tester</button>
-                                <button type="button" class="btn btn-ok btn-sm" data-ch-play="${esc(it.id)}" data-src="${esc(it.providerId)}" data-url="${esc(it.url)}" data-name="${esc(it.name)}" data-grp="${esc(it.group)}">Aperçu</button>
-                                <button type="button" class="btn btn-sm" data-ch-act="delete" data-id="${esc(it.id)}" data-name="${esc(it.name)}" data-grp="${esc(it.group)}">Masquer</button>
-                                <button type="button" class="btn btn-danger btn-sm" data-ch-harddel="${esc(it.id)}" data-name="${esc(it.name)}">Supprimer</button>
-                              </div>
-                            </td>
-                          </tr>
-                        `;
-                      }).join("")}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            `).join("") || `<div class="empty-state">Aucun doublon détecté avec ces filtres.</div>`}
-          </div>
-
-          <div class="pagination-bar">
-            <span>Page ${dups.page || 1} sur ${dups.totalPages || 1}</span>
-            <div style="display:flex;gap:8px;">
-              <button type="button" class="btn btn-sm" id="dup-prev-page" ${(dups.page || 1) <= 1 ? "disabled" : ""}>← Précédent</button>
-              <button type="button" class="btn btn-sm" id="dup-next-page" ${(dups.page || 1) >= (dups.totalPages || 1) ? "disabled" : ""}>Suivant →</button>
-            </div>
-          </div>
-        </div>
-      `;
-    } else {
-      bodyHtml = `
-        <div class="panel">
-          <div class="panel-head">
-            <div>
-              <strong class="panel-title">Testeur Automatique de Flux &amp; Nettoyage des Chaînes Mortes</strong>
-              <p style="font-size:0.8rem;color:var(--muted);">Les lignes IPTV à 1 connexion sont scannées séquentiellement pour éviter tout blocage fournisseur.</p>
-            </div>
-          </div>
-          <div class="panel-body" style="display:flex;flex-direction:column;gap:16px;">
-            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-              <select id="scan-source-sel" style="max-width:310px;">
-                ${customIptv.map((s) => `<option value="iptv:${esc(s.id)}">${esc(s.slotLabel)} · ${esc(s.name)} (${s.stats?.totalChannels || 0} ch.)</option>`).join("")}
-                <option value="custom_iptv">Toutes les sources M3U ajoutées</option>
-                <option value="local">Bouquets Canal+ Congo &amp; Locales</option>
-                <option value="easyplay">EasyPlay Live</option>
-                <option value="adult">Addon Adulte +18</option>
-                <option value="all">Toutes les sources</option>
-              </select>
-              <label style="display:inline-flex;align-items:center;gap:8px;font-size:0.84rem;cursor:pointer;">
-                <input type="checkbox" id="scan-autodelete" style="width:16px;height:16px;accent-color:var(--accent);">
-                <span>Masquer automatiquement les chaînes mortes détectées</span>
-              </label>
-              <button type="button" class="btn btn-primary" id="start-scan-btn">Lancer le Test Automatique</button>
-              <button type="button" class="btn btn-danger" id="stop-scan-btn" style="display:none;">Arrêter</button>
-            </div>
-
-            <div id="scan-progress-box" style="display:none;background:#0B0F14;padding:14px;border-radius:12px;border:1px solid var(--border);">
-              <div style="height:8px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden;">
-                <div id="scan-bar" style="height:100%;width:0%;background:var(--accent);transition:width 200ms ease;"></div>
-              </div>
-              <div id="scan-text" style="font-size:0.82rem;color:var(--text-soft);margin-top:8px;">Initialisation…</div>
-            </div>
-
-            <div style="display:flex;gap:10px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border);">
-              <button type="button" class="btn btn-danger" id="clean-all-dead-btn">Nettoyer toutes les chaînes mortes détectées</button>
-              <button type="button" class="btn" id="restore-all-ch-btn">Restaurer toutes les chaînes masquées</button>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    root.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-        <div class="subtabs">
-          <button type="button" class="subtab-btn ${state.catalogSubtab === "channels" ? "active" : ""}" data-csub="channels">Catalogue des Chaînes</button>
-          <button type="button" class="subtab-btn ${state.catalogSubtab === "categories" ? "active" : ""}" data-csub="categories">Gestion des Catégories</button>
-          <button type="button" class="subtab-btn ${state.catalogSubtab === "duplicates" ? "active" : ""}" data-csub="duplicates">Doublons &amp; Nettoyage</button>
-          <button type="button" class="subtab-btn ${state.catalogSubtab === "scanner" ? "active" : ""}" data-csub="scanner">Testeur &amp; Nettoyage Flux</button>
         </div>
       </div>
-      ${bodyHtml}
     `;
 
-    root.querySelectorAll("[data-csub]").forEach((b) => {
-      b.onclick = () => {
-        state.catalogSubtab = b.getAttribute("data-csub");
-        renderCatalogView(root);
-      };
+    root.querySelectorAll("[data-cmode]").forEach((b) => {
+      b.onclick = () => { state.channelViewMode = b.getAttribute("data-cmode"); renderChannelsView(root); };
     });
+    root.querySelector("#ch-edit-lineup-btn")?.addEventListener("click", () => navigateTo("settings", { settingsSection: "lineup" }));
+    root.querySelector("#ch-q-inp").onchange = (e) => { f.q = e.target.value; f.page = 1; renderChannelsView(root); };
+    root.querySelector("#ch-type-sel").onchange = (e) => { f.type = e.target.value; f.category = "all"; f.page = 1; renderChannelsView(root); };
+    root.querySelector("#ch-prov-sel").onchange = (e) => { f.provider = e.target.value; f.category = "all"; f.page = 1; renderChannelsView(root); };
+    root.querySelector("#ch-stat-sel").onchange = (e) => { f.status = e.target.value; f.page = 1; renderChannelsView(root); };
+    root.querySelectorAll("[data-cpill]").forEach((b) => {
+      b.onclick = () => { f.category = b.getAttribute("data-cpill"); f.page = 1; renderChannelsView(root); };
+    });
+    root.querySelector("#ch-prev").onclick = () => { if (f.page > 1) { f.page--; renderChannelsView(root); } };
+    root.querySelector("#ch-next").onclick = () => { if (f.page < dir.totalPages) { f.page++; renderChannelsView(root); } };
 
-    const qInp = root.querySelector("#cat-q-input");
-    if (qInp) {
-      let tId = null;
-      qInp.oninput = () => {
-        clearTimeout(tId);
-        tId = setTimeout(() => {
-          state.catalogFilter.q = qInp.value;
-          state.catalogFilter.page = 1;
-          renderCatalogView(root);
-        }, 320);
-      };
-    }
-    root.querySelector("#cat-type-sel")?.addEventListener("change", (e) => {
-      state.catalogFilter.type = e.target.value;
-      state.catalogFilter.category = "all";
-      state.catalogFilter.page = 1;
-      renderCatalogView(root);
-    });
-    root.querySelector("#cat-prov-sel")?.addEventListener("change", (e) => {
-      state.catalogFilter.provider = e.target.value;
-      state.catalogFilter.page = 1;
-      renderCatalogView(root);
-    });
-    root.querySelector("#cat-cat-sel")?.addEventListener("change", (e) => {
-      state.catalogFilter.category = e.target.value;
-      state.catalogFilter.page = 1;
-      renderCatalogView(root);
-    });
-    root.querySelector("#cat-status-sel")?.addEventListener("change", (e) => {
-      state.catalogFilter.status = e.target.value;
-      state.catalogFilter.page = 1;
-      renderCatalogView(root);
-    });
-    root.querySelector("#cat-prev-page")?.addEventListener("click", () => {
-      if (state.catalogFilter.page > 1) {
-        state.catalogFilter.page -= 1;
-        renderCatalogView(root);
-      }
-    });
-    root.querySelector("#cat-next-page")?.addEventListener("click", () => {
-      if (state.catalogFilter.page < (dir.totalPages || 1)) {
-        state.catalogFilter.page += 1;
-        renderCatalogView(root);
-      }
-    });
-
-    const probeOne = async (btn, openVideo) => {
-      const name = btn.getAttribute("data-name");
-      toast(`Test du flux « ${name} »…`);
-      const { ok, data } = await apiFetch("/api/admin?action=channel_test_single", {
-        method: "POST",
-        body: {
-          id: btn.getAttribute("data-ch-test") || btn.getAttribute("data-ch-play"),
-          source: btn.getAttribute("data-src"),
-          url: btn.getAttribute("data-url"),
-          name,
-          group: btn.getAttribute("data-grp")
-        }
+    root.querySelectorAll("[data-open-ch]").forEach((el) => {
+      el.onclick = () => navigateTo("channel_detail", {
+        channelId: el.getAttribute("data-open-ch"),
+        channelName: el.getAttribute("data-ch-name") || ""
       });
-      if (ok && data?.ok) {
-        toast(`${name} : En ligne (${data.latencyMs}ms)`);
-        if (openVideo && data.playPreviewUrl) openStreamPlayer(name, data.playPreviewUrl);
-      } else if (state.catalogSubtab === "duplicates") {
-      const df = state.dupFilter;
-      const dups = dupRes?.data || { groups: [], totalChannelsChecked: 0, totalDuplicateGroups: 0, totalDuplicateCopies: 0, totalDeadInDuplicates: 0, page: 1, totalPages: 1 };
-      const groups = dups.groups || [];
-      bodyHtml = `
-        <div class="panel">
-          <div class="panel-head">
-            <div>
-              <strong class="panel-title">Scanner &amp; Testeur de Chaînes Doubles / Mortes</strong>
-              <p style="font-size:0.8rem;color:var(--muted);">Repère automatiquement les chaînes en double, permet de <strong>tester chaque flux en direct</strong> avant de masquer ou supprimer, et protège toujours au moins une copie fonctionnelle.</p>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-primary btn-sm" id="dup-test-page-btn">Tester toute la page avant nettoyage</button>
-              <button type="button" class="btn btn-danger btn-sm" id="dup-clean-dead-page-btn">Nettoyer les doublons morts testés</button>
-            </div>
-          </div>
+    });
 
-          <div class="filter-bar">
-            <input type="search" id="dup-q-input" value="${esc(df.q)}" placeholder="Filtrer un doublon (Canal+, beIN, TF1, Congo)…">
-            <select id="dup-prov-sel">${buildProviderOptions(df.provider)}</select>
-            <select id="dup-mode-sel">
-              <option value="all" ${df.mode === "all" ? "selected" : ""}>Tous les groupes en double (${fmtNum(dups.totalDuplicateGroups || 0)})</option>
-              <option value="dead_dups" ${df.mode === "dead_dups" ? "selected" : ""}>Doublons contenant des chaînes mortes (${fmtNum(dups.totalDeadInDuplicates || 0)})</option>
-              <option value="with_disabled" ${df.mode === "with_disabled" ? "selected" : ""}>Inclure déjà masquées</option>
-            </select>
-          </div>
-
-          <div id="dup-progress-box" style="display:none;margin:0 16px 12px;background:#0B0F14;padding:12px 14px;border-radius:12px;border:1px solid var(--border);">
-            <div style="height:8px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden;">
-              <div id="dup-bar" style="height:100%;width:0%;background:var(--accent);transition:width 180ms ease;"></div>
-            </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;">
-              <span id="dup-text" style="font-size:0.8rem;color:var(--text-soft);">Test en cours…</span>
-              <button type="button" class="btn btn-danger btn-sm" id="dup-stop-btn">Arrêter</button>
-            </div>
-          </div>
-
-          <div class="panel-body" style="display:flex;flex-direction:column;gap:12px;">
-            <div style="font-size:0.8rem;color:var(--muted);">
-              Analyse sur <strong>${fmtNum(dups.totalChannelsChecked || 0)}</strong> chaînes : <strong style="color:#F8FAFC;">${fmtNum(dups.totalDuplicateGroups || 0)}</strong> groupes en double (<strong style="color:#FBBF24;">${fmtNum(dups.totalDuplicateCopies || 0)}</strong> copies · <strong style="color:#F87171;">${fmtNum(dups.totalDeadInDuplicates || 0)}</strong> déjà détectées mortes)
-            </div>
-            ${groups.map((grp, gIdx) => `
-              <div style="border:1px solid var(--border);border-radius:12px;background:#0B0F14;overflow:hidden;">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:rgba(255,255,255,0.025);border-bottom:1px solid var(--border);flex-wrap:wrap;">
-                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                    <strong>${esc(grp.canonicalName)}</strong>
-                    <span class="badge badge-warn">${grp.count} exemplaires</span>
-                    ${grp.onlineCount > 0 ? `<span class="badge badge-ok">${grp.onlineCount} en ligne</span>` : ""}
-                    ${grp.deadCount > 0 ? `<span class="badge badge-danger">${grp.deadCount} morte(s)</span>` : ""}
-                  </div>
-                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                    <button type="button" class="btn btn-sm" data-dup-test-grp="${gIdx}">Tester toutes les copies</button>
-                    <button type="button" class="btn btn-ok btn-sm" data-dup-keep-best="${gIdx}" data-hard="0">Garder la meilleure &amp; masquer</button>
-                    <button type="button" class="btn btn-danger btn-sm" data-dup-keep-best="${gIdx}" data-hard="1">Garder la meilleure &amp; supprimer</button>
-                  </div>
-                </div>
-                <div class="table-scroll">
-                  <table>
-                    <thead><tr><th>Nom exact</th><th>Catégorie / Source</th><th>Statut flux</th><th>Actions avant nettoyage</th></tr></thead>
-                    <tbody>
-                      ${(grp.items || []).map((it) => {
-                        const isBest = it.id === grp.recommendedKeepId;
-                        const stBadge = it.status === "online"
-                          ? `<span class="badge badge-ok">En ligne${it.latencyMs ? ` · ${it.latencyMs}ms` : ""}</span>`
-                          : it.status === "dead"
-                            ? `<span class="badge badge-danger">Morte</span>`
-                            : it.status === "disabled"
-                              ? `<span class="badge badge-warn">Masquée</span>`
-                              : `<span class="badge badge-neutral">Non testée</span>`;
-                        return `
-                          <tr>
-                            <td>
-                              <strong>${esc(it.name)}</strong>
-                              ${isBest ? ` <span class="badge badge-info">Recommandée</span>` : ""}
-                              <div class="mono" style="color:var(--muted);">${esc(it.id)}</div>
-                            </td>
-                            <td>
-                              <div>${esc(it.group)}</div>
-                              <span class="badge badge-neutral">${esc(it.providerLabel)}</span>
-                            </td>
-                            <td>${stBadge}<div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">${esc(it.reason)}</div></td>
-                            <td>
-                              <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                                <button type="button" class="btn btn-sm" data-ch-test="${esc(it.id)}" data-src="${esc(it.providerId)}" data-url="${esc(it.url)}" data-name="${esc(it.name)}" data-grp="${esc(it.group)}">Tester</button>
-                                <button type="button" class="btn btn-ok btn-sm" data-ch-play="${esc(it.id)}" data-src="${esc(it.providerId)}" data-url="${esc(it.url)}" data-name="${esc(it.name)}" data-grp="${esc(it.group)}">Aperçu</button>
-                                <button type="button" class="btn btn-sm" data-ch-act="delete" data-id="${esc(it.id)}" data-name="${esc(it.name)}" data-grp="${esc(it.group)}">Masquer</button>
-                                <button type="button" class="btn btn-danger btn-sm" data-ch-harddel="${esc(it.id)}" data-name="${esc(it.name)}">Supprimer</button>
-                              </div>
-                            </td>
-                          </tr>
-                        `;
-                      }).join("")}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            `).join("") || `<div class="empty-state">Aucun doublon détecté avec ces filtres.</div>`}
-          </div>
-
-          <div class="pagination-bar">
-            <span>Page ${dups.page || 1} sur ${dups.totalPages || 1}</span>
-            <div style="display:flex;gap:8px;">
-              <button type="button" class="btn btn-sm" id="dup-prev-page" ${(dups.page || 1) <= 1 ? "disabled" : ""}>← Précédent</button>
-              <button type="button" class="btn btn-sm" id="dup-next-page" ${(dups.page || 1) >= (dups.totalPages || 1) ? "disabled" : ""}>Suivant →</button>
-            </div>
-          </div>
-        </div>
-      `;
-    } else {
-        toast(`${name} : Hors ligne (${data?.reason || "Flux mort"})`, true);
-      }
-      await renderCatalogView(root);
-    };
-
-    root.querySelectorAll("[data-ch-test]").forEach((b) => { b.onclick = () => probeOne(b, false); });
-    root.querySelectorAll("[data-ch-play]").forEach((b) => { b.onclick = () => probeOne(b, true); });
-    root.querySelectorAll("[data-ch-act]").forEach((b) => {
+    root.querySelectorAll("[data-ch-test]").forEach((b) => {
       b.onclick = async () => {
-        const mode = b.getAttribute("data-ch-act");
-        const { ok } = await apiFetch("/api/admin?action=channel_health_action", {
+        b.disabled = true;
+        b.textContent = "…";
+        const { data } = await apiFetch("/api/admin?action=channel_test_single", {
           method: "POST",
           body: {
-            mode,
-            id: b.getAttribute("data-id"),
+            id: b.getAttribute("data-ch-test"),
+            source: b.getAttribute("data-src"),
+            url: b.getAttribute("data-url"),
             name: b.getAttribute("data-name"),
             group: b.getAttribute("data-grp")
           }
         });
-        if (ok) {
-          toast(mode === "delete" ? "Chaîne masquée." : "Chaîne restaurée.");
-          await renderCatalogView(root);
-        }
+        toast(`${b.getAttribute("data-name")} : ${data?.reason || "Test terminé"}`, !data?.ok);
+        await renderChannelsView(root);
       };
-    });
-
-    root.querySelectorAll("[data-ch-harddel]").forEach((b) => {
-      b.onclick = async () => {
-        const nm = b.getAttribute("data-name") || "cette chaîne";
-        if (!confirm(`Supprimer définitivement « ${nm} » du cache et de l'affichage client ?`)) return;
-        const { ok } = await apiFetch("/api/admin?action=channel_health_action", {
-          method: "POST",
-          body: { mode: "hard_delete", id: b.getAttribute("data-ch-harddel"), name: nm }
-        });
-        if (ok) {
-          toast(`« ${nm} » supprimée.`);
-          await renderCatalogView(root);
-        }
-      };
-    });
-
-    if (state.catalogSubtab === "duplicates") {
-      const dupsGroups = dupRes?.data?.groups || [];
-      const dupQ = root.querySelector("#dup-q-input");
-      if (dupQ) {
-        let tDup = null;
-        dupQ.oninput = () => {
-          clearTimeout(tDup);
-          tDup = setTimeout(() => {
-            state.dupFilter.q = dupQ.value;
-            state.dupFilter.page = 1;
-            renderCatalogView(root);
-          }, 340);
-        };
-      }
-      root.querySelector("#dup-prov-sel")?.addEventListener("change", (e) => {
-        state.dupFilter.provider = e.target.value;
-        state.dupFilter.page = 1;
-        renderCatalogView(root);
-      });
-      root.querySelector("#dup-mode-sel")?.addEventListener("change", (e) => {
-        state.dupFilter.mode = e.target.value;
-        state.dupFilter.page = 1;
-        renderCatalogView(root);
-      });
-      root.querySelector("#dup-prev-page")?.addEventListener("click", () => {
-        if (state.dupFilter.page > 1) {
-          state.dupFilter.page -= 1;
-          renderCatalogView(root);
-        }
-      });
-      root.querySelector("#dup-next-page")?.addEventListener("click", () => {
-        state.dupFilter.page += 1;
-        renderCatalogView(root);
-      });
-
-      const runDuplicateItemsTest = async (itemsToTest) => {
-        const box = root.querySelector("#dup-progress-box");
-        const bar = root.querySelector("#dup-bar");
-        const txt = root.querySelector("#dup-text");
-        const stopBtn = root.querySelector("#dup-stop-btn");
-        state.dupAbort = false;
-        if (box) box.style.display = "block";
-        if (stopBtn) stopBtn.onclick = () => { state.dupAbort = true; };
-
-        let doneCnt = 0;
-        let okCnt = 0;
-        let deadCnt = 0;
-        for (let i = 0; i < itemsToTest.length; i += 6) {
-          if (state.dupAbort) break;
-          const batch = itemsToTest.slice(i, i + 6);
-          const { ok, data } = await apiFetch("/api/admin?action=channel_duplicates_test", {
-            method: "POST",
-            body: { items: batch }
-          });
-          if (ok && Array.isArray(data?.results)) {
-            for (const r of data.results) {
-              doneCnt++;
-              if (r.status === "online") okCnt++;
-              else deadCnt++;
-            }
-          } else {
-            doneCnt += batch.length;
-          }
-          const pct = Math.min(100, Math.round((doneCnt / Math.max(1, itemsToTest.length)) * 100));
-          if (bar) bar.style.width = `${pct}%`;
-          if (txt) txt.textContent = `Testé ${doneCnt} / ${itemsToTest.length} — ${okCnt} en ligne · ${deadCnt} morte(s)`;
-        }
-        toast(state.dupAbort ? "Test interrompu." : `Test terminé : ${okCnt} en ligne, ${deadCnt} morte(s).`);
-        await renderCatalogView(root);
-      };
-
-      root.querySelectorAll("[data-dup-test-grp]").forEach((b) => {
-        b.onclick = () => {
-          const grp = dupsGroups[Number(b.getAttribute("data-dup-test-grp"))];
-          if (grp?.items?.length) runDuplicateItemsTest(grp.items);
-        };
-      });
-
-      root.querySelector("#dup-test-page-btn")?.addEventListener("click", () => {
-        const allItems = dupsGroups.flatMap((g) => g.items || []);
-        if (!allItems.length) return toast("Aucun doublon à tester sur cette page.", true);
-        runDuplicateItemsTest(allItems);
-      });
-
-      root.querySelectorAll("[data-dup-keep-best]").forEach((b) => {
-        b.onclick = async () => {
-          const grp = dupsGroups[Number(b.getAttribute("data-dup-keep-best"))];
-          if (!grp || !grp.recommendedKeepId) return;
-          const hard = b.getAttribute("data-hard") === "1";
-          const dropIds = (grp.items || []).map((x) => x.id).filter((id) => id !== grp.recommendedKeepId);
-          if (grp.onlineCount === 0 && !confirm("Aucune copie n'a encore été testée en ligne dans ce groupe. Voulez-vous vraiment continuer ? (Conseil : cliquez d'abord sur « Tester toutes les copies »)")) {
-            return;
-          }
-          const { ok, data } = await apiFetch("/api/admin?action=channel_health_action", {
-            method: "POST",
-            body: { mode: "keep_best_clean_dups", keepId: grp.recommendedKeepId, dropIds, hardDelete: hard }
-          });
-          if (ok) {
-            toast(`${data.cleanedCount || 0} doublon(s) ${hard ? "supprimé(s)" : "masqué(s)"} (meilleure copie conservée).`);
-            await renderCatalogView(root);
-          }
-        };
-      });
-
-      root.querySelector("#dup-clean-dead-page-btn")?.addEventListener("click", async () => {
-        const deadIds = [];
-        for (const grp of dupsGroups) {
-          const aliveCopies = (grp.items || []).filter((x) => x.status !== "dead" && x.status !== "disabled");
-          for (const it of grp.items || []) {
-            if (it.status === "dead" && (aliveCopies.length > 0 || it.id !== grp.recommendedKeepId)) {
-              deadIds.push(it.id);
-            }
-          }
-        }
-        if (deadIds.length === 0) {
-          toast("Aucun doublon vérifié « Mort » à nettoyer sur cette page. Lancez d'abord « Tester toute la page ».", true);
-          return;
-        }
-        if (!confirm(`Supprimer ${deadIds.length} doublon(s) testé(s) comme morts sur cette page (tout en gardant les copies vivantes) ?`)) return;
-        const { ok, data } = await apiFetch("/api/admin?action=channel_health_action", {
-          method: "POST",
-          body: { mode: "hard_delete", ids: deadIds }
-        });
-        if (ok) {
-          toast(`${data.removedCount || 0} doublon(s) mort(s) supprimé(s).`);
-          await renderCatalogView(root);
-        }
-      });
-    }
-
-    const catSearchInp = root.querySelector("#cat-manage-search");
-    if (catSearchInp) {
-      catSearchInp.oninput = () => {
-        state.catSearch = catSearchInp.value;
-        state.catPage = 1;
-        renderCatalogView(root);
-      };
-    }
-    root.querySelector("#cat-manage-type")?.addEventListener("change", (e) => {
-      state.catalogFilter.type = e.target.value;
-      state.catPage = 1;
-      renderCatalogView(root);
-    });
-    root.querySelector("#cat-list-prev")?.addEventListener("click", () => {
-      if ((state.catPage || 1) > 1) {
-        state.catPage = (state.catPage || 1) - 1;
-        renderCatalogView(root);
-      }
-    });
-    root.querySelector("#cat-list-next")?.addEventListener("click", () => {
-      state.catPage = (state.catPage || 1) + 1;
-      renderCatalogView(root);
-    });
-    root.querySelectorAll("[data-cat-toggle]").forEach((sw) => {
-      sw.onclick = async () => {
-        const key = sw.getAttribute("data-cat-toggle");
-        const nextOn = sw.getAttribute("data-cur") !== "1";
-        const { ok } = await apiFetch("/api/admin?action=category_update", {
-          method: "POST",
-          body: { categoryKey: key, enabled: nextOn }
-        });
-        if (ok) {
-          toast(`Catégorie ${nextOn ? "affichée" : "masquée"}.`);
-          await renderCatalogView(root);
-        }
-      };
-    });
-    root.querySelectorAll("[data-cat-rename]").forEach((b) => {
-      b.onclick = () => {
-        const key = b.getAttribute("data-cat-rename");
-        const cur = b.getAttribute("data-label");
-        openModal("Renommer la Catégorie", `
-          <form id="ren-cat-form" style="display:flex;flex-direction:column;gap:14px;">
-            <label class="field">Clé d'origine<input type="text" disabled value="${esc(key)}"></label>
-            <label class="field">Nouveau nom affiché aux utilisateurs<input type="text" id="ren-cat-val" value="${esc(cur)}" required></label>
-            <div style="display:flex;justify-content:flex-end;gap:8px;">
-              <button type="button" class="btn" id="ren-cat-reset">Réinitialiser</button>
-              <button type="submit" class="btn btn-primary">Enregistrer</button>
-            </div>
-          </form>
-        `, (box) => {
-          box.querySelector("#ren-cat-reset").onclick = async () => {
-            await apiFetch("/api/admin?action=category_update", { method: "POST", body: { categoryKey: key, newLabel: "" } });
-            closeModal();
-            renderCatalogView(root);
-          };
-          box.querySelector("#ren-cat-form").onsubmit = async (e) => {
-            e.preventDefault();
-            await apiFetch("/api/admin?action=category_update", {
-              method: "POST",
-              body: { categoryKey: key, newLabel: box.querySelector("#ren-cat-val").value.trim() }
-            });
-            closeModal();
-            toast("Catégorie renommée.");
-            renderCatalogView(root);
-          };
-        });
-      };
-    });
-    root.querySelectorAll("[data-cat-view]").forEach((b) => {
-      b.onclick = () => {
-        state.catalogFilter.type = b.getAttribute("data-cat-kind") || "live";
-        state.catalogFilter.category = b.getAttribute("data-cat-view");
-        state.catalogFilter.page = 1;
-        state.catalogSubtab = "channels";
-        renderCatalogView(root);
-      };
-    });
-
-    root.querySelector("#start-scan-btn")?.addEventListener("click", async () => {
-      const source = root.querySelector("#scan-source-sel").value;
-      const autoDeleteDead = root.querySelector("#scan-autodelete").checked;
-      const pBox = root.querySelector("#scan-progress-box");
-      const pBar = root.querySelector("#scan-bar");
-      const pTxt = root.querySelector("#scan-text");
-      const stopBtn = root.querySelector("#stop-scan-btn");
-      state.scanAbort = false;
-      pBox.style.display = "block";
-      stopBtn.style.display = "inline-flex";
-      stopBtn.onclick = () => { state.scanAbort = true; };
-
-      let offset = 0;
-      const limit = source.startsWith("iptv:") ? 8 : 14;
-      for (let step = 0; step < 18; step++) {
-        if (state.scanAbort) break;
-        const { ok, data } = await apiFetch("/api/admin?action=channel_health_scan", {
-          method: "POST",
-          body: { source, offset, limit, reset: offset === 0, autoDeleteDead }
-        });
-        if (!ok) {
-          toast("Erreur durant le scan des flux.", true);
-          break;
-        }
-        const total = Math.max(1, Number(data.totalAvailable || 1));
-        const nextOff = Number(data.nextOffset || offset + limit);
-        const pct = Math.min(100, Math.round((nextOff / Math.min(total, limit * 18)) * 100));
-        pBar.style.width = `${pct}%`;
-        pTxt.textContent = `${nextOff} / ${total} testées — ${data.report?.onlineCount || 0} en ligne · ${data.report?.deadCount || 0} morte(s)${data.singleConnectionProtected ? " (Mode Anti-Ban 1-Connexion)" : ""}`;
-        if (data.done) break;
-        offset = nextOff;
-      }
-      stopBtn.style.display = "none";
-      toast(state.scanAbort ? "Scan arrêté." : "Test automatique terminé.");
-    });
-
-    root.querySelector("#clean-all-dead-btn")?.addEventListener("click", async () => {
-      if (!confirm("Masquer toutes les chaînes détectées comme mortes ?")) return;
-      const { ok, data } = await apiFetch("/api/admin?action=channel_health_action", {
-        method: "POST",
-        body: { mode: "delete_all_dead" }
-      });
-      if (ok) toast(`${data.deletedCount || 0} chaîne(s) morte(s) nettoyée(s).`);
-    });
-
-    root.querySelector("#restore-all-ch-btn")?.addEventListener("click", async () => {
-      if (!confirm("Restaurer toutes les chaînes masquées ?")) return;
-      const { ok, data } = await apiFetch("/api/admin?action=channel_health_action", {
-        method: "POST",
-        body: { mode: "restore_all" }
-      });
-      if (ok) toast(`${data.restoredCount || 0} chaîne(s) restaurée(s).`);
     });
   }
 
-  // ==================== 4. RADAR ACTU & NOTIFICATIONS VIEW ====================
-  async function renderRadarView(root, forceRefresh = false) {
-    if (hasPerm("radar:write")) {
-      document.getElementById("topbar-primary-slot").innerHTML =
-        `<button type="button" class="btn btn-primary btn-sm" id="top-new-notif-btn">+ Notification Flash</button>`;
-      document.getElementById("top-new-notif-btn").onclick = () => {
-        openModal("Envoyer une Notification Flash (Combat / Match / Émission)", `
-          <form id="man-radar-form" style="display:flex;flex-direction:column;gap:13px;">
-            <label class="field">Titre de l'alerte<input type="text" id="mr-title" required placeholder="Ex: Combat Choc Francis Ngannou ce soir"></label>
-            <div class="form-grid">
-              <label class="field">Chaîne KibangouTV<input type="text" id="mr-ch" placeholder="Ex: DAZN 1, RMC Sport 1"></label>
-              <label class="field">Catégorie
-                <select id="mr-cat">
-                  <option value="combat">Combat MMA / Boxe</option>
-                  <option value="football">Football Choc</option>
-                  <option value="sport">Sport</option>
-                  <option value="emission">Émission Prime TV</option>
-                </select>
-              </label>
-            </div>
-            <label class="field">Message affiché<input type="text" id="mr-body" required placeholder="En direct sur DAZN 1 HD — Cliquez pour regarder !"></label>
-            <button type="submit" class="btn btn-primary">Diffuser maintenant</button>
-          </form>
-        `, (box) => {
-          box.querySelector("#man-radar-form").onsubmit = async (e) => {
-            e.preventDefault();
-            const { ok } = await apiFetch("/api/admin?action=trending_broadcast", {
-              method: "POST",
-              body: {
-                title: box.querySelector("#mr-title").value.trim(),
-                channelName: box.querySelector("#mr-ch").value.trim(),
-                category: box.querySelector("#mr-cat").value,
-                interestScore: 96,
-                body: box.querySelector("#mr-body").value.trim()
-              }
-            });
-            if (ok) {
-              closeModal();
-              toast("Notification envoyée !");
-              renderRadarView(root, false);
-            }
-          };
-        });
-      };
+  // ==================== 2B. CHANNEL DETAIL PAGE (#/channels/id — STYLE CBS REBEL IPTV) ====================
+  async function renderChannelDetailView(root) {
+    const chId = state.selectedChannelId;
+    const { ok, data } = await apiFetch(`/api/admin?action=channel_detail&id=${encodeURIComponent(chId)}&name=${encodeURIComponent(state.selectedChannelName || "")}`);
+    if (!ok || !data?.channel) {
+      root.innerHTML = `<div class="card card-pad stack-sm"><p>Chaîne introuvable.</p><button type="button" class="btn btn-sm" id="back-ch-btn">← Retour aux Chaînes</button></div>`;
+      root.querySelector("#back-ch-btn").onclick = () => navigateTo("channels");
+      return;
     }
 
+    const ch = data.channel;
+    const epg = data.epg || { nowProgram: null, nextPrograms: [], schedule: [] };
+    const siblings = data.siblings || [];
+    const nowP = epg.nowProgram;
+    const isOnline = ch.status === "online";
+
+    root.innerHTML = `
+      <div>
+        <button type="button" class="btn btn-sm" id="cd-back-btn">← Chaînes · ${esc(ch.displayCategory)}</button>
+      </div>
+
+      <div class="ch-detail-hero">
+        <div class="ch-detail-id">
+          <div class="ch-logo-lg">
+            ${ch.logo ? `<img src="${esc(ch.logo)}" alt="" onerror="this.style.display='none';this.parentElement.textContent='${esc(ch.name.slice(0, 6))}';">` : esc(ch.name.slice(0, 8))}
+          </div>
+          <div>
+            <h1 style="font-size:1.55rem;">${esc(ch.name)}</h1>
+            <div class="page-subline">
+              ${ch.channelNumber ? `<span>Chaîne ${ch.channelNumber}</span><span>·</span>` : ""}
+              <span>${esc(ch.displayCategory)}</span>
+              <span>·</span>
+              <span>${esc(ch.providerLabel)}</span>
+              <span>·</span>
+              <span class="badge ${isOnline ? "badge-ok" : (ch.status === "quarantined" ? "badge-warn" : "badge-neutral")}">
+                <span class="status-dot ${isOnline ? "ok" : (ch.status === "quarantined" ? "warn" : "dead")}"></span>
+                ${isOnline ? "En ligne" : (ch.status === "quarantined" ? "Au repos" : (ch.status === "dead" ? "Hors ligne" : "Non testée"))}
+                ${ch.latencyMs ? ` (${ch.latencyMs} ms)` : ""}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="row-wrap">
+          <button type="button" class="btn btn-primary btn-pill" id="cd-test-btn">${SVG.refresh} Tester le flux</button>
+          ${ch.url ? `<button type="button" class="btn btn-pill" id="cd-copy-url-btn">${SVG.copy} Copier l'adresse du flux</button>` : ""}
+          ${hasPerm("catalog:write") ? `<button type="button" class="btn btn-outline-blue btn-pill" id="cd-override-toggle">Remplacer l'URL (Fallback)</button>` : ""}
+          ${hasPerm("channels:clean") ? `<button type="button" class="btn btn-pill ${ch.status === "disabled" ? "btn-ok" : "btn-danger-outline"}" id="cd-toggle-vis">${ch.status === "disabled" ? "Restaurer" : "Masquer"}</button>` : ""}
+        </div>
+      </div>
+
+      ${hasPerm("catalog:write") ? `
+        <form id="cd-override-form" class="card card-pad stack-sm" style="display:${ch.hasOverride ? "flex" : "none"};">
+          <div class="row-between">
+            <strong>Substitution / Flux de secours personnalisé</strong>
+            <small style="color:var(--muted);">Remplace prioritairement l'URL d'origine lors des tests et de la lecture</small>
+          </div>
+          <div class="form-grid">
+            <label class="field">URL de flux HLS / MP4 de remplacement (laisser vide pour rétablir l'original)<input type="url" id="ov-url" value="${esc(ch.overrideUrl || "")}" placeholder="https://.../playlist.m3u8"></label>
+            <label class="field">Nom personnalisé (optionnel)<input type="text" id="ov-name" value="${esc(ch.name || "")}"></label>
+          </div>
+          <div class="row-wrap" style="justify-content:flex-end;">
+            ${ch.hasOverride ? `<button type="button" class="btn btn-sm btn-danger-outline" id="ov-clear-btn">Rétablir l'original</button>` : ""}
+            <button type="submit" class="btn btn-primary btn-sm">Enregistrer la substitution</button>
+          </div>
+        </form>
+      ` : ""}
+
+      <div class="ch-detail-grid">
+        <div class="card" style="overflow:hidden;">
+          <div class="video-frame-16x9">
+            <video id="cd-video" controls playsinline></video>
+            <div class="video-play-overlay" id="cd-play-overlay">
+              <button type="button" class="big-play-circle" id="cd-big-play" aria-label="Lire la chaîne">${SVG.play}</button>
+              <strong>${nowP ? `Regarder ${esc(nowP.title)}` : `Lire ${esc(ch.name)}`}</strong>
+              <small style="opacity:0.8;">${esc(ch.reason || ch.providerLabel)}</small>
+            </div>
+          </div>
+          <div class="player-status-bar" id="cd-player-stats">
+            <span>Statut : <strong>${esc(ch.reason || "Prêt")}</strong></span>
+            <span>Latence probe : <strong>${ch.latencyMs ? `${ch.latencyMs} ms` : "—"}</strong></span>
+            <span>Source : <strong>${ch.hasOverride ? "Substitution admin" : esc(ch.providerLabel)}</strong></span>
+          </div>
+        </div>
+
+        <div class="stack-md">
+          <div class="card card-pad stack-sm">
+            <span class="section-eyebrow">En cours de diffusion</span>
+            ${nowP ? `
+              <div>
+                <strong style="font-size:1.05rem;">${esc(nowP.title)}</strong>
+                <div style="font-size:0.78rem;color:var(--muted);margin-top:2px;">${formatTime(nowP.start)} – ${formatTime(nowP.end)}</div>
+              </div>
+              <div class="ch-mini-progress" style="height:5px;"><span style="width:${nowP.progressPct || 40}%;"></span></div>
+              <div style="font-size:0.78rem;color:var(--muted);">Encore ${nowP.remainingMin || 1} min</div>
+              ${nowP.desc ? `<p style="font-size:0.82rem;color:var(--text-soft);">${esc(nowP.desc)}</p>` : ""}
+            ` : `<div style="font-size:0.84rem;color:var(--muted);">Aucune information de programme disponible pour le moment.</div>`}
+
+            ${(epg.nextPrograms || []).length > 0 ? `
+              <div style="border-top:1px solid var(--border);padding-top:10px;margin-top:4px;" class="stack-sm">
+                <span class="section-eyebrow">Plus tard sur ${esc(ch.name)}</span>
+                ${epg.nextPrograms.slice(0, 3).map((np) => `
+                  <div class="row-between" style="font-size:0.8rem;">
+                    <span class="mono" style="color:var(--muted);">${formatTime(np.start)}</span>
+                    <strong style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(np.title)}</strong>
+                  </div>
+                `).join("")}
+              </div>
+            ` : ""}
+          </div>
+
+          <div class="card card-pad stack-sm">
+            <div class="row-between">
+              <span class="section-eyebrow">Autres chaînes · ${esc(ch.displayCategory)}</span>
+              <button type="button" class="btn btn-sm" id="cd-more-cat">Voir tout</button>
+            </div>
+            ${siblings.map((sib) => `
+              <div class="row-between" data-open-ch="${esc(sib.id)}" data-ch-name="${esc(sib.name)}" style="cursor:pointer;padding:6px 4px;border-bottom:1px solid var(--border);">
+                <div style="min-width:0;">
+                  <div style="font-weight:600;font-size:0.84rem;">${esc(sib.name)}</div>
+                  <div style="font-size:0.74rem;color:var(--muted);">${esc(sib.reason || sib.providerLabel)}</div>
+                </div>
+                <span class="status-dot ${sib.status === "online" ? "ok" : "dead"}"></span>
+              </div>
+            `).join("") || `<div style="font-size:0.82rem;color:var(--muted);">Aucune autre chaîne dans cette catégorie.</div>`}
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <strong>Grille des programmes (${(epg.schedule || []).length})</strong>
+        </div>
+        <div class="card-pad stack-sm">
+          ${(epg.schedule || []).slice(0, 20).map((p) => {
+            const liveNow = Date.parse(p.start) <= Date.now() && Date.parse(p.end) > Date.now();
+            return `
+              <div class="row-between" style="padding:8px 0;border-bottom:1px solid var(--border);">
+                <div style="min-width:85px;" class="mono">${formatTime(p.start)}</div>
+                <div style="flex:1;min-width:0;">
+                  <strong>${esc(p.title)}</strong> ${liveNow ? `<span class="badge badge-info">En cours</span>` : ""}
+                  ${p.desc ? `<div style="font-size:0.78rem;color:var(--muted);">${esc(p.desc)}</div>` : ""}
+                </div>
+                <span style="font-size:0.76rem;color:var(--muted);">${Math.max(5, Math.round((Date.parse(p.end) - Date.parse(p.start)) / 60000))} min</span>
+              </div>
+            `;
+          }).join("") || `<div class="empty-state">Aucun programme EPG mappé. Configurez « Votre propre guide XMLTV » dans Paramètres › Sources.</div>`}
+        </div>
+      </div>
+    `;
+
+    root.querySelector("#cd-back-btn").onclick = () => navigateTo("channels");
+    root.querySelector("#cd-more-cat")?.addEventListener("click", () => {
+      state.catalogFilter.category = ch.category || "all";
+      state.catalogFilter.page = 1;
+      navigateTo("channels");
+    });
+    root.querySelector("#cd-copy-url-btn")?.addEventListener("click", () => copyText(ch.overrideUrl || ch.url, "Adresse du flux copiée."));
+    root.querySelector("#cd-override-toggle")?.addEventListener("click", () => {
+      const f = root.querySelector("#cd-override-form");
+      if (f) f.style.display = f.style.display === "none" ? "flex" : "none";
+    });
+    root.querySelectorAll("[data-open-ch]").forEach((el) => {
+      el.onclick = () => navigateTo("channel_detail", {
+        channelId: el.getAttribute("data-open-ch"),
+        channelName: el.getAttribute("data-ch-name") || ""
+      });
+    });
+
+    const testAndMaybePlay = async (autoPlay) => {
+      const statsEl = root.querySelector("#cd-player-stats");
+      const btn = root.querySelector("#cd-test-btn");
+      btn.disabled = true;
+      btn.textContent = "Test en cours…";
+      const { data: res } = await apiFetch("/api/admin?action=channel_test_single", {
+        method: "POST",
+        body: { id: ch.id, source: ch.providerId, url: ch.overrideUrl || ch.url, name: ch.name, group: ch.category }
+      });
+      btn.disabled = false;
+      btn.innerHTML = `${SVG.refresh} Tester le flux`;
+      toast(`${ch.name} : ${res?.reason || "Test effectué"}`, !res?.ok);
+      if (autoPlay && res?.playPreviewUrl) {
+        root.querySelector("#cd-play-overlay").style.display = "none";
+        attachHlsToVideo(root.querySelector("#cd-video"), res.playPreviewUrl, statsEl, true);
+      } else {
+        await renderChannelDetailView(root);
+      }
+    };
+
+    root.querySelector("#cd-test-btn").onclick = () => testAndMaybePlay(false);
+    root.querySelector("#cd-big-play").onclick = () => testAndMaybePlay(true);
+
+    root.querySelector("#cd-toggle-vis")?.addEventListener("click", async () => {
+      const nextMode = ch.status === "disabled" ? "restore" : "delete";
+      await apiFetch("/api/admin?action=channel_health_action", {
+        method: "POST",
+        body: { mode: nextMode, id: ch.id, name: ch.name, group: ch.category }
+      });
+      toast(nextMode === "delete" ? "Chaîne masquée." : "Chaîne restaurée.");
+      await renderChannelDetailView(root);
+    });
+
+    root.querySelector("#cd-override-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const { ok, data: r } = await apiFetch("/api/admin?action=channel_override_save", {
+        method: "POST",
+        body: {
+          id: ch.id,
+          overrideUrl: root.querySelector("#ov-url").value.trim(),
+          customName: root.querySelector("#ov-name").value.trim()
+        }
+      });
+      toast(ok ? "Substitution enregistrée." : (r?.error || "Erreur."), !ok);
+      if (ok) await renderChannelDetailView(root);
+    });
+    root.querySelector("#ov-clear-btn")?.addEventListener("click", async () => {
+      await apiFetch("/api/admin?action=channel_override_save", { method: "POST", body: { id: ch.id, overrideUrl: "", customName: "" } });
+      toast("URL d'origine rétablie.");
+      await renderChannelDetailView(root);
+    });
+  }
+
+  // ==================== 3. GUIDE EPG VIEW ====================
+  async function renderGuideView(root) {
+    const qs = new URLSearchParams({
+      day: String(state.guideDay),
+      q: state.guideQuery,
+      channel: state.guideChannel
+    });
+    const [guideRes, statusRes] = await Promise.all([
+      apiFetch(`/api/admin?action=epg_guide_preview&${qs.toString()}`),
+      apiFetch("/api/admin?action=epg_status")
+    ]);
+    const g = guideRes.data || { days: [], channels: [], programs: [], selectedChannel: null };
+    const st = statusRes.data?.epgStatus || {};
+
+    root.innerHTML = `
+      <div class="page-title-bar">
+        <div>
+          <h1>Guide des programmes (EPG 7 Jours)</h1>
+          <div class="page-subline">${fmtNum(st.mappedChannels || g.channels.length)} chaînes mappées · Dernière actualisation : ${formatTime(st.lastReloadAt)}</div>
+        </div>
+        <div class="row-wrap">
+          <button type="button" class="btn btn-outline-blue btn-pill" id="epg-go-own">+ Votre propre guide XMLTV</button>
+          ${hasPerm("providers:write") ? `<button type="button" class="btn btn-primary btn-pill" data-refresh-scope="guide">${SVG.refresh} Recharger l'EPG</button>` : ""}
+        </div>
+      </div>
+
+      <div class="card card-pad stack-sm">
+        <div class="row-between">
+          <div class="row-wrap">
+            ${(g.days || []).slice(0, 7).map((d) => `
+              <button type="button" class="btn btn-sm btn-pill ${state.guideDay === d.dayOffset ? "btn-primary" : ""}" data-gday="${d.dayOffset}">
+                ${d.dayOffset === 0 ? "Aujourd'hui" : d.dayOffset === 1 ? "Demain" : d.dateKey}
+              </button>
+            `).join("")}
+          </div>
+          <input type="search" id="g-search" value="${esc(state.guideQuery)}" placeholder="Rechercher un match, film ou émission…" style="max-width:300px;">
+        </div>
+      </div>
+
+      <div class="ch-detail-grid" style="grid-template-columns:minmax(260px,0.75fr) minmax(0,1.6fr);">
+        <div class="card" style="max-height:620px;overflow-y:auto;">
+          <div class="card-head"><span class="section-eyebrow">Chaînes (${g.channels.length})</span></div>
+          ${g.channels.slice(0, 80).map((c) => `
+            <div class="lineup-row" data-gch="${esc(c.id)}" style="cursor:pointer;${g.selectedChannel?.id === c.id ? "background:var(--primary-soft);" : ""}">
+              <div style="min-width:0;">
+                <strong style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(c.name)}</strong>
+                <small style="color:var(--muted);">${esc(c.nowTitle || c.group || "")}</small>
+              </div>
+              <span class="badge badge-neutral">${c.totalPrograms}</span>
+            </div>
+          `).join("") || `<div class="empty-state">Aucune chaîne EPG chargée. Cliquez sur Recharger l'EPG.</div>`}
+        </div>
+
+        <div class="card" style="max-height:620px;overflow-y:auto;">
+          <div class="card-head">
+            <strong>${state.guideQuery ? `Résultats pour « ${esc(state.guideQuery)} »` : esc(g.selectedChannel?.name || "Sélectionnez une chaîne")}</strong>
+          </div>
+          <div class="card-pad stack-sm">
+            ${(g.programs || []).map((p) => `
+              <div class="row-between" style="padding:8px 0;border-bottom:1px solid var(--border);">
+                <div class="mono" style="min-width:95px;color:var(--primary);">${formatTime(p.start)} – ${formatTime(p.end)}</div>
+                <div style="flex:1;min-width:0;">
+                  <strong>${esc(p.title)}</strong> ${p.isLiveNow ? `<span class="badge badge-ok">En direct</span>` : ""}
+                  ${p.channelName ? `<span class="badge badge-info">${esc(p.channelName)}</span>` : ""}
+                  ${p.desc ? `<div style="font-size:0.78rem;color:var(--muted);">${esc(p.desc)}</div>` : ""}
+                </div>
+              </div>
+            `).join("") || `<div class="empty-state">Aucun créneau pour ce filtre.</div>`}
+          </div>
+        </div>
+      </div>
+    `;
+
+    bindRefreshScopeButtons(root, () => renderGuideView(root));
+    root.querySelector("#epg-go-own").onclick = () => navigateTo("settings", { settingsSection: "sources" });
+    root.querySelectorAll("[data-gday]").forEach((b) => {
+      b.onclick = () => { state.guideDay = Number(b.getAttribute("data-gday")); renderGuideView(root); };
+    });
+    root.querySelector("#g-search").onchange = (e) => { state.guideQuery = e.target.value; renderGuideView(root); };
+    root.querySelectorAll("[data-gch]").forEach((row) => {
+      row.onclick = () => { state.guideQuery = ""; state.guideChannel = row.getAttribute("data-gch"); renderGuideView(root); };
+    });
+  }
+
+  // ==================== 4. SPORTS & RADAR ACTU VIEW ====================
+  async function renderSportsView(root, forceRefresh = false) {
     const { data } = await apiFetch(`/api/admin?action=trending_radar${forceRefresh ? "&refresh=1" : ""}`);
     const cfg = data?.config || { autoNotify: true, minInterestThreshold: 78 };
     const events = data?.events || [];
     const notifs = data?.notifications || [];
 
     root.innerHTML = `
-      <div class="panel">
-        <div class="panel-head">
-          <div>
-            <strong class="panel-title">Pilote Automatique d'Actualité &amp; Guide EPG</strong>
-            <p style="font-size:0.8rem;color:var(--muted);">Notifie automatiquement les utilisateurs lorsqu'un événement à fort taux d'intérêt passe sur une chaîne active.</p>
-          </div>
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div class="page-title-bar">
+        <div>
+          <h1>Sports &amp; Radar Actualité</h1>
+          <div class="page-subline">Suivi des matchs du jour, combats majeurs et alertes automatiques EPG</div>
+        </div>
+        <div class="row-wrap">
+          <button type="button" class="btn btn-pill" id="rd-rescan">${SVG.refresh} Scanner l'actu</button>
+          ${hasPerm("radar:write") ? `<button type="button" class="btn btn-primary btn-pill" id="rd-new-notif">+ Notification Flash</button>` : ""}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <strong>Configuration Radar Automatique</strong>
+          <div class="row-wrap">
             <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.82rem;">
-              <span>Seuil min (%) :</span>
-              <input type="number" id="rd-thresh" min="50" max="99" value="${cfg.minInterestThreshold || 78}" style="width:74px;padding:6px 8px;">
+              <span>Seuil min (%)</span>
+              <input type="number" id="rd-thresh" min="50" max="99" value="${cfg.minInterestThreshold || 78}" style="width:72px;padding:5px 8px;">
             </label>
             <button type="button" class="switch ${cfg.autoNotify !== false ? "on" : ""}" id="rd-auto-sw" data-cur="${cfg.autoNotify !== false ? "1" : "0"}"><span class="switch-knob"></span></button>
-            <button type="button" class="btn btn-sm" id="rd-save-cfg">Enregistrer</button>
-            <button type="button" class="btn btn-sm" id="rd-rescan">Scanner l'actu</button>
+            <button type="button" class="btn btn-sm btn-primary" id="rd-save-cfg">Enregistrer</button>
           </div>
         </div>
         <div class="table-scroll">
           <table>
-            <thead><tr><th>Événement détecté</th><th>Intérêt</th><th>Chaîne(s) EPG</th><th>Action</th></tr></thead>
+            <thead><tr><th>Événement détecté</th><th>Intérêt</th><th>Chaînes EPG correspondantes</th><th>Action</th></tr></thead>
             <tbody>
               ${events.map((ev, i) => `
                 <tr>
-                  <td>
-                    <strong>${esc(ev.title)}</strong>
-                    <div style="font-size:0.75rem;color:var(--muted);">${esc(ev.tag)} · ${esc(ev.source)}</div>
-                  </td>
+                  <td><strong>${esc(ev.title)}</strong><div style="font-size:0.75rem;color:var(--muted);">${esc(ev.tag)} · ${esc(ev.source)}</div></td>
                   <td><span class="badge ${ev.interestScore >= 88 ? "badge-ok" : "badge-warn"}">${ev.interestScore}%</span></td>
-                  <td>${(ev.channels || []).map((c) => `<span class="badge badge-info" style="margin:2px;">${esc(c.name)}${c.epgConfirmed ? " · EPG" : ""}</span>`).join("") || `<span style="color:var(--muted);font-size:0.8rem;">Non détectée</span>`}</td>
-                  <td><button type="button" class="btn btn-primary btn-sm" data-rd-push="${i}">Notifier</button></td>
+                  <td>${(ev.channels || []).map((c) => `<span class="badge badge-info" style="margin:2px;">${esc(c.name)}${c.epgConfirmed ? " · EPG" : ""}</span>`).join("") || `<span style="color:var(--muted);font-size:0.8rem;">Aucune chaîne confirmée</span>`}</td>
+                  <td>${hasPerm("radar:write") ? `<button type="button" class="btn btn-primary btn-sm" data-rd-push="${i}">Notifier</button>` : "—"}</td>
                 </tr>
               `).join("") || `<tr><td colspan="4" class="empty-state">Aucun événement détecté.</td></tr>`}
             </tbody>
@@ -1790,8 +1189,8 @@
         </div>
       </div>
 
-      <div class="panel">
-        <div class="panel-head"><strong class="panel-title">Notifications Actives (${notifs.length})</strong></div>
+      <div class="card">
+        <div class="card-head"><strong>Notifications Actives (${notifs.length})</strong></div>
         <div class="table-scroll">
           <table>
             <thead><tr><th>Notification</th><th>Chaîne</th><th>Date</th><th>Action</th></tr></thead>
@@ -1801,7 +1200,7 @@
                   <td><strong>${esc(n.title)}</strong><div style="font-size:0.78rem;color:var(--muted);">${esc(n.body)}</div></td>
                   <td>${n.channel?.name ? `<span class="badge badge-ok">${esc(n.channel.name)}</span>` : "—"}</td>
                   <td style="font-size:0.78rem;color:var(--muted);">${new Date(n.createdAt || Date.now()).toLocaleString("fr-FR")}</td>
-                  <td><button type="button" class="btn btn-danger btn-sm" data-rd-del="${esc(n.id)}">Retirer</button></td>
+                  <td>${hasPerm("radar:write") ? `<button type="button" class="btn btn-danger-outline btn-sm" data-rd-del="${esc(n.id)}">Retirer</button>` : "—"}</td>
                 </tr>
               `).join("") || `<tr><td colspan="4" class="empty-state">Aucune notification active.</td></tr>`}
             </tbody>
@@ -1811,24 +1210,41 @@
     `;
 
     const autoSw = root.querySelector("#rd-auto-sw");
-    if (autoSw) {
-      autoSw.onclick = () => {
-        const next = autoSw.getAttribute("data-cur") !== "1";
-        autoSw.setAttribute("data-cur", next ? "1" : "0");
-        autoSw.classList.toggle("on", next);
-      };
-    }
-    root.querySelector("#rd-save-cfg")?.addEventListener("click", async () => {
+    autoSw.onclick = () => {
+      const nxt = autoSw.getAttribute("data-cur") !== "1";
+      autoSw.setAttribute("data-cur", nxt ? "1" : "0");
+      autoSw.classList.toggle("on", nxt);
+    };
+    root.querySelector("#rd-save-cfg").onclick = async () => {
       const { ok } = await apiFetch("/api/admin?action=trending_config_save", {
         method: "POST",
-        body: {
-          minInterestThreshold: Number(root.querySelector("#rd-thresh").value || 78),
-          autoNotify: root.querySelector("#rd-auto-sw").getAttribute("data-cur") === "1"
-        }
+        body: { minInterestThreshold: Number(root.querySelector("#rd-thresh").value || 78), autoNotify: autoSw.getAttribute("data-cur") === "1" }
       });
       if (ok) toast("Configuration Radar enregistrée.");
+    };
+    root.querySelector("#rd-rescan").onclick = () => renderSportsView(root, true);
+    root.querySelector("#rd-new-notif")?.addEventListener("click", () => {
+      openModal("Notification Flash (Combat / Match / Émission)", `
+        <form id="man-radar-form" class="stack-sm">
+          <label class="field">Titre<input type="text" id="mr-title" required placeholder="Ex: Combat Choc ce soir"></label>
+          <div class="form-grid">
+            <label class="field">Chaîne<input type="text" id="mr-ch" placeholder="beIN Sports 1"></label>
+            <label class="field">Catégorie<select id="mr-cat"><option value="combat">Combat</option><option value="football">Football</option><option value="sport">Sport</option></select></label>
+          </div>
+          <label class="field">Message<input type="text" id="mr-body" required placeholder="En direct maintenant !"></label>
+          <button type="submit" class="btn btn-primary">Diffuser</button>
+        </form>
+      `, (box) => {
+        box.querySelector("#man-radar-form").onsubmit = async (e) => {
+          e.preventDefault();
+          const { ok } = await apiFetch("/api/admin?action=trending_broadcast", {
+            method: "POST",
+            body: { title: box.querySelector("#mr-title").value.trim(), channelName: box.querySelector("#mr-ch").value.trim(), category: box.querySelector("#mr-cat").value, interestScore: 96, body: box.querySelector("#mr-body").value.trim() }
+          });
+          if (ok) { closeModal(); toast("Notification diffusée."); renderSportsView(root); }
+        };
+      });
     });
-    root.querySelector("#rd-rescan")?.addEventListener("click", () => renderRadarView(root, true));
     root.querySelectorAll("[data-rd-push]").forEach((b) => {
       b.onclick = async () => {
         const ev = events[Number(b.getAttribute("data-rd-push"))];
@@ -1836,397 +1252,1469 @@
         const ch = ev.channels?.[0];
         const { ok } = await apiFetch("/api/admin?action=trending_broadcast", {
           method: "POST",
-          body: {
-            title: `${ev.tag} (${ev.interestScore}% d'intérêt)`,
-            body: `${ev.title}${ch ? ` — En direct sur ${ch.name}` : ""}`,
-            category: ev.category,
-            interestScore: ev.interestScore,
-            channelName: ch?.name || ""
-          }
+          body: { title: `${ev.tag} (${ev.interestScore}%)`, body: `${ev.title}${ch ? ` — ${ch.name}` : ""}`, category: ev.category, interestScore: ev.interestScore, channelName: ch?.name || "" }
         });
-        if (ok) {
-          toast("Notification envoyée !");
-          renderRadarView(root, false);
-        }
+        if (ok) { toast("Notification envoyée !"); renderSportsView(root); }
       };
     });
     root.querySelectorAll("[data-rd-del]").forEach((b) => {
       b.onclick = async () => {
         await apiFetch("/api/admin?action=trending_notif_delete", { method: "POST", body: { id: b.getAttribute("data-rd-del") } });
-        renderRadarView(root, false);
+        renderSportsView(root);
       };
     });
   }
 
-  // ==================== 5. USERS VIEW ====================
-  async function renderUsersView(root) {
-    const { data } = await apiFetch("/api/admin?action=users");
-    const allUsers = data?.users || [];
-    const now = Date.now();
-    const uf = state.usersFilter;
-    const q = uf.q.toLowerCase();
+  // ==================== 5. SETTINGS 2-COLUMN SHELL (STYLE REBEL IPTV) ====================
+  const SETTINGS_SECTIONS = [
+    { id: "overview", label: "Vue d'ensemble", perm: null },
+    { id: "sources", label: "Sources & Mises à jour", perm: "providers:read" },
+    { id: "channels", label: "Catégories", perm: "catalog:read" },
+    { id: "lineup", label: "Liste des chaînes", perm: "catalog:read" },
+    { id: "health", label: "Tests, Santé & Doublons", perm: "catalog:read" },
+    { id: "streaming", label: "Diffusion & Résilience", perm: "providers:read" },
+    { id: "people", label: "Utilisateurs & VIP", perm: "users:read" },
+    { id: "finance", label: "Formules & Revenus", perm: "finance:read" },
+    { id: "ads", label: "Publicités", perm: "ads:read" },
+    { id: "system", label: "Sécurité & Système", perm: "security:read" }
+  ];
 
-    const filtered = allUsers.filter((u) => {
-      const isVip = (u.noAdsVipUntil || 0) > now || (u.adultVipUntil || 0) > now;
-      if (uf.tier === "vip" && !isVip) return false;
-      if (uf.tier === "banned" && !u.banned) return false;
-      if (q && !`${u.name || ""} ${u.email || ""} ${u.referralCode || ""}`.toLowerCase().includes(q)) return false;
+  async function renderSettingsShell(root) {
+    const allowed = SETTINGS_SECTIONS.filter((s) => hasPerm(s.perm));
+    if (!allowed.some((s) => s.id === state.settingsSection)) {
+      state.settingsSection = allowed[0]?.id || "overview";
+    }
+    const q = state.settingsSearch.trim().toLowerCase();
+    const visibleTabs = q ? allowed.filter((s) => s.label.toLowerCase().includes(q)) : allowed;
+
+    root.innerHTML = `
+      <div class="page-title-bar">
+        <div>
+          <h1>Paramètres</h1>
+          <div class="page-subline">Configuration, mises à jour automatiques, sources et maintenance du serveur</div>
+        </div>
+      </div>
+
+      <div class="settings-shell">
+        <aside class="settings-sidebar">
+          <input type="search" id="settings-nav-search" value="${esc(state.settingsSearch)}" placeholder="Rechercher un paramètre">
+          ${visibleTabs.map((s) => `
+            <button type="button" class="settings-nav-btn ${state.settingsSection === s.id ? "active" : ""}" data-ssec="${s.id}">
+              <span>${esc(s.label)}</span>
+            </button>
+          `).join("")}
+        </aside>
+        <section class="settings-content" id="settings-pane"></section>
+      </div>
+    `;
+
+    root.querySelector("#settings-nav-search").oninput = (e) => {
+      state.settingsSearch = e.target.value;
+      renderSettingsShell(root);
+    };
+    root.querySelectorAll("[data-ssec]").forEach((b) => {
+      b.onclick = () => {
+        state.settingsSection = b.getAttribute("data-ssec");
+        const nextHash = state.settingsSection === "lineup" ? "#/settings/channels" : `#/settings?s=${encodeURIComponent(state.settingsSection)}`;
+        history.replaceState(null, "", nextHash);
+        renderSettingsShell(root);
+      };
+    });
+
+    const pane = root.querySelector("#settings-pane");
+    const sec = state.settingsSection;
+    if (sec === "overview") await renderSettingsOverview(pane);
+    else if (sec === "sources") await renderSettingsSources(pane);
+    else if (sec === "channels") await renderSettingsCategories(pane);
+    else if (sec === "lineup") await renderSettingsLineupEditor(pane);
+    else if (sec === "health") await renderSettingsHealthAndDups(pane);
+    else if (sec === "streaming") await renderSettingsStreaming(pane);
+    else if (sec === "people") await renderSettingsUsers(pane);
+    else if (sec === "finance") await renderSettingsFinance(pane);
+    else if (sec === "ads") await renderSettingsAds(pane);
+    else if (sec === "system") await renderSettingsSystem(pane);
+  }
+
+  // --- 5.1 Vue d'ensemble ---
+  async function renderSettingsOverview(pane) {
+    const { data } = await apiFetch("/api/admin?action=dashboard_overview");
+    const kpi = data?.kpi || {};
+    const alerts = data?.alerts || [];
+    const sh = data?.storeHealth || {};
+
+    pane.innerHTML = `
+      <div>
+        <h2>Vue d'ensemble</h2>
+        <p style="font-size:0.84rem;color:var(--muted);">Tout fonctionne-t-il, et y a-t-il quelque chose à traiter ?</p>
+      </div>
+
+      <div class="kpi-grid-4">
+        <div class="kpi-tile">
+          <div class="kpi-icon-box green">${SVG.check}</div>
+          <div class="kpi-meta">
+            <div class="kpi-label">État</div>
+            <div class="kpi-val" style="color:var(--ok);font-size:1.15rem;">Opérationnel</div>
+            <div class="kpi-sub">Stockage : ${esc(sh.mode || "actif")}</div>
+          </div>
+        </div>
+        <div class="kpi-tile">
+          <div class="kpi-icon-box blue">${SVG.tv}</div>
+          <div class="kpi-meta">
+            <div class="kpi-label">Chaînes</div>
+            <div class="kpi-val">${fmtNum(kpi.onlineCount)}</div>
+            <div class="kpi-sub">${fmtNum(kpi.totalChannels)} au total · ${fmtNum(kpi.deadCount)} hors ligne</div>
+          </div>
+        </div>
+        <div class="kpi-tile">
+          <div class="kpi-icon-box ${kpi.quarantinedCount > 0 ? "amber" : "blue"}">${SVG.sliders}</div>
+          <div class="kpi-meta">
+            <div class="kpi-label">Au repos</div>
+            <div class="kpi-val">${fmtNum(kpi.quarantinedCount)}</div>
+            <div class="kpi-sub">${fmtNum(kpi.failoverSwitches)} bascules auto</div>
+          </div>
+        </div>
+        <div class="kpi-tile">
+          <div class="kpi-icon-box blue">${SVG.calendar}</div>
+          <div class="kpi-meta">
+            <div class="kpi-label">Dernière actualisation</div>
+            <div class="kpi-val">${formatTime(kpi.lastRefreshAt)}</div>
+            <div class="kpi-sub">durée ${formatDuration(kpi.lastRefreshDurationMs)}</div>
+          </div>
+        </div>
+      </div>
+
+      <span class="section-eyebrow">À traiter</span>
+      ${alerts.length === 0 ? `
+        <div class="callout-ok">${SVG.check}<span>Rien à traiter pour le moment.</span></div>
+      ` : alerts.map((a) => `
+        <div class="callout-warn">
+          <div><strong>${esc(a.title)}</strong><div style="font-size:0.78rem;">${esc(a.detail)}</div></div>
+          <button type="button" class="btn btn-sm" data-sjump="${esc(a.route.split(":")[1] || "sources")}">Ouvrir ›</button>
+        </div>
+      `).join("")}
+
+      <span class="section-eyebrow">Actualisation des données</span>
+      ${renderDataRefreshCardHtml(kpi)}
+    `;
+
+    bindRefreshScopeButtons(pane, () => renderSettingsOverview(pane));
+    pane.querySelectorAll("[data-sjump]").forEach((b) => {
+      b.onclick = () => {
+        state.settingsSection = b.getAttribute("data-sjump");
+        renderSettingsShell(document.getElementById("view-root"));
+      };
+    });
+  }
+
+  // --- 5.2 Sources & Mises à jour (Playlists personnalisées M3U + Votre propre guide XMLTV) ---
+  async function renderSettingsSources(pane) {
+    const [provRes, ovRes, epgRes, tokRes, visRes] = await Promise.all([
+      apiFetch("/api/admin?action=providers_overview"),
+      apiFetch("/api/admin?action=dashboard_overview"),
+      apiFetch("/api/admin?action=epg_status"),
+      apiFetch("/api/admin?action=moviebox_token"),
+      apiFetch("/api/admin?action=vision_ai_status")
+    ]);
+    const customIptv = provRes.data?.customIptv || [];
+    const builtins = provRes.data?.builtins || [];
+    const kpi = ovRes.data?.kpi || {};
+    const epgStatus = epgRes.data?.epgStatus || { customSources: [] };
+    const tok = tokRes.data?.tokenStatus || {};
+    const vis = visRes.data?.visionStatus || { configured: false, provider: "none" };
+    const editingSrc = customIptv.find((s) => s.id === state.editingSourceId) || null;
+
+    pane.innerHTML = `
+      <div>
+        <h2>Sources</h2>
+        <p style="font-size:0.84rem;color:var(--muted);">D'où proviennent vos chaînes, vos playlists M3U/Xtream et vos guides TV XMLTV.</p>
+      </div>
+
+      <span class="section-eyebrow">Actualisation des données</span>
+      ${renderDataRefreshCardHtml(kpi)}
+
+      <div class="row-between" style="margin-top:4px;">
+        <span class="section-eyebrow">Playlists personnalisées (${customIptv.length})</span>
+        <div class="row-wrap">
+          <button type="button" class="btn btn-sm btn-pill" id="src-sync-all">${SVG.refresh} Tout recharger</button>
+          ${hasPerm("providers:write") ? `<button type="button" class="btn btn-primary btn-sm btn-pill" id="src-toggle-add">+ Ajouter une source</button>` : ""}
+        </div>
+      </div>
+
+      ${(state.showAddSourceForm || editingSrc) ? `
+        <form id="inline-source-form" class="card card-pad stack-sm" style="border-color:var(--primary);">
+          <strong>${editingSrc ? `Modifier la source · ${esc(editingSrc.name)}` : "Ajouter une source personnalisée"}</strong>
+          <div class="form-grid">
+            <label class="field">Nom<input type="text" id="is-name" required value="${esc(editingSrc?.name || "")}" placeholder="Ex: LionDNS Sport HD"></label>
+            <label class="field">Mode de source
+              <select id="is-type">
+                <option value="m3u_url" ${editingSrc?.type === "m3u_url" ? "selected" : ""}>URL M3U / Xtream</option>
+                <option value="m3u_file">Téléverser un fichier .m3u / .m3u8</option>
+                <option value="xtream" ${editingSrc?.type === "xtream" ? "selected" : ""}>Identifiants Xtream séparés</option>
+                <option value="m3u_raw" ${editingSrc?.type === "m3u_raw" ? "selected" : ""}>Texte #EXTM3U collé</option>
+              </select>
+            </label>
+          </div>
+          <label class="field" id="is-url-box">URL Playlist / get.php<input type="url" id="is-url" value="${esc(editingSrc?.urlMasked || "")}" placeholder="http://serveur:80/get.php?username=...&password=...&type=m3u_plus"></label>
+          <label class="field" id="is-file-box" style="display:none;">Sélectionner un fichier .m3u ou .m3u8 depuis votre ordinateur<input type="file" id="is-file" accept=".m3u,.m3u8,text/plain"></label>
+          <div class="form-grid" id="is-xtream-box" style="display:none;">
+            <label class="field">Serveur<input type="text" id="is-srv" value="${esc(editingSrc?.serverUrl || "")}" placeholder="http://serveur:80"></label>
+            <label class="field">Identifiant<input type="text" id="is-usr" value="${esc(editingSrc?.username || "")}"></label>
+            <label class="field">Mot de passe<input type="password" id="is-pwd" value="${editingSrc?.hasPassword ? "••••••••" : ""}"></label>
+          </div>
+          <label class="field" id="is-raw-box" style="display:none;">Contenu #EXTM3U<textarea id="is-raw" rows="4" placeholder="#EXTM3U..."></textarea></label>
+          <div class="form-grid">
+            <label class="field">Guide EPG XMLTV (optionnel)<input type="url" id="is-epg" value="${esc(editingSrc?.epgUrl || "")}" placeholder="Laisser vide pour utiliser url-tvg ou guide serveur"></label>
+            <label class="field">Validité (heures, 0 = illimité)<input type="number" id="is-hours" min="0" max="17520" value="${Number(editingSrc?.durationHours ?? 12)}"></label>
+            <label class="field">Connexions max
+              <select id="is-conn">
+                <option value="1" ${(editingSrc?.maxConnections || 1) === 1 ? "selected" : ""}>1 (Séquentiel anti-ban)</option>
+                <option value="2" ${editingSrc?.maxConnections === 2 ? "selected" : ""}>2</option>
+                <option value="5" ${(editingSrc?.maxConnections || 1) >= 5 ? "selected" : ""}>5+</option>
+              </select>
+            </label>
+          </div>
+          <div class="row-wrap" style="padding:10px;background:var(--surface-2);border-radius:10px;font-size:0.82rem;gap:16px;">
+            <label style="display:inline-flex;align-items:center;gap:6px;"><input type="checkbox" id="is-validate" ${editingSrc?.autoCleanDead !== false ? "checked" : ""} style="width:auto;"> <span><strong>Valider les flux</strong> (vérifier l'état, signaler hors ligne)</span></label>
+            <label style="display:inline-flex;align-items:center;gap:6px;"><input type="checkbox" id="is-vod" ${editingSrc?.includeVod !== false ? "checked" : ""} style="width:auto;"> <span>VOD Films</span></label>
+            <label style="display:inline-flex;align-items:center;gap:6px;"><input type="checkbox" id="is-ser" ${editingSrc?.includeSeries !== false ? "checked" : ""} style="width:auto;"> <span>Séries</span></label>
+            <label style="display:inline-flex;align-items:center;gap:6px;"><input type="checkbox" id="is-adu" ${editingSrc?.includeAdult !== false ? "checked" : ""} style="width:auto;"> <span>Inclure +18</span></label>
+          </div>
+          <div class="row-wrap" style="justify-content:flex-end;">
+            <button type="button" class="btn btn-sm" id="is-cancel">Annuler</button>
+            <button type="submit" class="btn btn-primary btn-sm" id="is-submit">${editingSrc ? "Mettre à jour & Synchro" : "Ajouter la source"}</button>
+          </div>
+        </form>
+      ` : ""}
+
+      <div class="card">
+        ${customIptv.map((src) => {
+          const st = src.stats || {};
+          return `
+            <div class="setting-row" style="flex-wrap:wrap;">
+              <div style="min-width:240px;flex:1;">
+                <div class="setting-row-title">
+                  <span class="status-dot ${src.status === "active" ? "ok" : "dead"}"></span>
+                  <span>${esc(src.name)}</span>
+                  <span class="badge ${src.status === "active" ? "badge-ok" : "badge-danger"}">${src.status === "active" ? formatRemaining(src.remainingMs) : esc(src.status)}</span>
+                </div>
+                <div class="setting-row-desc" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px;">
+                  <span class="badge badge-info">Live : ${fmtNum(st.totalChannels)}</span>
+                  ${src.includeVod !== false ? `<span class="badge badge-neutral">VOD : ${fmtNum(st.totalVod)}</span>` : `<span class="badge badge-neutral">VOD : Off</span>`}
+                  ${src.includeSeries !== false ? `<span class="badge badge-neutral">Séries : ${fmtNum(st.totalSeries)}</span>` : `<span class="badge badge-neutral">Séries : Off</span>`}
+                  ${src.includeAdult !== false ? `<span class="badge badge-danger">+18 : ${fmtNum((st.totalAdultLive || 0) + (st.totalAdultVod || 0))}</span>` : ""}
+                  <span style="color:var(--ok);">OK ${fmtNum(st.onlineCount)}</span> / <span style="color:var(--danger);">Mortes ${fmtNum(st.deadCount)}</span>
+                </div>
+              </div>
+              <div class="row-wrap">
+                <button type="button" class="btn btn-sm" data-iptv-test="${esc(src.id)}">Tester</button>
+                <button type="button" class="btn btn-sm btn-outline-blue" data-iptv-fullidx="${esc(src.id)}">Index 100%</button>
+                <button type="button" class="btn btn-sm" data-iptv-edit="${esc(src.id)}">Modifier</button>
+                <button type="button" class="btn btn-sm btn-ok" data-iptv-ext="${esc(src.id)}">+12h</button>
+                <button type="button" class="switch ${src.enabled !== false ? "on" : ""}" data-iptv-sw="${esc(src.id)}" data-cur="${src.enabled !== false ? "1" : "0"}" aria-label="Activer ${esc(src.name)}"><span class="switch-knob"></span></button>
+                <button type="button" class="btn btn-sm btn-danger-outline" data-iptv-del="${esc(src.id)}" data-name="${esc(src.name)}">Suppr.</button>
+              </div>
+            </div>
+          `;
+        }).join("") || `<div class="empty-state">Aucune source personnalisée pour l'instant.</div>`}
+      </div>
+
+      <div class="row-between" style="margin-top:4px;">
+        <div>
+          <span class="section-eyebrow">Votre propre guide (XMLTV)</span>
+          <div style="font-size:0.78rem;color:var(--muted);">Remplace les programmes serveur pour chaque chaîne correspondante ; si un guide ne charge pas, la dernière copie valide est conservée.</div>
+        </div>
+        <div class="row-wrap">
+          <button type="button" class="btn btn-sm btn-pill" id="epg-load-now-btn">${SVG.refresh} Charger maintenant</button>
+          ${hasPerm("providers:write") ? `<button type="button" class="btn btn-primary btn-sm btn-pill" id="epg-toggle-add">+ Ajouter un guide</button>` : ""}
+        </div>
+      </div>
+
+      ${state.showAddGuideForm ? `
+        <form id="inline-epg-form" class="card card-pad stack-sm" style="border-color:var(--primary);">
+          <strong>Ajouter votre propre guide XMLTV</strong>
+          <div class="form-grid">
+            <label class="field">Nom du guide<input type="text" id="eg-name" required placeholder="Ex: Guide Sports FR/UK"></label>
+            <label class="field">URL XMLTV (.xml ou .xml.gz)<input type="url" id="eg-url" required placeholder="https://exemple.com/guide.xml.gz"></label>
+          </div>
+          <div class="row-wrap" style="justify-content:flex-end;">
+            <button type="button" class="btn btn-sm" id="eg-cancel">Annuler</button>
+            <button type="submit" class="btn btn-primary btn-sm">Enregistrer &amp; Charger</button>
+          </div>
+        </form>
+      ` : ""}
+
+      <div class="card">
+        ${(epgStatus.customSources || []).map((gs) => `
+          <div class="setting-row">
+            <div>
+              <div class="setting-row-title">
+                <span class="status-dot ${gs.lastError ? "warn" : "ok"}"></span>
+                <span>${esc(gs.name)}</span>
+                <span class="badge badge-info">${fmtNum(gs.mappedChannels)} chaînes</span>
+              </div>
+              <div class="setting-row-desc mono">${esc(gs.url)}${gs.lastError ? ` · Erreur : ${esc(gs.lastError)}` : ""}</div>
+            </div>
+            <button type="button" class="btn btn-danger-outline btn-sm" data-epg-del="${esc(gs.id)}">Suppr.</button>
+          </div>
+        `).join("") || `<div class="empty-state">Aucun guide personnalisé défini : les guides 7 jours intégrés sont utilisés automatiquement.</div>`}
+      </div>
+
+      <div class="row-between" style="margin-top:4px;">
+        <span class="section-eyebrow">Fournisseurs intégrés &amp; Clés API</span>
+        ${hasPerm("secrets:write") ? `
+          <div class="row-wrap">
+            <button type="button" class="btn btn-sm" id="btn-vision-key">Vision IA (${vis.configured ? esc(vis.provider.toUpperCase()) : "Off"})</button>
+            <button type="button" class="btn btn-sm" id="btn-vod-tok">Token VOD (${tok.daysRemaining ?? "—"}j)</button>
+          </div>
+        ` : ""}
+      </div>
+      <div class="card">
+        ${builtins.map((b) => `
+          <div class="setting-row">
+            <div>
+              <div class="setting-row-title">${esc(b.name)} <span class="badge ${b.id === "adult_addon" ? "badge-danger" : "badge-neutral"}">${esc(b.category)}</span></div>
+              <div class="setting-row-desc">${esc(b.description)}</div>
+            </div>
+            <button type="button" class="switch ${b.enabled ? "on" : ""}" data-builtin-sw="${esc(b.id)}" data-cur="${b.enabled ? "1" : "0"}"><span class="switch-knob"></span></button>
+          </div>
+        `).join("")}
+      </div>
+    `;
+
+    bindRefreshScopeButtons(pane, () => renderSettingsSources(pane));
+    pane.querySelector("#src-sync-all")?.addEventListener("click", () => runDataRefresh("channels", () => renderSettingsSources(pane)));
+    pane.querySelector("#src-toggle-add")?.addEventListener("click", () => { state.editingSourceId = ""; state.showAddSourceForm = !state.showAddSourceForm; renderSettingsSources(pane); });
+    pane.querySelector("#epg-toggle-add")?.addEventListener("click", () => { state.showAddGuideForm = !state.showAddGuideForm; renderSettingsSources(pane); });
+    pane.querySelector("#epg-load-now-btn")?.addEventListener("click", () => runDataRefresh("guide", () => renderSettingsSources(pane)));
+
+    const form = pane.querySelector("#inline-source-form");
+    if (form) {
+      const tSel = form.querySelector("#is-type");
+      const syncVis = () => {
+        const v = tSel.value;
+        form.querySelector("#is-url-box").style.display = v === "m3u_url" ? "flex" : "none";
+        form.querySelector("#is-file-box").style.display = v === "m3u_file" ? "flex" : "none";
+        form.querySelector("#is-xtream-box").style.display = v === "xtream" ? "grid" : "none";
+        form.querySelector("#is-raw-box").style.display = v === "m3u_raw" ? "flex" : "none";
+      };
+      tSel.onchange = syncVis;
+      syncVis();
+      form.querySelector("#is-cancel").onclick = () => { state.showAddSourceForm = false; state.editingSourceId = ""; renderSettingsSources(pane); };
+      form.onsubmit = async (ev) => {
+        ev.preventDefault();
+        const btn = form.querySelector("#is-submit");
+        btn.disabled = true;
+        btn.textContent = "Synchronisation…";
+        let mode = tSel.value;
+        let rawContent = form.querySelector("#is-raw").value;
+        if (mode === "m3u_file") {
+          const file = form.querySelector("#is-file").files?.[0];
+          if (!file) { toast("Sélectionnez un fichier .m3u.", true); btn.disabled = false; return; }
+          rawContent = await file.text();
+          mode = "m3u_raw";
+        }
+        const { ok, data } = await apiFetch("/api/admin?action=iptv_source_save", {
+          method: "POST",
+          body: {
+            id: editingSrc?.id || "",
+            name: form.querySelector("#is-name").value.trim(),
+            type: mode,
+            url: form.querySelector("#is-url").value.trim(),
+            serverUrl: form.querySelector("#is-srv").value.trim(),
+            username: form.querySelector("#is-usr").value.trim(),
+            password: form.querySelector("#is-pwd").value,
+            m3uContent: rawContent,
+            epgUrl: form.querySelector("#is-epg").value.trim(),
+            durationHours: Number(form.querySelector("#is-hours").value || 0),
+            maxConnections: Number(form.querySelector("#is-conn").value || 1),
+            autoCleanDead: form.querySelector("#is-validate").checked,
+            includeVod: form.querySelector("#is-vod").checked,
+            includeSeries: form.querySelector("#is-ser").checked,
+            includeAdult: form.querySelector("#is-adu").checked,
+            enabled: true,
+            resetTimer: true
+          }
+        });
+        if (!ok) {
+          toast(data?.error || "Échec d'enregistrement.", true);
+          btn.disabled = false;
+          btn.textContent = "Réessayer";
+          return;
+        }
+        state.showAddSourceForm = false;
+        state.editingSourceId = "";
+        toast(`Source enregistrée (${fmtNum(data.source?.stats?.totalChannels)} chaînes).`);
+        if (form.querySelector("#is-validate").checked && data.source?.id) {
+          await apiFetch("/api/admin?action=channel_health_scan", { method: "POST", body: { source: `iptv:${data.source.id}`, offset: 0, limit: 8, reset: true } }).catch(() => {});
+        }
+        await renderSettingsSources(pane);
+      };
+    }
+
+    const eForm = pane.querySelector("#inline-epg-form");
+    if (eForm) {
+      eForm.querySelector("#eg-cancel").onclick = () => { state.showAddGuideForm = false; renderSettingsSources(pane); };
+      eForm.onsubmit = async (ev) => {
+        ev.preventDefault();
+        const { ok, data } = await apiFetch("/api/admin?action=epg_custom_save", {
+          method: "POST",
+          body: { name: eForm.querySelector("#eg-name").value.trim(), url: eForm.querySelector("#eg-url").value.trim(), enabled: true }
+        });
+        toast(ok ? "Guide XMLTV enregistré et chargé." : (data?.error || "Erreur EPG"), !ok);
+        if (ok) { state.showAddGuideForm = false; await renderSettingsSources(pane); }
+      };
+    }
+
+    pane.querySelectorAll("[data-epg-del]").forEach((b) => {
+      b.onclick = async () => {
+        await apiFetch("/api/admin?action=epg_custom_delete", { method: "POST", body: { id: b.getAttribute("data-epg-del") } });
+        toast("Guide supprimé.");
+        await renderSettingsSources(pane);
+      };
+    });
+    pane.querySelectorAll("[data-iptv-edit]").forEach((b) => {
+      b.onclick = () => { state.editingSourceId = b.getAttribute("data-iptv-edit"); state.showAddSourceForm = true; renderSettingsSources(pane); };
+    });
+    pane.querySelectorAll("[data-iptv-test]").forEach((b) => {
+      b.onclick = () => { state.settingsSection = "health"; renderSettingsShell(document.getElementById("view-root")); };
+    });
+    pane.querySelectorAll("[data-iptv-fullidx]").forEach((b) => {
+      b.onclick = () => {
+        const src = customIptv.find((s) => s.id === b.getAttribute("data-iptv-fullidx"));
+        if (src) openFullIndexProgressModal(src, () => renderSettingsSources(pane));
+      };
+    });
+    pane.querySelectorAll("[data-iptv-ext]").forEach((b) => {
+      b.onclick = async () => {
+        await apiFetch("/api/admin?action=iptv_source_toggle", { method: "POST", body: { id: b.getAttribute("data-iptv-ext"), extendHours: 12 } });
+        toast("+12 heures ajoutées.");
+        await renderSettingsSources(pane);
+      };
+    });
+    pane.querySelectorAll("[data-iptv-sw]").forEach((sw) => {
+      sw.onclick = async () => {
+        const nextEnabled = sw.getAttribute("data-cur") !== "1";
+        const { ok } = await apiFetch("/api/admin?action=iptv_source_toggle", { method: "POST", body: { id: sw.getAttribute("data-iptv-sw"), enabled: nextEnabled } });
+        if (ok) toast(nextEnabled ? "Source activée et ajoutée au catalogue client." : "Source désactivée et masquée du client.");
+        await renderSettingsSources(pane);
+      };
+    });
+    pane.querySelectorAll("[data-iptv-del]").forEach((b) => {
+      b.onclick = async () => {
+        if (!confirm(`Supprimer « ${b.getAttribute("data-name")} » ?`)) return;
+        await apiFetch("/api/admin?action=iptv_source_delete", { method: "POST", body: { id: b.getAttribute("data-iptv-del") } });
+        toast("Source supprimée.");
+        await renderSettingsSources(pane);
+      };
+    });
+    pane.querySelectorAll("[data-builtin-sw]").forEach((sw) => {
+      sw.onclick = async () => {
+        const nextEnabled = sw.getAttribute("data-cur") !== "1";
+        const { ok } = await apiFetch("/api/admin?action=provider_toggle", { method: "POST", body: { providerId: sw.getAttribute("data-builtin-sw"), enabled: nextEnabled } });
+        if (ok) { toast(nextEnabled ? "Fournisseur activé · catalogue client actualisé." : "Fournisseur désactivé · masqué du client."); await renderSettingsSources(pane); }
+      };
+    });
+    pane.querySelector("#btn-vision-key")?.addEventListener("click", () => {
+      openModal("Clé API Vision IA", `
+        <form id="vk-form" class="stack-sm">
+          <label class="field">Fournisseur<select id="vk-p"><option value="gemini" ${vis.provider === "gemini" ? "selected" : ""}>Google Gemini</option><option value="openai" ${vis.provider === "openai" ? "selected" : ""}>OpenAI</option></select></label>
+          <label class="field">Clé API<input type="password" id="vk-k" placeholder="AIza... ou sk-..."></label>
+          <label class="field">Tapez <strong class="mono">CONFIRM</strong><input type="text" id="vk-c" required></label>
+          <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </form>
+      `, (box) => {
+        box.querySelector("#vk-form").onsubmit = async (e) => {
+          e.preventDefault();
+          const { ok, data } = await apiFetch("/api/admin?action=vision_ai_save", { method: "POST", confirmCritical: true, body: { provider: box.querySelector("#vk-p").value, apiKey: box.querySelector("#vk-k").value.trim(), confirmCritical: box.querySelector("#vk-c").value.trim() } });
+          toast(ok ? "Clé enregistrée." : (data?.error || "Erreur"), !ok);
+          if (ok) { closeModal(); renderSettingsSources(pane); }
+        };
+      });
+    });
+    pane.querySelector("#btn-vod-tok")?.addEventListener("click", () => {
+      openModal("Token MoviBox VOD", `
+        <form id="vt-form" class="stack-sm">
+          <label class="field">Jeton JWT<textarea id="vt-k" rows="3" required></textarea></label>
+          <label class="field">Tapez <strong class="mono">CONFIRM</strong><input type="text" id="vt-c" required></label>
+          <button type="submit" class="btn btn-primary">Mettre à jour</button>
+        </form>
+      `, (box) => {
+        box.querySelector("#vt-form").onsubmit = async (e) => {
+          e.preventDefault();
+          const { ok, data } = await apiFetch("/api/admin?action=moviebox_token_save", { method: "POST", confirmCritical: true, body: { token: box.querySelector("#vt-k").value.trim(), confirmCritical: box.querySelector("#vt-c").value.trim() } });
+          toast(ok ? "Token mis à jour." : (data?.error || "Erreur"), !ok);
+          if (ok) { closeModal(); renderSettingsSources(pane); }
+        };
+      });
+    });
+  }
+
+  function openFullIndexProgressModal(src, onComplete) {
+    let abortIdx = false;
+    openModal(`Indexation 100% — ${src.name}`, `
+      <div class="stack-sm">
+        <p style="font-size:0.84rem;color:var(--text-soft);">Indexation progressive de toutes les catégories Live, Films, Séries et +18.</p>
+        <div style="height:8px;background:var(--surface-3);border-radius:999px;overflow:hidden;">
+          <div id="idx-bar" style="height:100%;width:4%;background:var(--primary);transition:width 200ms ease;"></div>
+        </div>
+        <div id="idx-status" class="mono">Démarrage…</div>
+        <div style="display:flex;justify-content:flex-end;">
+          <button type="button" class="btn btn-danger-outline btn-sm" id="idx-stop">Interrompre</button>
+        </div>
+      </div>
+    `, async (box) => {
+      const bar = box.querySelector("#idx-bar");
+      const statusEl = box.querySelector("#idx-status");
+      box.querySelector("#idx-stop").onclick = () => { abortIdx = true; };
+      const kinds = ["live"];
+      if (src.includeVod !== false) kinds.push("vod");
+      if (src.includeSeries !== false) kinds.push("series");
+      for (let kIdx = 0; kIdx < kinds.length; kIdx++) {
+        let offset = 0;
+        const kind = kinds[kIdx];
+        while (!abortIdx) {
+          const { ok, data } = await apiFetch("/api/admin?action=iptv_source_index_batch", { method: "POST", body: { id: src.id, kind, offset, limit: kind === "vod" ? 30 : 45 } });
+          if (!ok) { abortIdx = true; break; }
+          const tot = Math.max(1, Number(data.totalCategories || 1));
+          const cur = Math.min(tot, Number(data.nextOffset || tot));
+          bar.style.width = `${Math.min(100, Math.round(((kIdx + cur / tot) / kinds.length) * 100))}%`;
+          const st = data.source?.stats || {};
+          statusEl.textContent = `[${kind.toUpperCase()} ${cur}/${tot}] Live: ${fmtNum(st.totalChannels)} · VOD: ${fmtNum(st.totalVod)} · Séries: ${fmtNum(st.totalSeries)}`;
+          if (data.done) break;
+          offset = cur;
+        }
+      }
+      closeModal();
+      toast("Indexation terminée !");
+      if (typeof onComplete === "function") await onComplete();
+    });
+  }
+
+  // --- 5.3 Catégories ---
+  async function renderSettingsCategories(pane) {
+    const f = state.catalogFilter;
+    const [{ data }, provRes] = await Promise.all([
+      apiFetch(`/api/admin?action=channels_directory&type=${encodeURIComponent(f.type || "live")}&provider=${encodeURIComponent(f.provider || "all")}&page=1&perPage=20`),
+      apiFetch("/api/admin?action=providers_overview")
+    ]);
+    const customIptv = provRes.data?.customIptv || [];
+    const q = state.catSearch.toLowerCase();
+    const cats = (data?.categories || []).filter((c) => !q || `${c.key} ${c.displayLabel} ${(c.providers || []).join(" ")}`.toLowerCase().includes(q));
+    const slice = cats.slice(((state.catPage || 1) - 1) * 40, (state.catPage || 1) * 40);
+    const kindTabs = [
+      { id: "live", label: "Chaînes Live TV" },
+      { id: "vod", label: "Films VOD" },
+      { id: "series", label: "Séries" },
+      { id: "adult", label: "Adultes +18" }
+    ];
+
+    pane.innerHTML = `
+      <div class="row-between">
+        <div>
+          <h2>Catégories par type &amp; fournisseur (${fmtNum(cats.length)})</h2>
+          <p style="font-size:0.84rem;color:var(--muted);">Séparation stricte entre Chaînes Live, Films VOD, Séries et Adultes +18, filtrables par fournisseur.</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm btn-pill" id="cat-go-lineup">${SVG.sliders} Gérer la liste des chaînes</button>
+      </div>
+      <div class="card card-pad stack-sm">
+        <div class="row-wrap" style="gap:6px;">
+          ${kindTabs.map((t) => `<button type="button" class="btn btn-sm btn-pill ${(f.type || "live") === t.id ? "btn-primary" : ""}" data-sc-tab="${t.id}">${t.label}</button>`).join("")}
+        </div>
+        <div class="row-wrap">
+          <select id="sc-prov" style="max-width:260px;">
+            <option value="all" ${(f.provider || "all") === "all" ? "selected" : ""}>Tous les fournisseurs</option>
+            ${customIptv.map((s) => `<option value="iptv:${esc(s.id)}" ${f.provider === `iptv:${s.id}` ? "selected" : ""}>${esc(s.slotLabel)} · ${esc(s.name)}</option>`).join("")}
+            <option value="local" ${f.provider === "local" ? "selected" : ""}>Bouquets Locaux &amp; Canal+ Congo</option>
+            <option value="easyplay" ${f.provider === "easyplay" ? "selected" : ""}>EasyPlay Live</option>
+            <option value="adult" ${f.provider === "adult" ? "selected" : ""}>Addon Adulte +18</option>
+          </select>
+          <input type="search" id="sc-q" value="${esc(state.catSearch)}" placeholder="Filtrer une catégorie ou fournisseur…" style="max-width:280px;">
+        </div>
+      </div>
+      <div class="card">
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Catégorie</th><th>Fournisseur(s)</th><th>Type</th><th>Éléments</th><th>Visible</th><th>Actions</th></tr></thead>
+            <tbody>
+              ${slice.map((c) => `
+                <tr>
+                  <td><strong>${esc(c.displayLabel)}</strong></td>
+                  <td>
+                    <div class="row-wrap" style="gap:4px;">
+                      ${(c.providers && c.providers.length ? c.providers : ["Catalogue"]).map((pr) => `<span class="badge badge-neutral">${esc(pr)}</span>`).join("")}
+                    </div>
+                  </td>
+                  <td><span class="badge ${c.isAdult ? "badge-danger" : "badge-info"}">${c.isAdult ? "+18" : esc((c.kind || "live").toUpperCase())}</span></td>
+                  <td>${c.total > 0 ? fmtNum(c.total) : "À la demande"}</td>
+                  <td><button type="button" class="switch ${c.enabled ? "on" : ""}" data-ctog="${esc(c.key)}" data-cur="${c.enabled ? "1" : "0"}"><span class="switch-knob"></span></button></td>
+                  <td>
+                    <div class="row-wrap">
+                      <button type="button" class="btn btn-sm" data-cren="${esc(c.key)}" data-lbl="${esc(c.displayLabel)}">Renommer</button>
+                      <button type="button" class="btn btn-sm" data-cview="${esc(c.key)}" data-ckind="${esc(c.isAdult ? "adult" : (c.kind || "live"))}">Ouvrir</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join("") || `<tr><td colspan="6" class="empty-state">Aucune catégorie trouvée pour ce fournisseur.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+    pane.querySelector("#cat-go-lineup").onclick = () => { state.settingsSection = "lineup"; renderSettingsShell(document.getElementById("view-root")); };
+    pane.querySelectorAll("[data-sc-tab]").forEach((btn) => {
+      btn.onclick = () => { f.type = btn.getAttribute("data-sc-tab"); f.category = "all"; state.catPage = 1; renderSettingsCategories(pane); };
+    });
+    pane.querySelector("#sc-prov").onchange = (e) => { f.provider = e.target.value; f.category = "all"; state.catPage = 1; renderSettingsCategories(pane); };
+    pane.querySelector("#sc-q").onchange = (e) => { state.catSearch = e.target.value; state.catPage = 1; renderSettingsCategories(pane); };
+    pane.querySelectorAll("[data-ctog]").forEach((sw) => {
+      sw.onclick = async () => {
+        await apiFetch("/api/admin?action=category_update", { method: "POST", body: { categoryKey: sw.getAttribute("data-ctog"), enabled: sw.getAttribute("data-cur") !== "1" } });
+        toast("Catégorie mise à jour.");
+        renderSettingsCategories(pane);
+      };
+    });
+    pane.querySelectorAll("[data-cren]").forEach((b) => {
+      b.onclick = () => {
+        const k = b.getAttribute("data-cren");
+        openModal("Renommer la catégorie", `
+          <form id="rc-f" class="stack-sm">
+            <label class="field">Nom affiché<input type="text" id="rc-v" value="${esc(b.getAttribute("data-lbl"))}" required></label>
+            <button type="submit" class="btn btn-primary">Enregistrer</button>
+          </form>
+        `, (box) => {
+          box.querySelector("#rc-f").onsubmit = async (e) => {
+            e.preventDefault();
+            await apiFetch("/api/admin?action=category_update", { method: "POST", body: { categoryKey: k, newLabel: box.querySelector("#rc-v").value.trim() } });
+            closeModal();
+            renderSettingsCategories(pane);
+          };
+        });
+      };
+    });
+    pane.querySelectorAll("[data-cview]").forEach((b) => {
+      b.onclick = () => {
+        f.type = b.getAttribute("data-ckind");
+        f.category = b.getAttribute("data-cview");
+        f.page = 1;
+        navigateTo("channels");
+      };
+    });
+  }
+
+  // --- 5.4 LISTE DES CHAÎNES DOUBLE-PANNEAU (STYLE #/settings/channels REBEL IPTV) ---
+  async function renderSettingsLineupEditor(pane) {
+    const [luRes, dirRes, provRes] = await Promise.all([
+      apiFetch("/api/admin?action=channel_lineup"),
+      apiFetch(`/api/admin?action=channels_directory&type=live&provider=${encodeURIComponent(state.lineupFilter.provider)}&q=${encodeURIComponent(state.lineupFilter.q)}&page=1&perPage=100`),
+      apiFetch("/api/admin?action=providers_overview")
+    ]);
+    const savedLineup = luRes.data?.lineup || { includeNumbers: true, sportsFirst: true, entries: [] };
+    if (!state.lineupDraft) {
+      state.lineupDraft = {
+        includeNumbers: savedLineup.includeNumbers !== false,
+        sportsFirst: savedLineup.sportsFirst !== false,
+        entries: JSON.parse(JSON.stringify(savedLineup.entries || []))
+      };
+    }
+    const draft = state.lineupDraft;
+    const allChannels = dirRes.data?.channels || [];
+    const customIptv = provRes.data?.customIptv || [];
+    const inListMap = new Map(draft.entries.map((e) => [e.id, e]));
+
+    const rightItems = allChannels.filter((c) => {
+      if (state.lineupFilter.mode === "not_in" && inListMap.has(c.id)) return false;
+      if (state.lineupFilter.mode === "dead" && c.status !== "dead" && c.status !== "quarantined") return false;
       return true;
     });
 
-    const perPage = 20;
-    const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
-    uf.page = Math.max(1, Math.min(totalPages, uf.page));
-    const slice = filtered.slice((uf.page - 1) * perPage, uf.page * perPage);
+    pane.innerHTML = `
+      <div class="row-between">
+        <div>
+          <h2>Liste des chaînes</h2>
+          <div style="font-size:0.84rem;color:var(--muted);">${draft.entries.length} dans Ma liste · ${fmtNum(dirRes.data?.totalFiltered || allChannels.length)} proposées</div>
+        </div>
+        <div class="row-wrap">
+          <button type="button" class="btn btn-sm btn-pill" id="lu-reset">Annuler</button>
+          <button type="button" class="btn btn-primary btn-sm btn-pill" id="lu-save">${SVG.check} Enregistrer la liste</button>
+        </div>
+      </div>
 
-    root.innerHTML = `
-      <div class="panel">
-        <div class="filter-bar">
-          <input type="search" id="usr-q" value="${esc(uf.q)}" placeholder="Rechercher par nom, e-mail ou code parrain…">
-          <select id="usr-tier">
-            <option value="all" ${uf.tier === "all" ? "selected" : ""}>Tous les utilisateurs (${allUsers.length})</option>
-            <option value="vip" ${uf.tier === "vip" ? "selected" : ""}>Abonnés VIP / Pro actifs</option>
-            <option value="banned" ${uf.tier === "banned" ? "selected" : ""}>Comptes suspendus</option>
+      <div class="card card-pad row-wrap" style="justify-content:space-between;">
+        <label style="display:inline-flex;align-items:center;gap:8px;font-size:0.84rem;">
+          <input type="checkbox" id="lu-num-chk" ${draft.includeNumbers ? "checked" : ""} style="width:auto;">
+          <span>Inclure les numéros de chaîne (#1, #2…)</span>
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:8px;font-size:0.84rem;">
+          <input type="checkbox" id="lu-sp-chk" ${draft.sportsFirst ? "checked" : ""} style="width:auto;">
+          <span>Placer les sports en priorité</span>
+        </label>
+      </div>
+
+      <div class="lineup-grid">
+        <div class="lineup-pane">
+          <div class="card-head">
+            <strong>Ma liste (${draft.entries.length})</strong>
+            <button type="button" class="btn btn-sm btn-danger-outline" id="lu-clear-all">Tout retirer</button>
+          </div>
+          <div class="lineup-list">
+            ${draft.entries.map((it, idx) => `
+              <div class="lineup-row">
+                <button type="button" class="btn btn-sm" data-lu-pin="${idx}" title="Épingler en haut" style="color:${it.pinned ? "var(--primary)" : "var(--muted)"};">★</button>
+                <input type="number" class="lineup-num-input" data-lu-num="${idx}" value="${it.number || idx + 1}" min="1">
+                <div style="flex:1;min-width:0;">
+                  <strong style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(it.name)}</strong>
+                  <small style="color:var(--muted);">${esc(it.category || "Live TV")}</small>
+                </div>
+                <button type="button" class="btn btn-sm" data-lu-rm="${idx}" aria-label="Retirer">×</button>
+              </div>
+            `).join("") || `<div class="empty-state">Ajoutez vos chaînes prioritaires depuis le panneau de droite.</div>`}
+          </div>
+        </div>
+
+        <div class="lineup-pane">
+          <div class="card-head stack-sm" style="align-items:stretch;">
+            <strong>Toutes les chaînes (${fmtNum(dirRes.data?.totalFiltered || rightItems.length)})</strong>
+            <div class="row-wrap">
+              <input type="search" id="lu-rq" value="${esc(state.lineupFilter.q)}" placeholder="Rechercher une chaîne…" style="flex:1;min-width:140px;">
+              <select id="lu-rprov" style="max-width:170px;">
+                <option value="all" ${state.lineupFilter.provider === "all" ? "selected" : ""}>Tous fournisseurs</option>
+                ${customIptv.map((s) => `<option value="iptv:${esc(s.id)}" ${state.lineupFilter.provider === `iptv:${s.id}` ? "selected" : ""}>${esc(s.slotLabel)}</option>`).join("")}
+                <option value="local" ${state.lineupFilter.provider === "local" ? "selected" : ""}>Bouquets Locaux</option>
+              </select>
+            </div>
+            <div class="segmented" style="align-self:flex-start;">
+              <button type="button" class="seg-btn ${state.lineupFilter.mode === "all" ? "active" : ""}" data-lmode="all">Toutes</button>
+              <button type="button" class="seg-btn ${state.lineupFilter.mode === "not_in" ? "active" : ""}" data-lmode="not_in">Pas dans ma liste</button>
+              <button type="button" class="seg-btn ${state.lineupFilter.mode === "dead" ? "active" : ""}" data-lmode="dead">Hors ligne</button>
+            </div>
+          </div>
+          <div class="lineup-list">
+            ${rightItems.map((ch) => {
+              const existing = inListMap.get(ch.id);
+              return `
+                <div class="lineup-row">
+                  <div style="flex:1;min-width:0;">
+                    <strong style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(ch.name)}</strong>
+                    <small style="color:var(--muted);">${esc(ch.displayCategory)} · ${esc(ch.providerLabel)}</small>
+                  </div>
+                  ${ch.status === "dead" || ch.status === "quarantined" ? `<span class="badge badge-danger">${ch.status === "quarantined" ? "Au repos" : "Hors ligne"}</span>` : ""}
+                  ${existing
+                    ? `<span class="badge badge-ok">✓ #${existing.number}</span>`
+                    : `<button type="button" class="btn btn-outline-blue btn-sm btn-pill" data-lu-add="${esc(ch.id)}" data-name="${esc(ch.name)}" data-cat="${esc(ch.displayCategory)}" data-prov="${esc(ch.providerLabel)}">+ Ajouter</button>`}
+                </div>
+              `;
+            }).join("") || `<div class="empty-state">Aucune chaîne disponible pour ce filtre.</div>`}
+          </div>
+        </div>
+      </div>
+    `;
+
+    pane.querySelector("#lu-num-chk").onchange = (e) => { draft.includeNumbers = e.target.checked; };
+    pane.querySelector("#lu-sp-chk").onchange = (e) => { draft.sportsFirst = e.target.checked; };
+    pane.querySelector("#lu-rq").onchange = (e) => { state.lineupFilter.q = e.target.value; renderSettingsLineupEditor(pane); };
+    pane.querySelector("#lu-rprov").onchange = (e) => { state.lineupFilter.provider = e.target.value; renderSettingsLineupEditor(pane); };
+    pane.querySelectorAll("[data-lmode]").forEach((b) => { b.onclick = () => { state.lineupFilter.mode = b.getAttribute("data-lmode"); renderSettingsLineupEditor(pane); }; });
+    pane.querySelector("#lu-clear-all").onclick = () => { draft.entries = []; renderSettingsLineupEditor(pane); };
+    pane.querySelector("#lu-reset").onclick = () => { state.lineupDraft = null; renderSettingsLineupEditor(pane); };
+
+    pane.querySelectorAll("[data-lu-add]").forEach((b) => {
+      b.onclick = () => {
+        const nextNum = draft.entries.reduce((m, x) => Math.max(m, Number(x.number) || 0), 0) + 1;
+        draft.entries.push({ id: b.getAttribute("data-lu-add"), name: b.getAttribute("data-name"), category: b.getAttribute("data-cat"), providerLabel: b.getAttribute("data-prov"), number: nextNum, pinned: false });
+        renderSettingsLineupEditor(pane);
+      };
+    });
+    pane.querySelectorAll("[data-lu-rm]").forEach((b) => {
+      b.onclick = () => { draft.entries.splice(Number(b.getAttribute("data-lu-rm")), 1); renderSettingsLineupEditor(pane); };
+    });
+    pane.querySelectorAll("[data-lu-pin]").forEach((b) => {
+      b.onclick = () => { const it = draft.entries[Number(b.getAttribute("data-lu-pin"))]; if (it) it.pinned = !it.pinned; renderSettingsLineupEditor(pane); };
+    });
+    pane.querySelectorAll("[data-lu-num]").forEach((inp) => {
+      inp.onchange = () => { const it = draft.entries[Number(inp.getAttribute("data-lu-num"))]; if (it) it.number = Math.max(1, Number(inp.value) || 1); };
+    });
+    pane.querySelector("#lu-save").onclick = async () => {
+      const { ok } = await apiFetch("/api/admin?action=channel_lineup_save", { method: "POST", body: draft });
+      toast(ok ? `Liste enregistrée (${draft.entries.length} chaînes).` : "Erreur sauvegarde.", !ok);
+      if (ok) { state.lineupDraft = null; renderSettingsLineupEditor(pane); }
+    };
+  }
+
+  // --- 5.5 Tests, Santé, Sources au repos (Quarantaine) & Doublons ---
+  async function renderSettingsHealthAndDups(pane) {
+    const [provRes, ovRes, dupRes] = await Promise.all([
+      apiFetch("/api/admin?action=providers_overview"),
+      apiFetch("/api/admin?action=dashboard_overview"),
+      apiFetch(`/api/admin?action=channel_duplicates&provider=${encodeURIComponent(state.dupFilter.provider)}&mode=${encodeURIComponent(state.dupFilter.mode)}&q=${encodeURIComponent(state.dupFilter.q)}&page=${state.dupFilter.page}&perPage=${state.dupFilter.perPage}`)
+    ]);
+    const customIptv = provRes.data?.customIptv || [];
+    const quarantined = ovRes.data?.quarantined || [];
+    const dup = dupRes.data || { totalDuplicateGroups: 0, totalDeadInDuplicates: 0, groups: [], page: 1, totalPages: 1 };
+
+    pane.innerHTML = `
+      <div>
+        <h2>Tests automatiques, Quarantaine &amp; Doublons</h2>
+        <p style="font-size:0.84rem;color:var(--muted);">Sonde automatique des flux en direct, gestion des sources mises au repos et suppression des doublons morts.</p>
+      </div>
+
+      <div class="card card-pad stack-sm">
+        <strong>Testeur Automatique de Flux par Source</strong>
+        <div class="row-wrap">
+          <select id="scan-src" style="max-width:260px;">
+            <option value="all">Toutes les sources actives</option>
+            ${customIptv.map((s) => `<option value="iptv:${esc(s.id)}">${esc(s.slotLabel)} · ${esc(s.name)}</option>`).join("")}
+            <option value="local">Bouquets Locaux &amp; Canal+ Congo</option>
+            <option value="easyplay">EasyPlay Live</option>
+            <option value="adult">Addon Adulte +18</option>
+          </select>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.83rem;">
+            <input type="checkbox" id="scan-autodel" style="width:auto;">
+            <span>Masquer auto les flux morts</span>
+          </label>
+          <button type="button" class="btn btn-primary btn-sm btn-pill" id="scan-start-btn">${SVG.playSm} Lancer le test</button>
+          <button type="button" class="btn btn-danger-outline btn-sm btn-pill" id="scan-stop-btn" style="display:none;">Arrêter</button>
+          <button type="button" class="btn btn-sm btn-pill" id="scan-clean-dead">Masquer toutes les mortes</button>
+          <button type="button" class="btn btn-sm btn-pill" id="scan-restore-all">Tout restaurer</button>
+        </div>
+        <div id="scan-pbox" style="display:none;" class="stack-sm">
+          <div style="height:8px;background:var(--surface-3);border-radius:999px;overflow:hidden;"><div id="scan-pbar" style="height:100%;width:0%;background:var(--primary);"></div></div>
+          <div id="scan-ptxt" class="mono">Prêt</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <strong>Sources au repos · Quarantaine (${quarantined.length})</strong>
+            <div style="font-size:0.78rem;color:var(--muted);">Flux mis temporairement à l'écart après des échecs répétés</div>
+          </div>
+          ${quarantined.length > 0 ? `<button type="button" class="btn btn-sm btn-outline-blue btn-pill" id="q-wake-all">Tout réveiller</button>` : ""}
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Chaîne</th><th>Échecs</th><th>Raison</th><th>Action</th></tr></thead>
+            <tbody>
+              ${quarantined.map((q) => `
+                <tr>
+                  <td><strong>${esc(q.name)}</strong><div class="mono" style="color:var(--muted);">${esc(q.id)}</div></td>
+                  <td><span class="badge badge-warn">${q.failCount}x</span></td>
+                  <td>${esc(q.lastError)}</td>
+                  <td><button type="button" class="btn btn-sm" data-qwake="${esc(q.id)}">Réveiller</button></td>
+                </tr>
+              `).join("") || `<tr><td colspan="4" class="empty-state">Aucune source au repos actuellement.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <strong>Détecteur de Doublons (${fmtNum(dup.totalDuplicateGroups)} groupes)</strong>
+            <div style="font-size:0.78rem;color:var(--muted);">${fmtNum(dup.totalDeadInDuplicates)} copies détectées comme mortes</div>
+          </div>
+          <div class="row-wrap">
+            <button type="button" class="btn btn-primary btn-sm btn-pill" id="dup-test-page">Tester toute la page</button>
+            <button type="button" class="btn btn-danger-outline btn-sm btn-pill" id="dup-clean-page">Supprimer copies mortes</button>
+          </div>
+        </div>
+        <div class="card-pad row-wrap" style="border-bottom:1px solid var(--border);">
+          <input type="search" id="dup-q" value="${esc(state.dupFilter.q)}" placeholder="Rechercher un doublon…" style="max-width:240px;">
+          <select id="dup-prov" style="max-width:240px;">
+            <option value="all" ${state.dupFilter.provider === "all" ? "selected" : ""}>Tous les fournisseurs</option>
+            ${customIptv.map((s) => `<option value="iptv:${esc(s.id)}" ${state.dupFilter.provider === `iptv:${s.id}` ? "selected" : ""}>${esc(s.slotLabel)} · ${esc(s.name)}</option>`).join("")}
+            <option value="local" ${state.dupFilter.provider === "local" ? "selected" : ""}>Bouquets Locaux</option>
+            <option value="easyplay" ${state.dupFilter.provider === "easyplay" ? "selected" : ""}>EasyPlay Live</option>
+            <option value="adult" ${state.dupFilter.provider === "adult" ? "selected" : ""}>Addon Adulte +18</option>
+          </select>
+          <select id="dup-mode" style="max-width:210px;">
+            <option value="all" ${state.dupFilter.mode === "all" ? "selected" : ""}>Tous les doublons</option>
+            <option value="dead_dups" ${state.dupFilter.mode === "dead_dups" ? "selected" : ""}>Avec copies mortes</option>
           </select>
         </div>
         <div class="table-scroll">
           <table>
-            <thead><tr><th>Utilisateur</th><th>Abonnement</th><th>Parrainages</th><th>Statut</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Nom canonique</th><th>Copies</th><th>Détail par fournisseur &amp; Action</th></tr></thead>
             <tbody>
-              ${slice.map((u) => {
-                const hasNoAds = (u.noAdsVipUntil || 0) > now;
-                const hasAdult = (u.adultVipUntil || 0) > now;
-                return `
-                  <tr>
-                    <td><strong>${esc(u.name)}</strong><div style="font-size:0.78rem;color:var(--muted);">${esc(u.email)}</div></td>
-                    <td>
-                      ${hasNoAds ? `<span class="badge badge-ok">VIP Sans Pub</span> ` : ""}
-                      ${hasAdult ? `<span class="badge badge-danger">+18</span>` : ""}
-                      ${!hasNoAds && !hasAdult ? `<span style="color:var(--muted);font-size:0.8rem;">Gratuit</span>` : ""}
-                    </td>
-                    <td>${u.referralCount || 0}</td>
-                    <td>${u.banned ? `<span class="badge badge-danger">Suspendu</span>` : `<span class="badge badge-ok">Actif</span>`}</td>
-                    <td>
-                      <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                        ${hasPerm("users:vip") ? `<button type="button" class="btn btn-sm" data-u-vip="${esc(u.email)}">Accès VIP</button>` : ""}
-                        ${hasPerm("users:moderate") ? `<button type="button" class="btn btn-sm" data-u-ban="${esc(u.email)}" data-banned="${u.banned ? "1" : "0"}">${u.banned ? "Réactiver" : "Suspendre"}</button>` : ""}
-                        ${hasPerm("users:delete") ? `<button type="button" class="btn btn-danger btn-sm" data-u-del="${esc(u.email)}">Suppr.</button>` : ""}
-                      </div>
-                    </td>
-                  </tr>
-                `;
-              }).join("") || `<tr><td colspan="5" class="empty-state">Aucun utilisateur trouvé.</td></tr>`}
+              ${(dup.groups || []).map((g) => `
+                <tr>
+                  <td><strong>${esc(g.canonicalName)}</strong></td>
+                  <td><span class="badge badge-info">${g.count}x</span></td>
+                  <td>
+                    <div class="stack-sm">
+                      ${g.items.slice(0, 5).map((it) => `
+                        <div class="row-between" style="font-size:0.78rem;gap:8px;">
+                          <span>${esc(it.name)} <span class="badge badge-neutral">${esc(it.providerLabel)}</span>${it.group ? ` <small style="color:var(--muted);">· ${esc(it.group)}</small>` : ""}</span>
+                          <span class="badge ${it.status === "online" ? "badge-ok" : it.status === "dead" ? "badge-danger" : "badge-neutral"}">${esc(it.status)}${it.latencyMs ? ` (${it.latencyMs}ms)` : ""}</span>
+                        </div>
+                      `).join("")}
+                      <button type="button" class="btn btn-sm" style="align-self:flex-start;" data-dup-keep="${esc(g.recommendedKeepId)}" data-dup-drops="${esc(g.items.filter((x) => x.id !== g.recommendedKeepId).map((x) => x.id).join(","))}">Garder meilleure &amp; masquer les autres</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join("") || `<tr><td colspan="3" class="empty-state">Aucun doublon trouvé.</td></tr>`}
             </tbody>
           </table>
-        </div>
-        <div class="pagination-bar">
-          <span>${filtered.length} utilisateur(s) — Page ${uf.page} / ${totalPages}</span>
-          <div style="display:flex;gap:8px;">
-            <button type="button" class="btn btn-sm" id="u-prev" ${uf.page <= 1 ? "disabled" : ""}>← Précédent</button>
-            <button type="button" class="btn btn-sm" id="u-next" ${uf.page >= totalPages ? "disabled" : ""}>Suivant →</button>
-          </div>
         </div>
       </div>
     `;
 
-    root.querySelector("#usr-q").onchange = (e) => { uf.q = e.target.value; uf.page = 1; renderUsersView(root); };
-    root.querySelector("#usr-tier").onchange = (e) => { uf.tier = e.target.value; uf.page = 1; renderUsersView(root); };
-    root.querySelector("#u-prev").onclick = () => { if (uf.page > 1) { uf.page--; renderUsersView(root); } };
-    root.querySelector("#u-next").onclick = () => { if (uf.page < totalPages) { uf.page++; renderUsersView(root); } };
+    pane.querySelector("#scan-start-btn").onclick = async () => {
+      const source = pane.querySelector("#scan-src").value;
+      const autoDeleteDead = pane.querySelector("#scan-autodel").checked;
+      pane.querySelector("#scan-pbox").style.display = "flex";
+      pane.querySelector("#scan-stop-btn").style.display = "inline-flex";
+      state.scanAbort = false;
+      let offset = 0;
+      const limit = source.startsWith("iptv:") ? 8 : 14;
+      for (let step = 0; step < 18 && !state.scanAbort; step++) {
+        const { ok, data } = await apiFetch("/api/admin?action=channel_health_scan", { method: "POST", body: { source, offset, limit, reset: offset === 0, autoDeleteDead } });
+        if (!ok) break;
+        const tot = Math.max(1, Number(data.totalAvailable || 1));
+        const nxt = Number(data.nextOffset || offset + limit);
+        pane.querySelector("#scan-pbar").style.width = `${Math.min(100, Math.round((nxt / Math.min(tot, limit * 18)) * 100))}%`;
+        pane.querySelector("#scan-ptxt").textContent = `${nxt} / ${tot} testées · OK : ${data.report?.onlineCount || 0} · Mortes : ${data.report?.deadCount || 0}`;
+        if (data.done) break;
+        offset = nxt;
+      }
+      pane.querySelector("#scan-stop-btn").style.display = "none";
+      toast("Scan terminé.");
+      await renderSettingsHealthAndDups(pane);
+    };
+    pane.querySelector("#scan-stop-btn").onclick = () => { state.scanAbort = true; };
+    pane.querySelector("#scan-clean-dead").onclick = async () => {
+      const { ok, data } = await apiFetch("/api/admin?action=channel_health_action", { method: "POST", body: { mode: "delete_all_dead" } });
+      if (ok) { toast(`${data.deletedCount || 0} chaîne(s) masquée(s).`); renderSettingsHealthAndDups(pane); }
+    };
+    pane.querySelector("#scan-restore-all").onclick = async () => {
+      const { ok, data } = await apiFetch("/api/admin?action=channel_health_action", { method: "POST", body: { mode: "restore_all" } });
+      if (ok) { toast(`${data.restoredCount || 0} chaîne(s) restaurée(s).`); renderSettingsHealthAndDups(pane); }
+    };
+    pane.querySelector("#q-wake-all")?.addEventListener("click", async () => {
+      await apiFetch("/api/admin?action=quarantine_action", { method: "POST", body: { mode: "wake_all" } });
+      toast("Toutes les sources au repos ont été réveillées.");
+      renderSettingsHealthAndDups(pane);
+    });
+    pane.querySelectorAll("[data-qwake]").forEach((b) => {
+      b.onclick = async () => {
+        await apiFetch("/api/admin?action=quarantine_action", { method: "POST", body: { mode: "wake", id: b.getAttribute("data-qwake") } });
+        toast("Source réveillée.");
+        renderSettingsHealthAndDups(pane);
+      };
+    });
+    pane.querySelector("#dup-q").onchange = (e) => { state.dupFilter.q = e.target.value; state.dupFilter.page = 1; renderSettingsHealthAndDups(pane); };
+    pane.querySelector("#dup-prov").onchange = (e) => { state.dupFilter.provider = e.target.value; state.dupFilter.page = 1; renderSettingsHealthAndDups(pane); };
+    pane.querySelector("#dup-mode").onchange = (e) => { state.dupFilter.mode = e.target.value; state.dupFilter.page = 1; renderSettingsHealthAndDups(pane); };
+    pane.querySelector("#dup-test-page").onclick = async () => {
+      const flat = [];
+      for (const g of dup.groups || []) for (const it of g.items || []) flat.push({ id: it.id, name: it.name, group: it.group, providerId: it.providerId, url: it.url });
+      if (flat.length === 0) return;
+      toast(`Test séquentiel de ${flat.length} flux…`);
+      for (let i = 0; i < flat.length; i += 8) {
+        await apiFetch("/api/admin?action=channel_duplicates_test", { method: "POST", body: { items: flat.slice(i, i + 8) } });
+      }
+      toast("Tests de la page terminés.");
+      renderSettingsHealthAndDups(pane);
+    };
+    pane.querySelector("#dup-clean-page").onclick = async () => {
+      const deadIds = [];
+      for (const g of dup.groups || []) for (const it of g.items || []) if (it.status === "dead" && it.id !== g.recommendedKeepId) deadIds.push(it.id);
+      if (deadIds.length === 0) { toast("Aucun doublon mort à supprimer sur cette page.", true); return; }
+      await apiFetch("/api/admin?action=channel_health_action", { method: "POST", body: { mode: "hard_delete", ids: deadIds } });
+      toast(`${deadIds.length} doublon(s) mort(s) supprimé(s).`);
+      renderSettingsHealthAndDups(pane);
+    };
+    pane.querySelectorAll("[data-dup-keep]").forEach((b) => {
+      b.onclick = async () => {
+        await apiFetch("/api/admin?action=channel_health_action", { method: "POST", body: { mode: "keep_best_clean_dups", keepId: b.getAttribute("data-dup-keep"), dropIds: b.getAttribute("data-dup-drops").split(",").filter(Boolean), hardDelete: true } });
+        toast("Doublon nettoyé.");
+        renderSettingsHealthAndDups(pane);
+      };
+    });
+  }
 
-    root.querySelectorAll("[data-u-vip]").forEach((b) => {
+  // --- 5.6 Diffusion & Résilience ---
+  async function renderSettingsStreaming(pane) {
+    const { data } = await apiFetch("/api/admin?action=streaming_settings");
+    const cfg = data?.settings || {};
+
+    pane.innerHTML = `
+      <div>
+        <h2>Diffusion &amp; Résilience</h2>
+        <p style="font-size:0.84rem;color:var(--muted);">Paramètres d'actualisation automatique, de quarantaine des sources instables et de lecteur vidéo.</p>
+      </div>
+      <form id="st-form" class="card">
+        <div class="setting-row">
+          <div><div class="setting-row-title">Intervalle d'actualisation auto (minutes)</div><div class="setting-row-desc">Fréquence recommandée de rafraîchissement des playlists et du guide EPG</div></div>
+          <input type="number" id="st-auto" min="5" max="1440" value="${cfg.autoRefreshMinutes || 45}" style="width:110px;">
+        </div>
+        <div class="setting-row">
+          <div><div class="setting-row-title">Seuil de mise au repos (échecs consécutifs)</div><div class="setting-row-desc">Nombre de tests échoués avant d'écarter automatiquement un flux</div></div>
+          <input type="number" id="st-thresh" min="1" max="10" value="${cfg.quarantineThreshold || 2}" style="width:110px;">
+        </div>
+        <div class="setting-row">
+          <div><div class="setting-row-title">Durée de quarantaine (« au repos », minutes)</div><div class="setting-row-desc">Temps avant de réautoriser automatiquement un flux défaillant</div></div>
+          <input type="number" id="st-qmin" min="1" max="1440" value="${cfg.quarantineMinutes || 30}" style="width:110px;">
+        </div>
+        <div class="setting-row">
+          <div><div class="setting-row-title">Tampon lecteur supplémentaire (secondes)</div><div class="setting-row-desc">Lisse la lecture sur connexions mobiles 2G/3G instables</div></div>
+          <input type="number" id="st-buf" min="0" max="60" value="${cfg.extraBufferSec ?? 15}" style="width:110px;">
+        </div>
+        <div class="setting-row">
+          <div><div class="setting-row-title">Afficher les statistiques techniques sous le lecteur</div><div class="setting-row-desc">Affiche latence probe et source active dans l'aperçu administrateur</div></div>
+          <input type="checkbox" id="st-stats" ${cfg.showPlayerStats !== false ? "checked" : ""} style="width:auto;">
+        </div>
+        <div class="card-pad" style="display:flex;justify-content:flex-end;">
+          <button type="submit" class="btn btn-primary btn-pill">Enregistrer les paramètres</button>
+        </div>
+      </form>
+    `;
+
+    pane.querySelector("#st-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const { ok } = await apiFetch("/api/admin?action=streaming_settings_save", {
+        method: "POST",
+        body: {
+          autoRefreshMinutes: Number(pane.querySelector("#st-auto").value || 45),
+          quarantineThreshold: Number(pane.querySelector("#st-thresh").value || 2),
+          quarantineMinutes: Number(pane.querySelector("#st-qmin").value || 30),
+          extraBufferSec: Number(pane.querySelector("#st-buf").value || 15),
+          showPlayerStats: pane.querySelector("#st-stats").checked
+        }
+      });
+      toast(ok ? "Paramètres de diffusion enregistrés." : "Erreur.", !ok);
+    };
+  }
+
+  // --- 5.7 Utilisateurs, Finance, Ads ---
+  async function renderSettingsUsers(pane) {
+    const { data } = await apiFetch("/api/admin?action=users");
+    const users = data?.users || [];
+    const now = Date.now();
+    const uf = state.usersFilter;
+    const q = uf.q.toLowerCase();
+    const filtered = users.filter((u) => {
+      const isVip = (u.noAdsVipUntil || 0) > now || (u.adultVipUntil || 0) > now;
+      if (uf.tier === "vip" && !isVip) return false;
+      if (uf.tier === "banned" && !u.banned) return false;
+      if (q && !`${u.name || ""} ${u.email || ""}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    const slice = filtered.slice((uf.page - 1) * 20, uf.page * 20);
+
+    pane.innerHTML = `
+      <div><h2>Personnes &amp; VIP (${users.length})</h2></div>
+      <div class="card card-pad row-wrap">
+        <input type="search" id="u-q" value="${esc(uf.q)}" placeholder="Rechercher…" style="max-width:280px;">
+        <select id="u-t" style="max-width:200px;"><option value="all">Tous</option><option value="vip" ${uf.tier === "vip" ? "selected" : ""}>VIP Actifs</option><option value="banned" ${uf.tier === "banned" ? "selected" : ""}>Suspendus</option></select>
+      </div>
+      <div class="card">
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Utilisateur</th><th>Statut VIP</th><th>Compte</th><th>Actions</th></tr></thead>
+            <tbody>
+              ${slice.map((u) => `
+                <tr>
+                  <td><strong>${esc(u.name)}</strong><div style="font-size:0.75rem;color:var(--muted);">${esc(u.email)}</div></td>
+                  <td>${(u.noAdsVipUntil || 0) > now ? `<span class="badge badge-ok">VIP</span> ` : ""}${(u.adultVipUntil || 0) > now ? `<span class="badge badge-danger">+18</span>` : ""}</td>
+                  <td>${u.banned ? `<span class="badge badge-danger">Suspendu</span>` : `<span class="badge badge-ok">Actif</span>`}</td>
+                  <td>
+                    <div class="row-wrap">
+                      ${hasPerm("users:vip") ? `<button type="button" class="btn btn-sm" data-uvip="${esc(u.email)}">VIP</button>` : ""}
+                      ${hasPerm("users:moderate") ? `<button type="button" class="btn btn-sm" data-uban="${esc(u.email)}" data-ban="${u.banned ? "1" : "0"}">${u.banned ? "Réactiver" : "Suspendre"}</button>` : ""}
+                    </div>
+                  </td>
+                </tr>
+              `).join("") || `<tr><td colspan="4" class="empty-state">Aucun utilisateur.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+    pane.querySelector("#u-q").onchange = (e) => { uf.q = e.target.value; uf.page = 1; renderSettingsUsers(pane); };
+    pane.querySelector("#u-t").onchange = (e) => { uf.tier = e.target.value; uf.page = 1; renderSettingsUsers(pane); };
+    pane.querySelectorAll("[data-uvip]").forEach((b) => {
       b.onclick = () => {
-        const email = b.getAttribute("data-u-vip");
-        openModal(`Accès Premium · ${email}`, `
-          <form id="u-vip-form" style="display:flex;flex-direction:column;gap:14px;">
-            <label class="field">Formule
-              <select id="uv-plan">
-                <option value="no_ads_vip">VIP (4 écrans · 4K · Sans Pub)</option>
-                <option value="pro_vip">Pro (2 écrans · HD · Sans Pub)</option>
-                <option value="adult_vip">Adulte +18</option>
-                <option value="both">Pack Complet VIP + Adulte +18</option>
-                <option value="revoke">Révoquer tous les accès VIP</option>
-              </select>
-            </label>
-            <label class="field">Durée (jours)<input type="number" id="uv-days" min="1" max="730" value="30"></label>
-            <button type="submit" class="btn btn-primary">Valider</button>
-          </form>
-        `, (box) => {
-          box.querySelector("#u-vip-form").onsubmit = async (e) => {
+        const email = b.getAttribute("data-uvip");
+        openModal(`Accès VIP · ${email}`, `<form id="uvf" class="stack-sm"><label class="field">Plan<select id="uvp"><option value="no_ads_vip">VIP Sans Pub</option><option value="both">Pack VIP +18</option><option value="revoke">Révoquer</option></select></label><label class="field">Jours<input type="number" id="uvd" value="30"></label><button type="submit" class="btn btn-primary">Valider</button></form>`, (box) => {
+          box.querySelector("#uvf").onsubmit = async (e) => {
             e.preventDefault();
-            const { ok } = await apiFetch("/api/admin?action=user_grant_vip", {
-              method: "POST",
-              body: {
-                email,
-                plan: box.querySelector("#uv-plan").value,
-                days: Number(box.querySelector("#uv-days").value || 30)
-              }
-            });
-            if (ok) {
-              closeModal();
-              toast("Droits utilisateur mis à jour.");
-              renderUsersView(root);
-            }
+            await apiFetch("/api/admin?action=user_grant_vip", { method: "POST", body: { email, plan: box.querySelector("#uvp").value, days: Number(box.querySelector("#uvd").value || 30) } });
+            closeModal();
+            renderSettingsUsers(pane);
           };
         });
       };
     });
-
-    root.querySelectorAll("[data-u-ban]").forEach((b) => {
+    pane.querySelectorAll("[data-uban]").forEach((b) => {
       b.onclick = async () => {
-        const email = b.getAttribute("data-u-ban");
-        const nextBan = b.getAttribute("data-banned") !== "1";
-        const { ok } = await apiFetch("/api/admin?action=user_toggle_ban", { method: "POST", body: { email, banned: nextBan } });
-        if (ok) {
-          toast(nextBan ? "Compte suspendu." : "Compte réactivé.");
-          renderUsersView(root);
-        }
-      };
-    });
-
-    root.querySelectorAll("[data-u-del]").forEach((b) => {
-      b.onclick = () => {
-        const email = b.getAttribute("data-u-del");
-        askCriticalConfirmation("Suppression Définitive d'Utilisateur", `Le compte ${email} sera supprimé de façon irréversible.`, async () => {
-          const { ok, data } = await apiFetch("/api/admin?action=user_delete", {
-            method: "POST",
-            confirmCritical: true,
-            body: { email, confirmCritical: "CONFIRM" }
-          });
-          toast(ok ? "Compte supprimé." : (data?.error || "Échec."), !ok);
-          if (ok) renderUsersView(root);
-        });
+        await apiFetch("/api/admin?action=user_toggle_ban", { method: "POST", body: { email: b.getAttribute("data-uban"), banned: b.getAttribute("data-ban") !== "1" } });
+        renderSettingsUsers(pane);
       };
     });
   }
 
-  // ==================== 6. FINANCE & PLANS VIEW ====================
-  async function renderFinanceView(root) {
-    const [monRes, plansRes] = await Promise.all([
-      apiFetch("/api/admin?action=monetization"),
-      apiFetch("/api/admin?action=plans_list")
-    ]);
+  async function renderSettingsFinance(pane) {
+    const [monRes, plansRes] = await Promise.all([apiFetch("/api/admin?action=monetization"), apiFetch("/api/admin?action=plans_list")]);
     const tot = monRes.data?.totals || {};
-    const ledger = monRes.data?.ledger || [];
     const plans = plansRes.data?.plans || [];
     const promo = plansRes.data?.promo || {};
+    const durFilters = [
+      { id: "all", label: "Toutes", match: () => true },
+      { id: "7", label: "1 semaine (7j)", match: (d) => d === 7 },
+      { id: "30", label: "1 mois (30j)", match: (d) => d === 30 },
+      { id: "90", label: "3 mois (90j)", match: (d) => d === 90 },
+      { id: "365", label: "12 mois (365j)", match: (d) => d >= 360 }
+    ];
+    const activeDurObj = durFilters.find((d) => d.id === state.planDurFilter) || durFilters[0];
+    const filteredPlans = plans.filter((p) => activeDurObj.match(Number(p.days || 0)));
+    const promoTargetPlan = plans.find((p) => p.id === promo.planId);
+    const editingPlan = plans.find((p) => p.id === state.editingPlanId) || null;
+    const typeLabel = (t) => (t === "adult_vip" ? "Adulte +18" : t === "no_ads_vip" ? "VIP Sans Pub" : "Pro VIP");
 
-    root.innerHTML = `
-      <div class="kpi-grid">
-        <div class="kpi-card"><span class="kpi-label">Revenu Total</span><span class="kpi-value" style="color:var(--ok);">${(tot.totalFcfa || 0).toLocaleString("fr-FR")} FCFA</span></div>
-        <div class="kpi-card"><span class="kpi-label">Abonnés VIP / Pro</span><span class="kpi-value">${tot.activeNoAdsSubs || 0}</span></div>
-        <div class="kpi-card"><span class="kpi-label">Abonnés Adulte +18</span><span class="kpi-value">${tot.activeAdultSubs || 0}</span></div>
-        <div class="kpi-card"><span class="kpi-label">Revenus Pubs</span><span class="kpi-value">${(tot.adFcfa || 0).toLocaleString("fr-FR")} FCFA</span></div>
+    pane.innerHTML = `
+      <div>
+        <h2>Formules &amp; Revenus</h2>
+        <p style="font-size:0.84rem;color:var(--muted);">Gérez vos cartes d'abonnement (Pro, VIP, Adulte +18) et l'offre de bienvenue attribuée automatiquement à l'inscription.</p>
+      </div>
+      <div class="kpi-grid-4">
+        <div class="kpi-tile"><div class="kpi-meta"><div class="kpi-label">Revenu Total</div><div class="kpi-val">${fmtNum(tot.totalFcfa)} FCFA</div></div></div>
+        <div class="kpi-tile"><div class="kpi-meta"><div class="kpi-label">Abonnés Pro/VIP</div><div class="kpi-val">${fmtNum(tot.activeNoAdsSubs)}</div></div></div>
+        <div class="kpi-tile"><div class="kpi-meta"><div class="kpi-label">Adulte +18</div><div class="kpi-val">${fmtNum(tot.activeAdultSubs)}</div></div></div>
+        <div class="kpi-tile"><div class="kpi-meta"><div class="kpi-label">Promo Inscription</div><div class="kpi-val">${promo.active ? `${Number(promo.promoDurationDays || 7)}j Active` : "Désactivée"}</div></div></div>
       </div>
 
-      <div class="subtabs">
-        <button type="button" class="subtab-btn ${state.financeSubtab === "plans" ? "active" : ""}" data-fsub="plans">Formules &amp; Promo Inscription (${plans.length})</button>
-        <button type="button" class="subtab-btn ${state.financeSubtab === "ledger" ? "active" : ""}" data-fsub="ledger">Journal des Transactions</button>
-      </div>
-
-      ${state.financeSubtab === "plans" ? `
-        <div class="panel">
-          <div class="panel-head">
-            <div>
-              <strong class="panel-title">Offre Promotionnelle Nouveaux Inscrits</strong>
-              <p style="font-size:0.8rem;color:var(--muted);">Statut : ${promo.active ? "Active" : "Désactivée"}</p>
+      <div class="card card-pad stack-sm" style="border-left:3px solid ${promo.active ? "var(--ok)" : "var(--border)"};">
+        <div class="row-between">
+          <div>
+            <div class="setting-row-title">
+              <span>Offre promotionnelle nouvel inscrit</span>
+              <span class="badge ${promo.active ? "badge-ok" : "badge-neutral"}">${promo.active ? "ACTIVE EN PRODUCTION" : "DÉSACTIVÉE"}</span>
             </div>
-            <button type="button" class="switch ${promo.active ? "on" : ""}" id="promo-toggle-sw" data-cur="${promo.active ? "1" : "0"}"><span class="switch-knob"></span></button>
+            <div class="setting-row-desc">
+              ${promo.active
+                ? `Chaque nouvel inscrit (Email ou Google) reçoit automatiquement la formule « ${esc(promoTargetPlan?.name || promo.planId || "Pro")} » pendant ${Number(promo.promoDurationDays || 7)} jour(s).`
+                : "Désactivée : les nouveaux comptes démarrent sur le forfait Gratuit standard."}
+            </div>
           </div>
+          <button type="button" class="switch ${promo.active ? "on" : ""}" id="promo-active-sw" data-cur="${promo.active ? "1" : "0"}" aria-label="Activer l'offre promotionnelle"><span class="switch-knob"></span></button>
         </div>
-        <div class="panel">
-          <div class="panel-head"><strong class="panel-title">Formules Dynamiques</strong></div>
-          <div class="table-scroll">
-            <table>
-              <thead><tr><th>Formule</th><th>Tarif</th><th>Durée</th><th>Écrans</th></tr></thead>
-              <tbody>
-                ${plans.slice(0, 30).map((p) => `
-                  <tr>
-                    <td><strong>${esc(p.name)}</strong> ${p.badge ? `<span class="badge badge-info">${esc(p.badge)}</span>` : ""}</td>
-                    <td><strong>${Number(p.amount || 0).toLocaleString("fr-FR")} ${esc(p.currency || "XAF")}</strong></td>
-                    <td>${p.days} jour(s)</td>
-                    <td>${p.maxScreens} écran(s)</td>
-                  </tr>
-                `).join("")}
-              </tbody>
-            </table>
+        <form id="promo-cfg-form" class="form-grid" style="align-items:end;">
+          <label class="field">Formule attribuée à l'inscription
+            <select id="promo-plan-sel">
+              ${plans.map((p) => `<option value="${esc(p.id)}" ${p.id === promo.planId ? "selected" : ""}>${esc(p.name)} (${typeLabel(p.type)} · ${p.days}j)</option>`).join("")}
+            </select>
+          </label>
+          <label class="field">Durée offerte (jours)
+            <input type="number" id="promo-days" min="1" max="365" value="${Number(promo.promoDurationDays || 7)}" required>
+          </label>
+          <label class="field">Libellé affiché à l'utilisateur
+            <input type="text" id="promo-label" value="${esc(promo.label || "Offre de bienvenue")}" placeholder="Ex: 7 jours Pro offerts">
+          </label>
+          <div>
+            <button type="submit" class="btn btn-primary btn-sm">Enregistrer l'offre</button>
           </div>
+        </form>
+      </div>
+
+      <div class="row-between" style="margin-top:4px;">
+        <div class="row-wrap" style="gap:6px;">
+          ${durFilters.map((df) => `<button type="button" class="btn btn-sm btn-pill ${state.planDurFilter === df.id ? "btn-primary" : ""}" data-pdur="${df.id}">${df.label}</button>`).join("")}
         </div>
-      ` : `
-        <div class="panel">
-          <div class="panel-head"><strong class="panel-title">Dernières Transactions</strong></div>
-          <div class="table-scroll">
-            <table>
-              <thead><tr><th>Type</th><th>Client</th><th>Détail</th><th>Montant</th><th>Date</th></tr></thead>
-              <tbody>
-                ${ledger.map((l) => `
-                  <tr>
-                    <td><span class="badge badge-neutral">${esc(l.type)}</span></td>
-                    <td>${esc(l.email)}</td>
-                    <td>${esc(l.note || "")}</td>
-                    <td><strong>${Number(l.amountFcfa || 0).toLocaleString("fr-FR")} FCFA</strong></td>
-                    <td style="font-size:0.78rem;color:var(--muted);">${new Date(l.ts || Date.now()).toLocaleString("fr-FR")}</td>
-                  </tr>
-                `).join("") || `<tr><td colspan="5" class="empty-state">Aucune transaction enregistrée.</td></tr>`}
-              </tbody>
-            </table>
+        <button type="button" class="btn btn-primary btn-sm btn-pill" id="plan-add-btn">+ Ajouter une formule</button>
+      </div>
+
+      ${(state.showPlanForm || editingPlan) ? `
+        <form id="inline-plan-form" class="card card-pad stack-sm" style="border-color:var(--primary);">
+          <strong>${editingPlan ? `Modifier la formule · ${esc(editingPlan.name)}` : "Nouvelle formule d'abonnement"}</strong>
+          <div class="form-grid">
+            <label class="field">Identifiant<input type="text" id="pl-id" value="${esc(editingPlan?.id || "")}" ${editingPlan ? "readonly" : ""} placeholder="Ex: vip_30d" required></label>
+            <label class="field">Nom de la carte<input type="text" id="pl-name" value="${esc(editingPlan?.name || "")}" placeholder="Ex: VIP 1 Mois" required></label>
+            <label class="field">Type d'accès
+              <select id="pl-type">
+                <option value="pro_vip" ${editingPlan?.type === "pro_vip" ? "selected" : ""}>Pro (Sans Pub + HD + Guide 7j)</option>
+                <option value="no_ads_vip" ${(!editingPlan || editingPlan?.type === "no_ads_vip") ? "selected" : ""}>VIP Complet (+ Image / Matchs)</option>
+                <option value="adult_vip" ${editingPlan?.type === "adult_vip" ? "selected" : ""}>Adulte +18</option>
+              </select>
+            </label>
+            <label class="field">Tarif (XAF)<input type="number" id="pl-amount" min="100" step="50" value="${Number(editingPlan?.amount || 2000)}" required></label>
+            <label class="field">Durée (jours)<input type="number" id="pl-days" min="1" max="1095" value="${Number(editingPlan?.days || 30)}" required></label>
+            <label class="field">Écrans max<input type="number" id="pl-screens" min="1" max="10" value="${Number(editingPlan?.maxScreens || 2)}" required></label>
+            <label class="field">Badge<input type="text" id="pl-badge" value="${esc(editingPlan?.badge || "")}" placeholder="Ex: Populaire"></label>
           </div>
+          <label class="field">Avantages (séparés par des virgules)<input type="text" id="pl-feats" value="${esc((editingPlan?.features || []).join(", "))}" placeholder="Zéro publicité, Qualité HD/FHD, Recherche par image"></label>
+          <div class="row-wrap" style="justify-content:flex-end;">
+            <button type="button" class="btn btn-sm" id="pl-cancel">Annuler</button>
+            <button type="submit" class="btn btn-primary btn-sm">Enregistrer la formule</button>
+          </div>
+        </form>
+      ` : ""}
+
+      <div class="card">
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Formule (${filteredPlans.length})</th><th>Accès</th><th>Tarif</th><th>Durée</th><th>Écrans</th><th>Active</th><th>Actions</th></tr></thead>
+            <tbody>
+              ${filteredPlans.map((p) => `
+                <tr>
+                  <td><strong>${esc(p.name)}</strong>${p.badge ? ` <span class="badge badge-info">${esc(p.badge)}</span>` : ""}</td>
+                  <td><span class="badge ${p.type === "adult_vip" ? "badge-danger" : "badge-neutral"}">${typeLabel(p.type)}</span></td>
+                  <td><strong>${fmtNum(p.amount)} XAF</strong></td>
+                  <td>${p.days}j</td>
+                  <td>${p.maxScreens}</td>
+                  <td><button type="button" class="switch ${p.active !== false ? "on" : ""}" data-pswitch="${esc(p.id)}" data-cur="${p.active !== false ? "1" : "0"}"><span class="switch-knob"></span></button></td>
+                  <td>
+                    <div class="row-wrap">
+                      <button type="button" class="btn btn-sm" data-pedit="${esc(p.id)}">Modifier</button>
+                      <button type="button" class="btn btn-sm btn-danger-outline" data-pdel="${esc(p.id)}" data-name="${esc(p.name)}">Suppr.</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join("") || `<tr><td colspan="7" class="empty-state">Aucune formule pour cette durée.</td></tr>`}
+            </tbody>
+          </table>
         </div>
-      `}
+      </div>
     `;
 
-    root.querySelectorAll("[data-fsub]").forEach((b) => {
-      b.onclick = () => { state.financeSubtab = b.getAttribute("data-fsub"); renderFinanceView(root); };
+    pane.querySelector("#promo-active-sw").onclick = async (e) => {
+      const nextActive = e.currentTarget.getAttribute("data-cur") !== "1";
+      const { ok, data } = await apiFetch("/api/admin?action=promo_save", {
+        method: "POST",
+        body: {
+          active: nextActive,
+          planId: pane.querySelector("#promo-plan-sel").value,
+          promoDurationDays: Number(pane.querySelector("#promo-days").value || 7),
+          label: pane.querySelector("#promo-label").value.trim()
+        }
+      });
+      toast(ok ? (nextActive ? "Offre d'inscription activée." : "Offre d'inscription désactivée.") : (data?.error || "Erreur"), !ok);
+      if (ok) renderSettingsFinance(pane);
+    };
+    pane.querySelector("#promo-cfg-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const { ok, data } = await apiFetch("/api/admin?action=promo_save", {
+        method: "POST",
+        body: {
+          active: promo.active === true,
+          planId: pane.querySelector("#promo-plan-sel").value,
+          promoDurationDays: Number(pane.querySelector("#promo-days").value || 7),
+          label: pane.querySelector("#promo-label").value.trim()
+        }
+      });
+      toast(ok ? "Configuration de l'offre enregistrée." : (data?.error || "Erreur"), !ok);
+      if (ok) renderSettingsFinance(pane);
+    };
+    pane.querySelectorAll("[data-pdur]").forEach((b) => {
+      b.onclick = () => { state.planDurFilter = b.getAttribute("data-pdur"); renderSettingsFinance(pane); };
     });
-    const pSw = root.querySelector("#promo-toggle-sw");
-    if (pSw && plans[0]) {
-      pSw.onclick = async () => {
-        const nextOn = pSw.getAttribute("data-cur") !== "1";
-        await apiFetch("/api/admin?action=promo_save", {
+    pane.querySelector("#plan-add-btn").onclick = () => { state.editingPlanId = ""; state.showPlanForm = !state.showPlanForm; renderSettingsFinance(pane); };
+    const plForm = pane.querySelector("#inline-plan-form");
+    if (plForm) {
+      plForm.querySelector("#pl-cancel").onclick = () => { state.showPlanForm = false; state.editingPlanId = ""; renderSettingsFinance(pane); };
+      plForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const featsRaw = plForm.querySelector("#pl-feats").value.split(",").map((s) => s.trim()).filter(Boolean);
+        const { ok, data } = await apiFetch("/api/admin?action=plan_save", {
           method: "POST",
-          body: { active: nextOn, planId: promo.planId || plans[0].id, promoDurationDays: promo.promoDurationDays || 7, label: promo.label || "Offre Bienvenue" }
+          body: {
+            id: plForm.querySelector("#pl-id").value.trim(),
+            name: plForm.querySelector("#pl-name").value.trim(),
+            type: plForm.querySelector("#pl-type").value,
+            amount: Number(plForm.querySelector("#pl-amount").value || 0),
+            days: Number(plForm.querySelector("#pl-days").value || 30),
+            maxScreens: Number(plForm.querySelector("#pl-screens").value || 1),
+            badge: plForm.querySelector("#pl-badge").value.trim(),
+            features: featsRaw,
+            active: editingPlan ? editingPlan.active !== false : true
+          }
         });
-        toast(`Promotion ${nextOn ? "activée" : "désactivée"}.`);
-        renderFinanceView(root);
+        toast(ok ? "Formule enregistrée." : (data?.error || "Erreur"), !ok);
+        if (ok) { state.showPlanForm = false; state.editingPlanId = ""; renderSettingsFinance(pane); }
       };
     }
+    pane.querySelectorAll("[data-pedit]").forEach((b) => {
+      b.onclick = () => { state.editingPlanId = b.getAttribute("data-pedit"); state.showPlanForm = true; renderSettingsFinance(pane); };
+    });
+    pane.querySelectorAll("[data-pswitch]").forEach((sw) => {
+      sw.onclick = async () => {
+        const p = plans.find((x) => x.id === sw.getAttribute("data-pswitch"));
+        if (!p) return;
+        const { ok } = await apiFetch("/api/admin?action=plan_save", { method: "POST", body: { ...p, active: sw.getAttribute("data-cur") !== "1" } });
+        if (ok) { toast("Visibilité de la formule mise à jour."); renderSettingsFinance(pane); }
+      };
+    });
+    pane.querySelectorAll("[data-pdel]").forEach((b) => {
+      b.onclick = async () => {
+        if (!confirm(`Supprimer la formule « ${b.getAttribute("data-name")} » ?`)) return;
+        const { ok } = await apiFetch("/api/admin?action=plan_delete", { method: "POST", body: { id: b.getAttribute("data-pdel") } });
+        if (ok) { toast("Formule supprimée."); renderSettingsFinance(pane); }
+      };
+    });
   }
 
-  // ==================== 7. ADS VIEW ====================
-  async function renderAdsView(root) {
-    const [globRes, adsRes, netRes] = await Promise.all([
+  async function renderSettingsAds(pane) {
+    const [gRes, aRes, netRes] = await Promise.all([
       apiFetch("/api/admin?action=ads_global"),
       apiFetch("/api/admin?action=ads"),
       apiFetch("/api/admin?action=ad_network")
     ]);
-    const globOn = globRes.data?.ads_enabled !== false;
-    const ads = adsRes.data?.ads || [];
-    const net = netRes.data?.adNetwork || {};
+    const on = gRes.data?.ads_enabled !== false;
+    const ads = aRes.data?.ads || [];
+    const net = netRes.data?.ad_network || { provider: "adsterra", scriptUrl: "", smartlinkUrl: "", enabled: false };
+    const editingAd = ads.find((x) => x.id === state.editingAdId) || null;
 
-    if (hasPerm("ads:write")) {
-      document.getElementById("topbar-primary-slot").innerHTML =
-        `<button type="button" class="btn btn-primary btn-sm" id="top-new-ad-btn">+ Nouvelle Bannière</button>`;
-      document.getElementById("top-new-ad-btn").onclick = () => {
-        openModal("Créer une Campagne Publicitaire", `
-          <form id="new-ad-form" style="display:flex;flex-direction:column;gap:13px;">
-            <label class="field">Titre<input type="text" id="na-title" required></label>
-            <label class="field">Message court<input type="text" id="na-text"></label>
-            <label class="field">URL de destination (https://...)<input type="url" id="na-link"></label>
-            <label class="field">URL Image Bannière (https://...)<input type="url" id="na-img"></label>
-            <label class="field">Emplacement
-              <select id="na-place">
-                <option value="home_top">Accueil Haut</option>
-                <option value="channels_top">Page Chaînes TV</option>
-                <option value="preroll">Pré-roll Lecteur Vidéo</option>
-                <option value="popup">Popup</option>
-              </select>
-            </label>
-            <button type="submit" class="btn btn-primary">Publier</button>
-          </form>
-        `, (box) => {
-          box.querySelector("#new-ad-form").onsubmit = async (e) => {
-            e.preventDefault();
-            const { ok } = await apiFetch("/api/admin?action=ad_save", {
-              method: "POST",
-              body: {
-                title: box.querySelector("#na-title").value.trim(),
-                text: box.querySelector("#na-text").value.trim(),
-                linkUrl: box.querySelector("#na-link").value.trim(),
-                imageUrl: box.querySelector("#na-img").value.trim(),
-                placement: box.querySelector("#na-place").value,
-                active: true
-              }
-            });
-            if (ok) { closeModal(); toast("Campagne publiée."); renderAdsView(root); }
-          };
-        });
-      };
-    }
+    pane.innerHTML = `
+      <div class="row-between">
+        <div>
+          <h2>Publicités &amp; Campagnes Locales</h2>
+          <p style="font-size:0.84rem;color:var(--muted);">Gérez vos campagnes locales affichées aux comptes gratuits ainsi que les balises Adsterra.</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm btn-pill" id="ad-add-btn">+ Créer une publicité locale</button>
+      </div>
 
-    root.innerHTML = `
-      <div class="panel">
-        <div class="panel-head">
+      <div class="card">
+        <div class="setting-row">
           <div>
-            <strong class="panel-title">Interrupteur Général des Publicités</strong>
-            <p style="font-size:0.8rem;color:var(--muted);">Coupe ou réactive toutes les publicités sur l'application client (abonnés VIP toujours exemptés).</p>
+            <div class="setting-row-title">Diffusion globale des publicités <span class="badge ${on ? "badge-ok" : "badge-neutral"}">${on ? "Activée" : "En pause"}</span></div>
+            <div class="setting-row-desc">Contrôle l'affichage des encarts et pré-rolls avant lecture. N'interrompt jamais une lecture vidéo déjà en cours ; les abonnés Pro/VIP sont toujours exemptés.</div>
           </div>
-          <button type="button" class="switch ${globOn ? "on" : ""}" id="ads-glob-sw" data-cur="${globOn ? "1" : "0"}"><span class="switch-knob"></span></button>
+          <button type="button" class="switch ${on ? "on" : ""}" id="ad-gsw" data-cur="${on ? "1" : "0"}"><span class="switch-knob"></span></button>
         </div>
       </div>
 
-      <div class="panel">
-        <div class="panel-head"><strong class="panel-title">Campagnes Internes (${ads.length})</strong></div>
+      ${(state.showAdForm || editingAd) ? `
+        <form id="inline-ad-form" class="card card-pad stack-sm" style="border-color:var(--primary);">
+          <strong>${editingAd ? `Modifier la publicité · ${esc(editingAd.title)}` : "Nouvelle publicité locale"}</strong>
+          <div class="form-grid">
+            <label class="field">Titre<input type="text" id="ad-title" value="${esc(editingAd?.title || "")}" placeholder="Ex: Offre Canal+ Congo" required></label>
+            <label class="field">Zone d'affichage
+              <select id="ad-place">
+                <option value="home_banner" ${(!editingAd || editingAd?.placement === "home_banner") ? "selected" : ""}>Bannière Accueil</option>
+                <option value="pre_roll" ${editingAd?.placement === "pre_roll" ? "selected" : ""}>Avant lecture (Pré-roll)</option>
+                <option value="channels_banner" ${editingAd?.placement === "channels_banner" ? "selected" : ""}>Page Chaînes Live</option>
+                <option value="player_overlay" ${editingAd?.placement === "player_overlay" ? "selected" : ""}>Encart Lecteur</option>
+              </select>
+            </label>
+            <label class="field">URL de destination<input type="url" id="ad-link" value="${esc(editingAd?.linkUrl || "")}" placeholder="https://..."></label>
+            <label class="field">Image / Visuel (URL)<input type="url" id="ad-img" value="${esc(editingAd?.imageUrl || "")}" placeholder="https://.../banner.webp"></label>
+          </div>
+          <label class="field">Texte / Accroche<input type="text" id="ad-text" value="${esc(editingAd?.text || "")}" placeholder="Message promotionnel affiché sous le titre"></label>
+          <div class="row-wrap" style="justify-content:flex-end;">
+            <button type="button" class="btn btn-sm" id="ad-cancel">Annuler</button>
+            <button type="submit" class="btn btn-primary btn-sm">Enregistrer la campagne</button>
+          </div>
+        </form>
+      ` : ""}
+
+      <div class="card">
+        <div class="card-head"><strong>Publicités Locales (${ads.length})</strong></div>
         <div class="table-scroll">
           <table>
-            <thead><tr><th>Campagne</th><th>Emplacement</th><th>Vues / Clics</th><th>Active</th><th>Action</th></tr></thead>
+            <thead><tr><th>Campagne</th><th>Zone</th><th>Vues / Clics</th><th>Active</th><th>Actions</th></tr></thead>
             <tbody>
               ${ads.map((a) => `
                 <tr>
-                  <td><strong>${esc(a.title)}</strong></td>
-                  <td><span class="badge badge-neutral">${esc(a.placement)}</span></td>
-                  <td>${a.impressions || 0} vues · <strong>${a.clicks || 0}</strong> clics</td>
-                  <td><button type="button" class="switch ${a.active ? "on" : ""}" data-ad-sw="${esc(a.id)}" data-cur="${a.active ? "1" : "0"}"><span class="switch-knob"></span></button></td>
-                  <td><button type="button" class="btn btn-danger btn-sm" data-ad-del="${esc(a.id)}">Suppr.</button></td>
+                  <td>
+                    <strong>${esc(a.title)}</strong>
+                    ${a.text ? `<div style="font-size:0.76rem;color:var(--muted);">${esc(a.text)}</div>` : ""}
+                  </td>
+                  <td><span class="badge badge-info">${esc(a.placement || "home_banner")}</span></td>
+                  <td>${fmtNum(a.impressions || 0)} / ${fmtNum(a.clicks || 0)}</td>
+                  <td><button type="button" class="switch ${a.active ? "on" : ""}" data-asw="${esc(a.id)}" data-cur="${a.active ? "1" : "0"}"><span class="switch-knob"></span></button></td>
+                  <td>
+                    <div class="row-wrap">
+                      <button type="button" class="btn btn-sm" data-adedit="${esc(a.id)}">Modifier</button>
+                      <button type="button" class="btn btn-sm btn-danger-outline" data-addel="${esc(a.id)}" data-title="${esc(a.title)}">Suppr.</button>
+                    </div>
+                  </td>
                 </tr>
-              `).join("") || `<tr><td colspan="5" class="empty-state">Aucune campagne interne.</td></tr>`}
+              `).join("") || `<tr><td colspan="5" class="empty-state">Aucune publicité locale configurée.</td></tr>`}
             </tbody>
           </table>
         </div>
       </div>
 
-      <div class="panel">
-        <div class="panel-head"><strong class="panel-title">Régie Externe (${esc(net.provider || "adsterra")})</strong></div>
-        <div class="panel-body">
-          <form id="ad-net-form" class="form-grid">
-            <label class="field">Script HTTPS<input type="url" id="an-script" value="${esc(net.scriptUrl || "")}" placeholder="https://..."></label>
-            <label class="field">Smartlink HTTPS<input type="url" id="an-smart" value="${esc(net.smartlinkUrl || "")}" placeholder="https://..."></label>
-            <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;padding-top:20px;">
-              <input type="checkbox" id="an-on" ${net.enabled ? "checked" : ""} style="width:16px;height:16px;accent-color:var(--ok);">
-              <span>Activer la régie externe</span>
-            </label>
-            <div style="display:flex;align-items:flex-end;"><button type="submit" class="btn btn-primary">Enregistrer</button></div>
-          </form>
+      <form id="adnet-form" class="card card-pad stack-sm">
+        <div class="row-between">
+          <strong>Régie Externe · Adsterra</strong>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.83rem;">
+            <input type="checkbox" id="net-en" ${net.enabled ? "checked" : ""} style="width:auto;">
+            <span>Activer Adsterra</span>
+          </label>
         </div>
-      </div>
+        <div class="form-grid">
+          <label class="field">Script URL<input type="url" id="net-scr" value="${esc(net.scriptUrl || "")}" placeholder="https://.../invoke.js"></label>
+          <label class="field">Smartlink URL<input type="url" id="net-sl" value="${esc(net.smartlinkUrl || "")}" placeholder="https://..."></label>
+        </div>
+        <div style="display:flex;justify-content:flex-end;">
+          <button type="submit" class="btn btn-sm">Enregistrer la régie</button>
+        </div>
+      </form>
     `;
 
-    root.querySelector("#ads-glob-sw").onclick = async (e) => {
+    pane.querySelector("#ad-gsw").onclick = async (e) => {
       const next = e.currentTarget.getAttribute("data-cur") !== "1";
-      await apiFetch("/api/admin?action=toggle_ads", { method: "POST", body: { enabled: next } });
-      renderAdsView(root);
+      const { ok } = await apiFetch("/api/admin?action=toggle_ads", { method: "POST", body: { enabled: next } });
+      if (ok) toast(next ? "Diffusion globale des publicités activée." : "Diffusion globale des publicités mise en pause.");
+      renderSettingsAds(pane);
     };
-    root.querySelectorAll("[data-ad-sw]").forEach((sw) => {
-      sw.onclick = async () => {
-        await apiFetch("/api/admin?action=ad_toggle", { method: "POST", body: { id: sw.getAttribute("data-ad-sw"), active: sw.getAttribute("data-cur") !== "1" } });
-        renderAdsView(root);
+    pane.querySelector("#ad-add-btn").onclick = () => { state.editingAdId = ""; state.showAdForm = !state.showAdForm; renderSettingsAds(pane); };
+    const adForm = pane.querySelector("#inline-ad-form");
+    if (adForm) {
+      adForm.querySelector("#ad-cancel").onclick = () => { state.showAdForm = false; state.editingAdId = ""; renderSettingsAds(pane); };
+      adForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const { ok, data } = await apiFetch("/api/admin?action=ad_save", {
+          method: "POST",
+          body: {
+            id: editingAd ? editingAd.id : "",
+            title: adForm.querySelector("#ad-title").value.trim(),
+            placement: adForm.querySelector("#ad-place").value,
+            linkUrl: adForm.querySelector("#ad-link").value.trim(),
+            imageUrl: adForm.querySelector("#ad-img").value.trim(),
+            text: adForm.querySelector("#ad-text").value.trim(),
+            active: editingAd ? editingAd.active !== false : true
+          }
+        });
+        toast(ok ? "Publicité enregistrée." : (data?.error || "Erreur"), !ok);
+        if (ok) { state.showAdForm = false; state.editingAdId = ""; renderSettingsAds(pane); }
       };
+    }
+    pane.querySelectorAll("[data-asw]").forEach((s) => {
+      s.onclick = async () => { await apiFetch("/api/admin?action=ad_toggle", { method: "POST", body: { id: s.getAttribute("data-asw"), active: s.getAttribute("data-cur") !== "1" } }); renderSettingsAds(pane); };
     });
-    root.querySelectorAll("[data-ad-del]").forEach((b) => {
+    pane.querySelectorAll("[data-adedit]").forEach((b) => {
+      b.onclick = () => { state.editingAdId = b.getAttribute("data-adedit"); state.showAdForm = true; renderSettingsAds(pane); };
+    });
+    pane.querySelectorAll("[data-addel]").forEach((b) => {
       b.onclick = async () => {
-        await apiFetch("/api/admin?action=ad_delete", { method: "POST", body: { id: b.getAttribute("data-ad-del") } });
-        renderAdsView(root);
+        if (!confirm(`Supprimer la publicité « ${b.getAttribute("data-title")} » ?`)) return;
+        await apiFetch("/api/admin?action=ad_delete", { method: "POST", body: { id: b.getAttribute("data-addel") } });
+        toast("Publicité supprimée.");
+        renderSettingsAds(pane);
       };
     });
-    root.querySelector("#ad-net-form").onsubmit = async (e) => {
+    pane.querySelector("#adnet-form").onsubmit = async (e) => {
       e.preventDefault();
       const { ok, data } = await apiFetch("/api/admin?action=ad_network_save", {
         method: "POST",
         body: {
           provider: "adsterra",
-          scriptUrl: root.querySelector("#an-script").value.trim(),
-          smartlinkUrl: root.querySelector("#an-smart").value.trim(),
-          enabled: root.querySelector("#an-on").checked
+          enabled: pane.querySelector("#net-en").checked,
+          scriptUrl: pane.querySelector("#net-scr").value.trim(),
+          smartlinkUrl: pane.querySelector("#net-sl").value.trim()
         }
       });
-      toast(ok ? "Régie externe mise à jour." : (data?.error || "Erreur"), !ok);
+      toast(ok ? "Configuration Adsterra enregistrée." : (data?.error || "Erreur"), !ok);
     };
   }
 
-  // ==================== 8. SECURITY, RBAC & ANTI-FRAUD VIEW ====================
-  async function renderSecurityView(root) {
+  // --- 5.8 Sécurité, Sauvegarde JSON & Maintenance (Style Rebel IPTV #/settings?s=system) ---
+  async function renderSettingsSystem(pane) {
     const [secRes, accRes] = await Promise.all([
       apiFetch("/api/admin?action=security_overview"),
-      hasPerm("admins:manage") ? apiFetch("/api/admin?action=admin_accounts") : Promise.resolve({ ok: false, data: {} })
+      hasPerm("admins:manage") ? apiFetch("/api/admin?action=admin_accounts") : Promise.resolve({ data: {} })
     ]);
     const sec = secRes.data || {};
     const sessions = sec.activeSessions || [];
@@ -2234,186 +2722,153 @@
     const logs = sec.auditLogs || [];
     const accounts = accRes.data?.accounts || [];
 
-    if (hasPerm("admins:manage")) {
-      document.getElementById("topbar-primary-slot").innerHTML =
-        `<button type="button" class="btn btn-primary btn-sm" id="top-new-admin-btn">+ Nouvel Administrateur (RBAC)</button>`;
-      document.getElementById("top-new-admin-btn").onclick = () => {
-        openModal("Créer un Compte Équipe RBAC avec MFA TOTP", `
-          <form id="new-adm-form" style="display:flex;flex-direction:column;gap:13px;">
-            <label class="field">Nom complet<input type="text" id="nad-name" required placeholder="Ex: Gildas Mpassi"></label>
-            <label class="field">E-mail professionnel<input type="email" id="nad-email" required placeholder="secops@kibangoutv.online"></label>
-            <label class="field">Rôle RBAC (Permissions strictement limitées)
-              <select id="nad-role">
-                ${Object.entries(ROLE_LABELS).map(([k, lbl]) => `<option value="${k}">${esc(lbl)}</option>`).join("")}
-              </select>
-            </label>
-            <label class="field">Mot de passe fort (min. 10 caractères)<input type="password" id="nad-pass" minlength="10" required></label>
-            <button type="submit" class="btn btn-primary">Créer &amp; Générer Clé MFA TOTP</button>
-          </form>
-        `, (box) => {
-          box.querySelector("#new-adm-form").onsubmit = async (e) => {
-            e.preventDefault();
-            const { ok, data } = await apiFetch("/api/admin?action=admin_account_save", {
-              method: "POST",
-              body: {
-                name: box.querySelector("#nad-name").value.trim(),
-                email: box.querySelector("#nad-email").value.trim(),
-                role: box.querySelector("#nad-role").value,
-                password: box.querySelector("#nad-pass").value
-              }
-            });
-            if (!ok) {
-              toast(data?.error || "Échec création.", true);
-              return;
-            }
-            openModal("Secret MFA TOTP Généré (À enregistrer immédiatement)", `
-              <div style="display:flex;flex-direction:column;gap:12px;">
-                <p style="font-size:0.85rem;color:var(--text-soft);">Ajoutez cette clé dans Google Authenticator / Authy pour <strong>${esc(data.account?.email)}</strong> :</p>
-                <div class="mono" style="padding:12px;background:#0B0F14;border:1px solid var(--ok);border-radius:10px;color:#4ADE80;word-break:break-all;font-size:0.95rem;">${esc(data.provisionedTotpSecret || "")}</div>
-                <div class="mono" style="font-size:0.73rem;color:var(--muted);word-break:break-all;">${esc(data.otpauthUri || "")}</div>
-              </div>
-            `);
-            renderSecurityView(root);
-          };
-        });
-      };
-    }
-
-    root.innerHTML = `
-      <div class="subtabs">
-        <button type="button" class="subtab-btn ${state.securitySubtab === "team" ? "active" : ""}" data-ssub="team">Sessions &amp; Comptes RBAC</button>
-        <button type="button" class="subtab-btn ${state.securitySubtab === "fraud" ? "active" : ""}" data-ssub="fraud">Détection Anti-Fraude (${frauds.length})</button>
-        <button type="button" class="subtab-btn ${state.securitySubtab === "audit" ? "active" : ""}" data-ssub="audit">Journal d'Audit (${logs.length})</button>
+    pane.innerHTML = `
+      <div>
+        <h2>Sécurité, Sauvegarde &amp; Système</h2>
+        <p style="font-size:0.84rem;color:var(--muted);">Gouvernance RBAC (7 rôles), MFA TOTP, sauvegarde de configuration et opérations de maintenance.</p>
       </div>
 
-      ${state.securitySubtab === "team" ? `
-        ${hasPerm("admins:manage") ? `
-          <div class="panel">
-            <div class="panel-head"><strong class="panel-title">Comptes Équipe Administrateurs (7 Rôles RBAC)</strong></div>
-            <div class="table-scroll">
-              <table>
-                <thead><tr><th>Nom</th><th>E-mail</th><th>Rôle</th><th>MFA TOTP</th><th>Action</th></tr></thead>
-                <tbody>
-                  ${accounts.map((a) => `
-                    <tr>
-                      <td><strong>${esc(a.name)}</strong></td>
-                      <td>${esc(a.email)}</td>
-                      <td><span class="badge badge-info">${esc(ROLE_LABELS[a.role] || a.role)}</span></td>
-                      <td><span class="badge ${a.hasMfa ? "badge-ok" : "badge-warn"}">${a.hasMfa ? "MFA Actif" : "À configurer"}</span></td>
-                      <td><button type="button" class="btn btn-danger btn-sm" data-adm-del="${esc(a.email)}">Supprimer</button></td>
-                    </tr>
-                  `).join("") || `<tr><td colspan="5" class="empty-state">Seul le Super Administrateur racine est configuré. Créez des comptes dédiés par métier.</td></tr>`}
-                </tbody>
-              </table>
-            </div>
+      ${hasPerm("admins:manage") ? `
+        <span class="section-eyebrow">Sauvegarde &amp; Restauration</span>
+        <div class="card">
+          <div class="setting-row">
+            <div><div class="setting-row-title">Télécharger une sauvegarde</div><div class="setting-row-desc">Exporte votre liste de chaînes, substitutions, paramètres, guides XMLTV et catégories en JSON.</div></div>
+            <button type="button" class="btn btn-outline-blue btn-sm btn-pill" id="sys-dl-backup">Télécharger (.json)</button>
           </div>
-        ` : ""}
+          <div class="setting-row">
+            <div><div class="setting-row-title">Restaurer une sauvegarde</div><div class="setting-row-desc">Importe un fichier JSON exporté précédemment (confirmation critique requise).</div></div>
+            <input type="file" id="sys-restore-file" accept=".json,application/json" style="max-width:250px;">
+          </div>
+        </div>
+      ` : ""}
 
-        <div class="panel">
-          <div class="panel-head"><strong class="panel-title">Sessions Administrateurs Actives (${sessions.length})</strong></div>
+      <span class="section-eyebrow" style="color:var(--danger);">Maintenance</span>
+      <div class="callout-danger-card">
+        <div class="setting-row">
+          <div><div class="setting-row-title">Purger et relire toutes les sources</div><div class="setting-row-desc">Vide les caches de santé et quarantaine, puis resynchronise toutes les sources M3U et guides EPG en conservant votre liste et vos réglages.</div></div>
+          <button type="button" class="btn btn-warn-outline btn-sm btn-pill" id="sys-purge-btn">Purger et relire…</button>
+        </div>
+        <div class="setting-row">
+          <div><div class="setting-row-title">Réinitialiser les statistiques de diffusion</div><div class="setting-row-desc">Remet à zéro les compteurs de bascule, temps de réponse et sources au repos.</div></div>
+          <button type="button" class="btn btn-danger-outline btn-sm btn-pill" id="sys-reset-stats">Réinitialiser…</button>
+        </div>
+      </div>
+
+      <span class="section-eyebrow">Sessions, Comptes RBAC &amp; Audit</span>
+      <div class="card card-pad stack-sm">
+        <div class="segmented" style="align-self:flex-start;">
+          <button type="button" class="seg-btn ${state.securitySubtab === "team" ? "active" : ""}" data-ss="team">Équipe &amp; Sessions (${sessions.length})</button>
+          <button type="button" class="seg-btn ${state.securitySubtab === "fraud" ? "active" : ""}" data-ss="fraud">Anti-Fraude (${frauds.length})</button>
+          <button type="button" class="seg-btn ${state.securitySubtab === "audit" ? "active" : ""}" data-ss="audit">Journal d'Audit (${logs.length})</button>
+        </div>
+
+        ${state.securitySubtab === "team" ? `
+          ${hasPerm("admins:manage") ? `<div class="row-between"><strong>Comptes RBAC (${accounts.length})</strong><button type="button" class="btn btn-primary btn-sm" id="sys-new-adm">+ Nouvel Administrateur</button></div>` : ""}
           <div class="table-scroll">
             <table>
-              <thead><tr><th>Administrateur</th><th>Rôle</th><th>IP</th><th>Ouverte le</th><th>Action</th></tr></thead>
+              <thead><tr><th>Session / Admin</th><th>Rôle</th><th>IP</th><th>Action</th></tr></thead>
               <tbody>
                 ${sessions.map((s) => `
                   <tr>
-                    <td><strong>${esc(s.name)}</strong> ${s.isCurrent ? `<span class="badge badge-ok">Session actuelle</span>` : ""}</td>
+                    <td><strong>${esc(s.name)}</strong> ${s.isCurrent ? `<span class="badge badge-ok">Actuelle</span>` : ""}</td>
                     <td><span class="badge badge-info">${esc(ROLE_LABELS[s.role] || s.role)}</span></td>
                     <td class="mono">${esc(s.ip)}</td>
-                    <td style="font-size:0.78rem;color:var(--muted);">${new Date(s.createdAt || Date.now()).toLocaleString("fr-FR")}</td>
-                    <td>${hasPerm("security:write") ? `<button type="button" class="btn btn-danger btn-sm" data-sess-rev="${esc(s.jti)}">Révoquer</button>` : "—"}</td>
+                    <td><button type="button" class="btn btn-danger-outline btn-sm" data-srev="${esc(s.jti)}">Révoquer</button></td>
                   </tr>
-                `).join("") || `<tr><td colspan="5" class="empty-state">Aucune session active.</td></tr>`}
+                `).join("") || `<tr><td colspan="4" class="empty-state">Aucune session.</td></tr>`}
               </tbody>
             </table>
           </div>
-        </div>
-      ` : state.securitySubtab === "fraud" ? `
-        <div class="panel">
-          <div class="panel-head">
-            <div>
-              <strong class="panel-title">Anomalies Anti-Bot &amp; Anti-Fraude (Vérification Humaine)</strong>
-              <p style="font-size:0.8rem;color:var(--muted);">Aucun utilisateur n'est banni définitivement de façon automatique : validez ou levez les alertes ici.</p>
-            </div>
-          </div>
+        ` : state.securitySubtab === "fraud" ? `
           <div class="table-scroll">
             <table>
-              <thead><tr><th>Sujet / IP</th><th>Surface</th><th>Niveau / Score</th><th>Signaux</th><th>Statut</th><th>Décision</th></tr></thead>
+              <thead><tr><th>Sujet</th><th>Niveau</th><th>Statut</th><th>Décision</th></tr></thead>
               <tbody>
                 ${frauds.map((f) => `
                   <tr>
-                    <td class="mono">${esc(f.subject)}<div style="color:var(--muted);">${esc(f.ip)}</div></td>
-                    <td>${esc(f.surface)}</td>
-                    <td><span class="badge ${f.level >= 4 ? "badge-danger" : "badge-warn"}">Niv. ${f.level} · ${f.score}/100</span></td>
-                    <td style="font-size:0.78rem;">${esc((f.reasons || []).join(", "))}</td>
-                    <td><span class="badge badge-neutral">${esc(f.reviewStatus)}</span></td>
-                    <td>
-                      ${hasPerm("security:write") ? `
-                        <div style="display:flex;gap:6px;">
-                          <button type="button" class="btn btn-ok btn-sm" data-fr-rev="${esc(f.id)}" data-dec="approved_legit">Légitime</button>
-                          <button type="button" class="btn btn-danger btn-sm" data-fr-rev="${esc(f.id)}" data-dec="confirmed_abuse">Abus confirmé</button>
-                        </div>
-                      ` : "—"}
-                    </td>
+                    <td class="mono">${esc(f.subject)}</td>
+                    <td><span class="badge badge-warn">Niv. ${f.level} (${f.score}/100)</span></td>
+                    <td>${esc(f.reviewStatus)}</td>
+                    <td><button type="button" class="btn btn-sm" data-frrev="${esc(f.id)}" data-dec="approved_legit">Légitime</button> <button type="button" class="btn btn-danger-outline btn-sm" data-frrev="${esc(f.id)}" data-dec="confirmed_abuse">Abus</button></td>
                   </tr>
-                `).join("") || `<tr><td colspan="6" class="empty-state">Aucune anomalie détectée.</td></tr>`}
+                `).join("") || `<tr><td colspan="4" class="empty-state">Aucune alerte anti-fraude.</td></tr>`}
               </tbody>
             </table>
           </div>
-        </div>
-      ` : `
-        <div class="panel">
-          <div class="panel-head"><strong class="panel-title">Journal d'Audit Sécurisé</strong></div>
+        ` : `
           <div class="table-scroll">
             <table>
-              <thead><tr><th>Action</th><th>Acteur</th><th>Cible</th><th>Détail</th><th>Date</th></tr></thead>
+              <thead><tr><th>Action</th><th>Acteur</th><th>Cible</th><th>Date</th></tr></thead>
               <tbody>
-                ${logs.map((l) => `
-                  <tr>
-                    <td><strong class="mono">${esc(l.action)}</strong></td>
-                    <td>${esc(l.actor)}</td>
-                    <td>${esc(l.target || "—")}</td>
-                    <td style="font-size:0.78rem;color:var(--muted);">${esc(l.detail || "—")}</td>
-                    <td style="font-size:0.78rem;color:var(--muted);">${new Date(l.ts || Date.now()).toLocaleString("fr-FR")}</td>
-                  </tr>
-                `).join("") || `<tr><td colspan="5" class="empty-state">Aucun journal d'audit.</td></tr>`}
+                ${logs.slice(0, 40).map((l) => `<tr><td class="mono">${esc(l.action)}</td><td>${esc(l.actor)}</td><td>${esc(l.target || "—")}</td><td style="font-size:0.75rem;color:var(--muted);">${new Date(l.ts || Date.now()).toLocaleString("fr-FR")}</td></tr>`).join("")}
               </tbody>
             </table>
           </div>
-        </div>
-      `}
+        `}
+      </div>
     `;
 
-    root.querySelectorAll("[data-ssub]").forEach((b) => {
-      b.onclick = () => { state.securitySubtab = b.getAttribute("data-ssub"); renderSecurityView(root); };
+    pane.querySelectorAll("[data-ss]").forEach((b) => { b.onclick = () => { state.securitySubtab = b.getAttribute("data-ss"); renderSettingsSystem(pane); }; });
+    pane.querySelectorAll("[data-srev]").forEach((b) => { b.onclick = async () => { await apiFetch("/api/admin?action=admin_session_revoke", { method: "POST", body: { jti: b.getAttribute("data-srev") } }); toast("Session révoquée."); renderSettingsSystem(pane); }; });
+    pane.querySelectorAll("[data-frrev]").forEach((b) => { b.onclick = async () => { await apiFetch("/api/admin?action=fraud_review", { method: "POST", body: { id: b.getAttribute("data-frrev"), decision: b.getAttribute("data-dec") } }); renderSettingsSystem(pane); }; });
+
+    pane.querySelector("#sys-dl-backup")?.addEventListener("click", async () => {
+      const { ok, data } = await apiFetch("/api/admin?action=system_backup");
+      if (!ok || !data?.backup) { toast("Export impossible.", true); return; }
+      const blob = new Blob([JSON.stringify(data.backup, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `kibangoutv-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      toast("Sauvegarde JSON téléchargée.");
     });
-    root.querySelectorAll("[data-sess-rev]").forEach((b) => {
-      b.onclick = async () => {
-        const { ok } = await apiFetch("/api/admin?action=admin_session_revoke", { method: "POST", body: { jti: b.getAttribute("data-sess-rev") } });
-        if (ok) { toast("Session révoquée."); renderSecurityView(root); }
-      };
-    });
-    root.querySelectorAll("[data-fr-rev]").forEach((b) => {
-      b.onclick = async () => {
-        const { ok } = await apiFetch("/api/admin?action=fraud_review", {
-          method: "POST",
-          body: { id: b.getAttribute("data-fr-rev"), decision: b.getAttribute("data-dec") }
+
+    pane.querySelector("#sys-restore-file")?.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        askCriticalConfirmation("Restaurer la sauvegarde", `Restaurer la configuration (${file.name}) écrasera votre liste de chaînes et paramètres actuels.`, async () => {
+          const { ok, data } = await apiFetch("/api/admin?action=system_restore", { method: "POST", confirmCritical: true, body: { backup: parsed, confirmCritical: "CONFIRM" } });
+          toast(ok ? "Sauvegarde restaurée." : (data?.error || "Erreur."), !ok);
+          renderSettingsSystem(pane);
         });
-        if (ok) { toast("Revue enregistrée."); renderSecurityView(root); }
-      };
+      } catch {
+        toast("Fichier JSON invalide.", true);
+      }
     });
-    root.querySelectorAll("[data-adm-del]").forEach((b) => {
-      b.onclick = () => {
-        const email = b.getAttribute("data-adm-del");
-        askCriticalConfirmation("Supprimer un Compte Administrateur", `Révoquer définitivement l'accès administrateur de ${email} ?`, async () => {
-          const { ok } = await apiFetch("/api/admin?action=admin_account_delete", {
-            method: "POST",
-            confirmCritical: true,
-            body: { email, confirmCritical: "CONFIRM" }
-          });
-          if (ok) { toast("Compte administrateur supprimé."); renderSecurityView(root); }
-        });
-      };
+
+    pane.querySelector("#sys-purge-btn")?.addEventListener("click", async () => {
+      if (!confirm("Purger les caches de santé/quarantaine et relire toutes les sources + guides ?")) return;
+      toast("Purge et resynchronisation complète en cours…");
+      const { ok, data } = await apiFetch("/api/admin?action=system_maintenance", { method: "POST", body: { mode: "purge_and_resync" } });
+      toast(ok ? `Resynchronisé : ${fmtNum(data.syncedChannels)} chaînes · ${fmtNum(data.mappedEpg)} EPG.` : "Erreur maintenance.", !ok);
+    });
+
+    pane.querySelector("#sys-reset-stats")?.addEventListener("click", async () => {
+      if (!confirm("Réinitialiser toutes les statistiques de santé et quarantaine ?")) return;
+      const { ok } = await apiFetch("/api/admin?action=system_maintenance", { method: "POST", body: { mode: "reset_stats" } });
+      if (ok) toast("Statistiques réinitialisées.");
+    });
+
+    pane.querySelector("#sys-new-adm")?.addEventListener("click", () => {
+      openModal("Créer un compte Équipe RBAC", `
+        <form id="nad-f" class="stack-sm">
+          <label class="field">Nom<input type="text" id="nad-n" required></label>
+          <label class="field">E-mail<input type="email" id="nad-e" required></label>
+          <label class="field">Rôle<select id="nad-r">${Object.entries(ROLE_LABELS).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select></label>
+          <label class="field">Mot de passe (10+ car.)<input type="password" id="nad-p" minlength="10" required></label>
+          <button type="submit" class="btn btn-primary">Créer + Générer TOTP</button>
+        </form>
+      `, (box) => {
+        box.querySelector("#nad-f").onsubmit = async (ev) => {
+          ev.preventDefault();
+          const { ok, data } = await apiFetch("/api/admin?action=admin_account_save", { method: "POST", body: { name: box.querySelector("#nad-n").value.trim(), email: box.querySelector("#nad-e").value.trim(), role: box.querySelector("#nad-r").value, password: box.querySelector("#nad-p").value } });
+          if (!ok) { toast(data?.error || "Erreur", true); return; }
+          openModal("Clé MFA TOTP générée", `<div class="stack-sm"><p>Ajoutez ce secret dans votre application Authenticator :</p><div class="mono" style="padding:10px;background:var(--surface-2);border:1px solid var(--ok);border-radius:8px;">${esc(data.provisionedTotpSecret || "")}</div></div>`);
+          renderSettingsSystem(pane);
+        };
+      });
     });
   }
 
@@ -2435,17 +2890,8 @@
     btn.disabled = true;
 
     const payload = state.authMode === "account"
-      ? {
-          email: document.getElementById("login-email").value.trim(),
-          password: document.getElementById("login-password").value,
-          totp: document.getElementById("login-totp").value.trim(),
-          "cf-turnstile-response": state.turnstileToken
-        }
-      : {
-          key: document.getElementById("login-key").value,
-          totp: document.getElementById("login-totp").value.trim(),
-          "cf-turnstile-response": state.turnstileToken
-        };
+      ? { email: document.getElementById("login-email").value.trim(), password: document.getElementById("login-password").value, totp: document.getElementById("login-totp").value.trim(), "cf-turnstile-response": state.turnstileToken }
+      : { key: document.getElementById("login-key").value, totp: document.getElementById("login-totp").value.trim(), "cf-turnstile-response": state.turnstileToken };
 
     const { ok, data } = await apiFetch("/api/telemetry?action=unlock", { method: "POST", body: payload });
     btn.disabled = false;
@@ -2453,11 +2899,8 @@
       try { window.turnstile.reset(state.turnstileWidgetId); } catch {}
       state.turnstileToken = "";
     }
+    if (!ok) { errEl.textContent = data?.error || "Échec d'authentification."; return; }
 
-    if (!ok) {
-      errEl.textContent = data?.error || "Échec d'authentification.";
-      return;
-    }
     state.csrfToken = data.csrfToken || "";
     state.role = data.role || "super_admin";
     state.permissions = new Set(Array.isArray(data.permissions) ? data.permissions : []);
@@ -2476,33 +2919,30 @@
     showLoginScreen();
   });
 
-  document.querySelectorAll("#sidebar-nav .nav-item").forEach((btn) => {
-    btn.addEventListener("click", () => navigateTo(btn.getAttribute("data-route")));
+  document.getElementById("theme-cycle-btn")?.addEventListener("click", () => {
+    const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    applySavedTheme(cur);
+    toast(cur === "dark" ? "Thème sombre activé." : "Thème clair activé.");
   });
 
-  document.getElementById("mobile-menu-btn")?.addEventListener("click", () => {
-    document.getElementById("sidebar")?.classList.add("open");
-    document.getElementById("sidebar-overlay")?.classList.add("open");
+  document.getElementById("user-pill-btn")?.addEventListener("click", () => navigateTo("settings", { settingsSection: "system" }));
+
+  document.querySelectorAll("[data-route], [data-nav]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.getAttribute("data-route") || btn.getAttribute("data-nav");
+      if (target) navigateTo(target);
+    });
   });
-  document.getElementById("sidebar-overlay")?.addEventListener("click", () => {
-    document.getElementById("sidebar")?.classList.remove("open");
-    document.getElementById("sidebar-overlay")?.classList.remove("open");
-  });
+
   document.getElementById("modal-close-btn")?.addEventListener("click", closeModal);
-  document.getElementById("modal-backdrop")?.addEventListener("click", (e) => {
-    if (e.target.id === "modal-backdrop") closeModal();
-  });
+  document.getElementById("modal-backdrop")?.addEventListener("click", (e) => { if (e.target.id === "modal-backdrop") closeModal(); });
   document.getElementById("player-close-btn")?.addEventListener("click", () => {
-    if (state.hlsPlayer) {
-      try { state.hlsPlayer.destroy(); } catch {}
-      state.hlsPlayer = null;
-    }
+    if (state.hlsPlayer) { try { state.hlsPlayer.destroy(); } catch {} state.hlsPlayer = null; }
     const v = document.getElementById("admin-video");
     v.pause();
     v.removeAttribute("src");
     document.getElementById("player-backdrop").classList.remove("open");
   });
-  document.getElementById("global-refresh-btn")?.addEventListener("click", () => navigateTo(state.route));
 
   bootSession();
 })();

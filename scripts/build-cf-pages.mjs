@@ -354,10 +354,6 @@ export default {
       }
     }
 
-    if (p === "/kibangou-addon" || p === "/french-addon" || p === "/adult-addon") {
-      return env.ASSETS.fetch(new Request(new URL(p + "/mhub-addon.json", urlObj.origin), request));
-    }
-
     const streamOrigin = (env && env.STREAM_ORIGIN) || DEFAULT_STREAM_ORIGIN;
     const rawVodOrigins = (env && env.VOD_STREAM_ORIGIN) || DEFAULT_VOD_STREAM_ORIGIN;
     const vodStreamOrigins = String(rawVodOrigins || "")
@@ -365,6 +361,16 @@ export default {
       .map((s) => s.trim().replace(/\\/+$/, ""))
       .filter((s) => /^https?:\\/\\//i.test(s));
     const backendOrigin = (env && env.BACKEND_ORIGIN) || DEFAULT_BACKEND_ORIGIN;
+
+    if (p === "/kibangou-addon" || p === "/kibangou-addon/mhub-addon.json") {
+      return forwardUpstream(request, backendOrigin, "/api/catalog?manifest=kibangou-addon");
+    }
+    if (p === "/french-addon" || p === "/french-addon/mhub-addon.json") {
+      return forwardUpstream(request, backendOrigin, "/api/catalog?manifest=french-addon");
+    }
+    if (p === "/adult-addon" || p === "/adult-addon/mhub-addon.json") {
+      return forwardUpstream(request, backendOrigin, "/api/catalog?manifest=adult-addon");
+    }
 
     if (p.startsWith("/api/stream")) {
       if (urlObj.searchParams.has("itok")) {

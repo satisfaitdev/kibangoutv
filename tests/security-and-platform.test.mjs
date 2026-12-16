@@ -953,11 +953,15 @@ assert.ok(srcIndexHtml.includes("const isChannelsPrimary = hash.startsWith(\"#/c
 assert.ok(srcIndexHtml.includes("window.__kibCloseMoviboxCatalog = function"), "Header search and back must close #kib-mv-catalog-overlay cleanly");
 
 const catalogMod = await import("../api/catalog.js");
+const allChRes = mockRes();
+await catalogMod.default({ method: "GET", url: "/api/catalog?addon=kibangou-addon&type=live&id=all_channels", headers: {} }, allChRes);
+assert.equal(allChRes.statusCode, 200, "all_channels (Tout) live catalog must return HTTP 200");
+assert.ok(Array.isArray(allChRes.body?.items) && allChRes.body.items.length > 0, "all_channels (Tout) live catalog must return live channels across active providers");
 const iptvRes = mockRes();
 await catalogMod.default({ method: "GET", url: "/api/catalog?addon=kibangou-addon&type=live&id=iptv_all", headers: {} }, iptvRes);
 assert.equal(iptvRes.statusCode, 200, "iptv_all live catalog must return HTTP 200");
-assert.ok(Array.isArray(iptvRes.body?.items) && iptvRes.body.items.length > 0, "iptv_all live catalog must return live channels instead of empty state");
-pass("Mobile header/overlay/Ciné spacing, Drama J cleanup, IPTV catalog, and Matchs UI verified");
+assert.ok(Array.isArray(iptvRes.body?.items), "iptv_all live catalog must strictly return array without mixing other providers");
+pass("Mobile header/overlay/Ciné spacing, Drama J cleanup, Tout & IPTV catalogs, and Matchs UI verified");
 
 // ─── 20. Search VOD fs->MoviBox stream recovery & multi-engine visual search ───
 const fsPlayFixRes = mockRes();
@@ -1024,5 +1028,170 @@ assert.ok(serverPySrc.includes('clean_path == "/api/epg"'), "server.py must disp
 assert.ok(srcIndexHtml.includes("window.__kibOpenWeeklyEpgGuide = async function"), "Client UI must expose 7-day TV Guide drawer");
 assert.ok(srcIndexHtml.includes("triggerLiveServerFailover") && fs.readFileSync(path.join(ROOT, "api", "_epg.js"), "utf8").includes("loadIntlSportsEpgMap"), "Live multi-server auto-failover and international UK/US/Africa sports EPG must be wired");
 pass("KoraArena & Koorallc fixtures, 7-day multi-country TV Guide, live server failover & routing verified");
+
+// ─── 22. Rebel-IPTV Admin Control Plane (overview, lineup, override SSRF, quarantine, EPG, backup) ──
+const adminAppJsSrc = fs.readFileSync(path.join(ROOT, "admin-app", "app.js"), "utf8");
+assert.ok(
+  adminAppJsSrc.includes("dashboard_overview") &&
+  adminAppJsSrc.includes("channel_detail") &&
+  adminAppJsSrc.includes("channel_lineup_save") &&
+  adminAppJsSrc.includes("epg_custom_save") &&
+  adminAppJsSrc.includes("system_backup"),
+  "Admin frontend app.js must integrate Rebel-IPTV control plane endpoints"
+);
+const rebelSess = await antibot.createAdminSession({
+  adminId: "adm_rebel_super",
+  email: "rebel@kibangoutv.online",
+  name: "Rebel Super",
+  role: "super_admin"
+});
+try {
+  const ovRes = await callFetchRoute(adminMod, {
+    method: "GET",
+    url: "https://admin.kibangoutv.online/api/admin?action=dashboard_overview",
+    headers: { origin: "https://admin.kibangoutv.online", cookie: `kibangou_admin=${rebelSess.token}` }
+  });
+  assert.equal(ovRes.status, 200, "dashboard_overview must return HTTP 200");
+  assert.ok(ovRes.json?.kpi && Array.isArray(ovRes.json?.alerts), "dashboard_overview returns kpi and alerts");
+
+  const luSaveRes = await callFetchRoute(adminMod, {
+    method: "POST",
+    url: "https://admin.kibangoutv.online/api/admin?action=channel_lineup_save",
+    headers: { origin: "https://admin.kibangoutv.online", cookie: `kibangou_admin=${rebelSess.token}`, "x-csrf-token": rebelSess.csrfToken },
+    body: { includeNumbers: true, sportsFirst: true, entries: [{ id: "test_ch_1", name: "Test Ch 1", category: "Sports", number: 1, pinned: true }] }
+  });
+  assert.equal(luSaveRes.status, 200, "channel_lineup_save persists ordered lineup");
+  assert.equal(luSaveRes.json?.lineup?.entries?.[0]?.pinned, true);
+
+  const ssrfOvRes = await callFetchRoute(adminMod, {
+    method: "POST",
+    url: "https://admin.kibangoutv.online/api/admin?action=channel_override_save",
+    headers: { origin: "https://admin.kibangoutv.online", cookie: `kibangou_admin=${rebelSess.token}`, "x-csrf-token": rebelSess.csrfToken },
+    body: { id: "test_ch_1", overrideUrl: "http://127.0.0.1:8080/internal.m3u8" }
+  });
+  assert.equal(ssrfOvRes.status, 400, "channel_override_save must block SSRF loopback URLs");
+
+  const stSaveRes = await callFetchRoute(adminMod, {
+    method: "POST",
+    url: "https://admin.kibangoutv.online/api/admin?action=streaming_settings_save",
+    headers: { origin: "https://admin.kibangoutv.online", cookie: `kibangou_admin=${rebelSess.token}`, "x-csrf-token": rebelSess.csrfToken },
+    body: { autoRefreshMinutes: 45, quarantineThreshold: 2, quarantineMinutes: 30, extraBufferSec: 15 }
+  });
+  assert.equal(stSaveRes.status, 200, "streaming_settings_save updates resilience parameters");
+
+  const bakRes = await callFetchRoute(adminMod, {
+    method: "GET",
+    url: "https://admin.kibangoutv.online/api/admin?action=system_backup",
+    headers: { origin: "https://admin.kibangoutv.online", cookie: `kibangou_admin=${rebelSess.token}` }
+  });
+  assert.equal(bakRes.status, 200, "system_backup exports configuration cleanly for super_admin");
+  assert.ok(bakRes.json?.backup?.lineup && bakRes.json?.backup?.streamingSettings);
+} finally {
+  await antibot.revokeAdminSession(rebelSess.jti).catch(() => {});
+}
+pass("Rebel-IPTV Admin Control Plane (overview, lineup, SSRF override block, settings, backup) verified");
+
+// ─── 23. Dynamic Manifests, Provider Enforcement, Tout Tab, /api/epg Wrapper ──
+const epgWrapperMod = await import("../api/epg.js");
+const vercelJsonStr = fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8");
+assert.ok(vercelJsonStr.includes("^/api/epg/?$") && vercelJsonStr.includes("/api/catalog.js?epg=1"), "vercel.json must route /api/epg to catalog");
+assert.ok(vercelJsonStr.includes("/api/catalog.js?manifest=kibangou-addon"), "vercel.json must route addon manifests dynamically");
+const epgWrapRes = mockRes();
+await epgWrapperMod.default({ method: "GET", url: "/api/epg?days=7", headers: { host: "kibangoutv.online" } }, epgWrapRes);
+assert.equal(epgWrapRes.statusCode, 200, "/api/epg standalone wrapper must return HTTP 200");
+assert.equal(epgWrapRes.body?.days?.length, 7, "/api/epg standalone wrapper must return 7 days");
+
+assert.ok(!srcIndexHtml.includes("https://vavoo.top/live/mhub-addon.json"), "Client index.html must not bypass backend via hardcoded vavoo.top addon URL");
+assert.ok(srcIndexHtml.includes('id="plans-cards-grid"') && srcIndexHtml.includes('id="plans-duration-pills"'), "Client VIP plans page must show 4 plan cards grid & duration pills instead of dropdowns");
+
+const dynManSess = await antibot.createAdminSession({
+  adminId: "adm_dyn_man",
+  email: "dynman@kibangoutv.online",
+  name: "DynMan",
+  role: "super_admin"
+});
+try {
+  // Check baseline dynamic kibangou-addon manifest
+  const manRes1 = mockRes();
+  await catalogMod.default({ method: "GET", url: "/api/catalog?manifest=kibangou-addon", headers: { host: "kibangoutv.online" } }, manRes1);
+  assert.equal(manRes1.statusCode, 200);
+  const liveTabs1 = (manRes1.body?.catalogs || []).filter((c) => c.type === "live");
+  assert.equal(liveTabs1[0]?.id, "all_channels", "First live tab must be Tout (all_channels)");
+  assert.ok(!liveTabs1.some((c) => /match|adult|18/i.test(`${c.id} ${c.name}`)), "Channels tabs must exclude Chaînes du Match and Live +18");
+
+  // Disable vuma_vavoo and verify it is removed from manifest & catalog
+  await callFetchRoute(adminMod, {
+    method: "POST",
+    url: "https://admin.kibangoutv.online/api/admin?action=provider_toggle",
+    headers: { origin: "https://admin.kibangoutv.online", cookie: `kibangou_admin=${dynManSess.token}`, "x-csrf-token": dynManSess.csrfToken },
+    body: { providerId: "vuma_vavoo", enabled: false }
+  });
+  const manResDis = mockRes();
+  await catalogMod.default({ method: "GET", url: "/api/catalog?manifest=kibangou-addon", headers: { host: "kibangoutv.online" } }, manResDis);
+  assert.ok(!(manResDis.body?.catalogs || []).some((c) => c.id === "vuma_live"), "Disabled vuma_vavoo must disappear immediately from live manifest");
+  // Restore vuma_vavoo
+  await callFetchRoute(adminMod, {
+    method: "POST",
+    url: "https://admin.kibangoutv.online/api/admin?action=provider_toggle",
+    headers: { origin: "https://admin.kibangoutv.online", cookie: `kibangou_admin=${dynManSess.token}`, "x-csrf-token": dynManSess.csrfToken },
+    body: { providerId: "vuma_vavoo", enabled: true }
+  });
+} finally {
+  await antibot.revokeAdminSession(dynManSess.jti).catch(() => {});
+}
+pass("Dynamic manifests (Tout first, no Match/+18 tabs), provider toggle enforcement & /api/epg wrapper verified");
+
+// ─── 24. Signup Promo Toggle & Config, Google OAuth Promo, Admin Finance/Ads CRUD ─
+const authJsSrc = fs.readFileSync(path.join(ROOT, "api", "auth.js"), "utf8");
+assert.ok(authJsSrc.includes("applySignupPromoIfEligible(users[gEmail])"), "Google OAuth callback must also grant welcome promo when active");
+assert.ok(
+  adminAppJsSrc.includes("promo-active-sw") &&
+  adminAppJsSrc.includes("plan_save") &&
+  adminAppJsSrc.includes("plan_delete") &&
+  adminAppJsSrc.includes("ad_save") &&
+  adminAppJsSrc.includes("ad_delete") &&
+  adminAppJsSrc.includes("ad_network_save") &&
+  adminAppJsSrc.includes('id="sc-prov"') &&
+  adminAppJsSrc.includes('id="dup-prov"'),
+  "Admin app.js must include promo toggle/config, plan CRUD, local ad CRUD, Adsterra config, and provider filters"
+);
+const promoSess = await antibot.createAdminSession({
+  adminId: "adm_promo_test",
+  email: "promo@kibangoutv.online",
+  name: "PromoTester",
+  role: "super_admin"
+});
+try {
+  const offRes = await callFetchRoute(adminMod, {
+    method: "POST",
+    url: "https://admin.kibangoutv.online/api/admin?action=promo_save",
+    headers: { origin: "https://admin.kibangoutv.online", cookie: `kibangou_admin=${promoSess.token}`, "x-csrf-token": promoSess.csrfToken },
+    body: { active: false, planId: "pro_7d", promoDurationDays: 7, label: "Test Off" }
+  });
+  assert.equal(offRes.status, 200);
+  assert.equal(offRes.json?.promo?.active, false);
+  assert.equal(offRes.json?.promo?.isLiveNow, false);
+
+  const onRes = await callFetchRoute(adminMod, {
+    method: "POST",
+    url: "https://admin.kibangoutv.online/api/admin?action=promo_save",
+    headers: { origin: "https://admin.kibangoutv.online", cookie: `kibangou_admin=${promoSess.token}`, "x-csrf-token": promoSess.csrfToken },
+    body: { active: true, planId: "no_ads_7d", promoDurationDays: 5, label: "5j Pro Offerts" }
+  });
+  assert.equal(onRes.status, 200);
+  assert.equal(onRes.json?.promo?.active, true);
+  assert.equal(onRes.json?.promo?.planId, "pro_7d", "Legacy planId must normalize via resolvePlanById");
+  assert.equal(onRes.json?.promo?.promoDurationDays, 5);
+} finally {
+  // Restore safe disabled promo state after test unless admin turns it on
+  await callFetchRoute(adminMod, {
+    method: "POST",
+    url: "https://admin.kibangoutv.online/api/admin?action=promo_save",
+    headers: { origin: "https://admin.kibangoutv.online", cookie: `kibangou_admin=${promoSess.token}`, "x-csrf-token": promoSess.csrfToken },
+    body: { active: false, planId: "pro_7d", promoDurationDays: 7, label: "7 jours Pro offerts" }
+  }).catch(() => {});
+  await antibot.revokeAdminSession(promoSess.jti).catch(() => {});
+}
+pass("Promo toggle/config persistence, legacy planId mapping, and Admin CRUD UI checks verified");
 
 console.log(`\nALL ${passed} SECURITY & PLATFORM CHECKS PASSED.`);

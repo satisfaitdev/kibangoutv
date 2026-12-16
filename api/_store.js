@@ -172,10 +172,15 @@ export async function getDynamicPlansList(includeInactive = false) {
 export async function getActivePromoConfig() {
   const raw = await storeGet(KEY_ACTIVE_PROMO, null);
   const now = Date.now();
+  const resolveId = (rId) => {
+    const clean = String(rId || "").trim();
+    if (!clean) return "pro_7d";
+    return LEGACY_PLAN_ID_MAP[clean] || clean;
+  };
   const base = raw && typeof raw === "object"
     ? {
         active: Boolean(raw.active),
-        planId: String(raw.planId || "no_ads_7d"),
+        planId: resolveId(raw.planId || "pro_7d"),
         promoDurationDays: Math.max(1, Number(raw.promoDurationDays) || 7),
         label: String(raw.label || "Offre Bienvenue Pro Gratuite"),
         startsAt: Number(raw.startsAt) || 0,
@@ -184,7 +189,7 @@ export async function getActivePromoConfig() {
       }
     : {
         active: false,
-        planId: "no_ads_7d",
+        planId: "pro_7d",
         promoDurationDays: 7,
         label: "Offre Bienvenue Pro Gratuite",
         startsAt: 0,

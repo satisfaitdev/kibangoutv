@@ -35,20 +35,8 @@
   ],
   "catalogs": [
     {
-      "id": "adult-channels",
-      "name": "🔞 Live +18",
-      "type": "live",
-      "options": {
-        "shape": "landscape",
-        "displayName": true
-      },
-      "features": {
-        "search": true
-      }
-    },
-    {
       "id": "adult-vod",
-      "name": "🔞 Films Adultes +18",
+      "name": "Films Adultes +18",
       "type": "video",
       "options": {
         "shape": "portrait"
@@ -59,7 +47,7 @@
     },
     {
       "id": "adult-series",
-      "name": "🔞 Séries Adultes +18",
+      "name": "Séries Adultes +18",
       "type": "series",
       "options": {
         "shape": "portrait"
@@ -71,15 +59,15 @@
   ],
   "dashboard": [
     {
-      "name": "🔞 Chaînes TV Direct +18",
+      "name": "Chaînes TV Direct +18",
       "catalog": "adult-channels"
     },
     {
-      "name": "🔞 Films Adultes +18",
+      "name": "Films Adultes +18",
       "catalog": "adult-vod"
     },
     {
-      "name": "🔞 Séries Adultes +18",
+      "name": "Séries Adultes +18",
       "catalog": "adult-series"
     }
   ],

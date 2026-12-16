@@ -10,6 +10,8 @@ import {
   fetchCustomIptvVodDetail,
   getActiveCustomIptvCatalogItems,
   getPlatformIptvTotals,
+  isIptvSourceActive,
+  listIptvSourcesRaw,
   parseCustomIptvMediaId,
   queryActiveCustomIptvVodCatalog
 } from "./_iptv_sources.js";
@@ -22,12 +24,67 @@ import { fetchFrenchStreamItemDetail } from "./_frenchstream.js";
 import { KEY_BET_TICKETS, KEY_WALLETS, creditWalletCoinsIdempotent, storeGet, storeSet } from "./_store.js";
 import { buildCorsHeaders, checkRateLimitAsync, sanitizeErrorForClient, verifyHmacToken } from "./_security.js";
 import { evaluateBehavioralRisk } from "./_antibot_fraud.js";
-import { applyCategoryRulesToItems, getCategoriesConfig, getProvidersConfigMap } from "./_providers.js";
+import {
+  applyCategoryRulesToItems,
+  getCategoriesConfig,
+  getProvidersConfigMap,
+  getStreamQuarantineState,
+  normalizeDuplicateChannelName
+} from "./_providers.js";
 
 const CATALOG_RESPONSE_CACHE = new Map();
 const CATALOG_RESPONSE_INFLIGHT = new Map();
-const CATALOG_RESPONSE_TTL_MS = 3 * 60_000;
+const CATALOG_RESPONSE_TTL_MS = 90_000;
 const MAX_CATALOG_CACHE = 40;
+let VUMA_LIVE_MEM_CACHE = { ts: 0, items: [] };
+
+export function clearCatalogResponseCache() {
+  CATALOG_RESPONSE_CACHE.clear();
+  CATALOG_RESPONSE_INFLIGHT.clear();
+  VUMA_LIVE_MEM_CACHE = { ts: 0, items: [] };
+}
+
+async function fetchVumaLiveCatalog(countryFilter = "") {
+  const now = Date.now();
+  if (VUMA_LIVE_MEM_CACHE.items.length > 0 && now - VUMA_LIVE_MEM_CACHE.ts < 5 * 60_000 && !countryFilter) {
+    return VUMA_LIVE_MEM_CACHE.items;
+  }
+  try {
+    const qs = countryFilter ? `?filter.country=${encodeURIComponent(countryFilter)}` : "?filter.country=France";
+    const urls = countryFilter
+      ? [`https://vavoo.top/live/catalog/live/channels.json${qs}`]
+      : [
+          "https://vavoo.top/live/catalog/live/channels.json?filter.country=France",
+          "https://vavoo.top/live/catalog/live/channels.json?filter.country=United+Kingdom",
+          "https://vavoo.top/live/catalog/live/channels.json?filter.country=United+States"
+        ];
+    const settled = await Promise.allSettled(
+      urls.map((u) => fetch(u, { headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" }, signal: AbortSignal.timeout(4500) }).then((r) => (r.ok ? r.json() : null)))
+    );
+    const seen = new Set();
+    const out = [];
+    for (const s of settled) {
+      if (s.status !== "fulfilled" || !Array.isArray(s.value?.items)) continue;
+      for (const ch of s.value.items) {
+        if (!ch || !ch.id || !ch.name || seen.has(ch.id)) continue;
+        seen.add(ch.id);
+        out.push({
+          ...ch,
+          type: "live",
+          group: ch.group || ch.country || "Vuma Live",
+          category: ch.category || ch.country || "Vuma Live",
+          providerName: "Vuma Live"
+        });
+      }
+    }
+    if (!countryFilter && out.length > 0) {
+      VUMA_LIVE_MEM_CACHE = { ts: now, items: out };
+    }
+    return out;
+  } catch {
+    return VUMA_LIVE_MEM_CACHE.items || [];
+  }
+}
 
 async function enrichLiveItemsBounded(items) {
   try {
@@ -81,6 +138,117 @@ export default async function handler(req, res) {
     const parsedUrl = new URL(req.url || "/", "https://kibangoutv.online");
     const sp = parsedUrl.searchParams;
     const providersCfg = await getProvidersConfigMap();
+
+    if (q.providers_status === "1" || sp.get("providers_status") === "1") {
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(200).json({
+        ok: true,
+        providers: Object.fromEntries(Object.entries(providersCfg).map(([k, v]) => [k, v?.enabled !== false]))
+      });
+    }
+
+    const reqManifest = q.manifest || sp.get("manifest") || "";
+    if (reqManifest) {
+      const mPath = path.join(process.cwd(), reqManifest, "mhub-addon.json");
+      let baseManifest = {};
+      try {
+        if (fs.existsSync(mPath)) baseManifest = JSON.parse(fs.readFileSync(mPath, "utf8"));
+      } catch {}
+      const iptvAllSources = await listIptvSourcesRaw().catch(() => []);
+      const activeIptv = iptvAllSources.filter((s) => isIptvSourceActive(s));
+
+      if (reqManifest === "adult-addon") {
+        if (providersCfg.adult_addon?.enabled === false) {
+          baseManifest.catalogs = [];
+          baseManifest.dashboard = [];
+        } else {
+          // Exclure Live +18 des onglets généraux Chaînes (reste accessible via Espace Adulte +18)
+          baseManifest.catalogs = (baseManifest.catalogs || []).filter((c) => c && c.type !== "live");
+        }
+      } else if (reqManifest === "french-addon") {
+        if (providersCfg.movibox?.enabled === false && !activeIptv.some((s) => s.includeVod !== false || s.includeSeries !== false)) {
+          baseManifest.catalogs = [];
+          baseManifest.dashboard = [];
+        }
+      } else if (reqManifest === "kibangou-addon") {
+        const vumaOn = providersCfg.vuma_vavoo?.enabled !== false;
+        const localOn = providersCfg.local_bouquets?.enabled !== false;
+        const easyOn = providersCfg.easyplay?.enabled !== false;
+        const moviboxOn = providersCfg.movibox?.enabled !== false;
+        const origCats = Array.isArray(baseManifest.catalogs) ? baseManifest.catalogs : [];
+        const liveCats = [];
+
+        if (vumaOn || localOn || easyOn || activeIptv.length > 0) {
+          liveCats.push({
+            id: "all_channels",
+            name: "Tout",
+            type: "live",
+            options: { shape: "landscape", displayName: true },
+            features: { search: true, sort: [{ id: "name", name: "A-Z" }] }
+          });
+        }
+        if (vumaOn) {
+          liveCats.push({
+            id: "vuma_live",
+            name: "Live TV",
+            type: "live",
+            options: { shape: "landscape", displayName: true },
+            features: { search: true }
+          });
+        }
+        if (localOn) {
+          for (const cid of ["canal_congo", "local_channels", "bein"]) {
+            const found = origCats.find((c) => c && c.id === cid);
+            if (found) liveCats.push(found);
+          }
+        }
+        if (easyOn) {
+          liveCats.push({
+            id: "easyplay_live",
+            name: "EasyPlay Live",
+            type: "live",
+            options: { shape: "landscape", displayName: true },
+            features: { search: true }
+          });
+        }
+        for (const src of activeIptv) {
+          liveCats.push({
+            id: `iptv_src_${src.id}`,
+            name: src.name || "IPTV",
+            type: "live",
+            options: { shape: "landscape", displayName: true },
+            features: { search: true, sort: [{ id: "name", name: "A-Z" }] }
+          });
+        }
+
+        const vodCats = [];
+        if (moviboxOn || activeIptv.some((s) => s.includeVod !== false)) {
+          const mvCat = origCats.find((c) => c && c.id === "movie");
+          if (mvCat) vodCats.push(mvCat);
+        }
+        if (activeIptv.some((s) => s.includeVod !== false)) {
+          const ivCat = origCats.find((c) => c && c.id === "iptv_vod");
+          if (ivCat) vodCats.push({ ...ivCat, name: String(ivCat.name || "Catalogue Films IPTV").replace(/^[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\s]+/gu, "") });
+        }
+        if (moviboxOn || activeIptv.some((s) => s.includeSeries !== false)) {
+          const srCat = origCats.find((c) => c && c.id === "series");
+          if (srCat) vodCats.push(srCat);
+        }
+        if (activeIptv.some((s) => s.includeSeries !== false)) {
+          const isCat = origCats.find((c) => c && c.id === "iptv_series");
+          if (isCat) vodCats.push({ ...isCat, name: String(isCat.name || "Catalogue Séries IPTV").replace(/^[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\s]+/gu, "") });
+        }
+
+        baseManifest.catalogs = [...liveCats, ...vodCats];
+        baseManifest.dashboard = baseManifest.catalogs
+          .filter((c) => c.id !== "all_channels" && c.id !== "vuma_live")
+          .slice(0, 8)
+          .map((c) => ({ name: c.name, catalog: c.id }));
+      }
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(200).json(baseManifest);
+    }
 
     if ((req.url || "").includes("/adult-addon/") && providersCfg.adult_addon?.enabled === false) {
       return res.status(200).json({ items: [] });
@@ -1191,13 +1359,13 @@ export default async function handler(req, res) {
       const hit = CATALOG_RESPONSE_CACHE.get(catCacheKey);
       if (hit && Date.now() < hit.exp) {
         res.setHeader("Content-Type", "application/json; charset=utf-8");
-        res.setHeader("Cache-Control", "public, max-age=120");
+        res.setHeader("Cache-Control", "no-store");
         return res.status(200).json(hit.data);
       }
       if (CATALOG_RESPONSE_INFLIGHT.has(catCacheKey)) {
         const shared = await CATALOG_RESPONSE_INFLIGHT.get(catCacheKey);
         res.setHeader("Content-Type", "application/json; charset=utf-8");
-        res.setHeader("Cache-Control", "public, max-age=120");
+        res.setHeader("Cache-Control", "no-store");
         return res.status(200).json(shared);
       }
     }
@@ -1209,6 +1377,7 @@ export default async function handler(req, res) {
     const moviboxEnabled = providersCfg.movibox?.enabled !== false;
     const easyplayEnabled = providersCfg.easyplay?.enabled !== false;
     const localBouquetsEnabled = providersCfg.local_bouquets?.enabled !== false;
+    const vumaEnabled = providersCfg.vuma_vavoo?.enabled !== false;
     const catCfg = await getCategoriesConfig();
     const isDedicatedIptvVod = addon === "kibangou-addon" && (id === "iptv_vod" || id === "iptv_series");
     const isVodAddon = !isDedicatedIptvVod && (addon === "kibangou-addon" || addon === "french-addon") && (type === "video" || type === "series");
@@ -1425,23 +1594,90 @@ export default async function handler(req, res) {
     let items = [];
     if (isDedicatedIptvVod) {
       items = iptvVodItems;
-    } else if (addon === "kibangou-addon" && type === "live" && (id === "easyplay_sports" || id === "easyplay_live")) {
-      const [customItems, easyItems, disabledRaw, healthRaw] = await Promise.all([
-        getActiveCustomIptvCatalogItems(id, { categoryFilter: rawCatFilter || rawCountryFilter }).catch(() => []),
-        easyplayEnabled ? fetchEasyplayLiveCatalog(id === "easyplay_sports" ? "sports" : "live").catch(() => []) : Promise.resolve([]),
+    } else if (addon === "kibangou-addon" && type === "live" && id === "all_channels") {
+      const [disabledRaw, healthRaw, qState] = await Promise.all([
         storeGet(KEY_DISABLED_CHANNELS, {}).catch(() => ({})),
-        storeGet(KEY_CHANNEL_HEALTH, { channels: [] }).catch(() => ({ channels: [] }))
+        storeGet(KEY_CHANNEL_HEALTH, { channels: [] }).catch(() => ({ channels: [] })),
+        getStreamQuarantineState().catch(() => ({ items: {} }))
       ]);
       const dis = disabledRaw || {};
+      const nowQ = Date.now();
       const deadSet = new Set(
         (Array.isArray(healthRaw?.channels) ? healthRaw.channels : [])
           .filter((c) => c && c.status === "dead" && !c.kept)
           .map((c) => c.id)
       );
-      items = [
-        ...customItems,
-        ...(easyItems || []).filter((c) => c && !dis[c.id] && !deadSet.has(c.id))
-      ];
+      const qItems = qState.items || {};
+      const isHiddenOrDead = (c) => !c || dis[c.id] || deadSet.has(c.id) || (qItems[c.id] && Number(qItems[c.id].cooldownUntil || 0) > nowQ);
+
+      const [customItems, vumaItems, easyItems] = await Promise.all([
+        getActiveCustomIptvCatalogItems("iptv_all", { categoryFilter: rawCatFilter || rawCountryFilter }).catch(() => []),
+        vumaEnabled ? fetchVumaLiveCatalog(rawCountryFilter).catch(() => []) : Promise.resolve([]),
+        easyplayEnabled ? fetchEasyplayLiveCatalog("live").catch(() => []) : Promise.resolve([])
+      ]);
+
+      const localCombined = [];
+      if (localBouquetsEnabled) {
+        for (const relName of ["canal_congo.json", "local_channels.json", "bein.json"]) {
+          try {
+            const lp = path.join(process.cwd(), "kibangou-addon", "catalog", "live", relName);
+            if (!fs.existsSync(lp)) continue;
+            const parsed = JSON.parse(fs.readFileSync(lp, "utf8"));
+            for (const c of Array.isArray(parsed?.items) ? parsed.items : []) {
+              if (!isHiddenOrDead(c)) localCombined.push(c);
+            }
+          } catch {}
+        }
+      }
+
+      const merged = [];
+      const seenIds = new Set();
+      const seenCanonNames = new Set();
+      for (const ch of [...localCombined, ...vumaItems, ...easyItems, ...customItems]) {
+        if (isHiddenOrDead(ch) || seenIds.has(ch.id)) continue;
+        const cName = normalizeDuplicateChannelName(ch.name);
+        if (cName && seenCanonNames.has(cName) && merged.length > 60) continue;
+        seenIds.add(ch.id);
+        if (cName) seenCanonNames.add(cName);
+        merged.push(ch);
+      }
+      items = merged;
+    } else if (addon === "kibangou-addon" && type === "live" && id === "vuma_live") {
+      if (!vumaEnabled) {
+        items = [];
+      } else {
+        const [vumaItems, disabledRaw, healthRaw] = await Promise.all([
+          fetchVumaLiveCatalog(rawCountryFilter).catch(() => []),
+          storeGet(KEY_DISABLED_CHANNELS, {}).catch(() => ({})),
+          storeGet(KEY_CHANNEL_HEALTH, { channels: [] }).catch(() => ({ channels: [] }))
+        ]);
+        const dis = disabledRaw || {};
+        const deadSet = new Set((Array.isArray(healthRaw?.channels) ? healthRaw.channels : []).filter((c) => c && c.status === "dead" && !c.kept).map((c) => c.id));
+        items = vumaItems.filter((c) => c && !dis[c.id] && !deadSet.has(c.id));
+      }
+    } else if (addon === "kibangou-addon" && type === "live" && id.startsWith("iptv_src_")) {
+      items = await getActiveCustomIptvCatalogItems(id, { categoryFilter: rawCatFilter || rawCountryFilter }).catch(() => []);
+    } else if (addon === "kibangou-addon" && type === "live" && (id === "easyplay_sports" || id === "easyplay_live")) {
+      if (!easyplayEnabled && id === "easyplay_live") {
+        items = [];
+      } else {
+        const [customItems, easyItems, disabledRaw, healthRaw] = await Promise.all([
+          getActiveCustomIptvCatalogItems(id, { categoryFilter: rawCatFilter || rawCountryFilter }).catch(() => []),
+          easyplayEnabled ? fetchEasyplayLiveCatalog(id === "easyplay_sports" ? "sports" : "live").catch(() => []) : Promise.resolve([]),
+          storeGet(KEY_DISABLED_CHANNELS, {}).catch(() => ({})),
+          storeGet(KEY_CHANNEL_HEALTH, { channels: [] }).catch(() => ({ channels: [] }))
+        ]);
+        const dis = disabledRaw || {};
+        const deadSet = new Set(
+          (Array.isArray(healthRaw?.channels) ? healthRaw.channels : [])
+            .filter((c) => c && c.status === "dead" && !c.kept)
+            .map((c) => c.id)
+        );
+        items = [
+          ...customItems,
+          ...(easyItems || []).filter((c) => c && !dis[c.id] && !deadSet.has(c.id))
+        ];
+      }
     } else if (addon === "kibangou-addon" && type === "live") {
       const [customItems, disabledRaw, healthRaw] = await Promise.all([
         getActiveCustomIptvCatalogItems(id, { categoryFilter: rawCatFilter || rawCountryFilter }).catch(() => []),
@@ -1455,35 +1691,13 @@ export default async function handler(req, res) {
           .map((c) => c.id)
       );
       const filteredLocal = localBouquetsEnabled ? localItems.filter((c) => c && !dis[c.id] && !deadSet.has(c.id)) : [];
-      if (id === "iptv_all") {
+      if (!localBouquetsEnabled && ["canal_congo", "local_channels", "bein", "tnt"].includes(id)) {
+        items = [];
+      } else if (id === "iptv_all") {
         if (customItems.length > 0) {
           items = customItems;
         } else {
-          const fallbackItems = [];
-          const seenFallback = new Set();
-          if (easyplayEnabled) {
-            const easyAll = await fetchEasyplayLiveCatalog("live").catch(() => []);
-            for (const c of easyAll) {
-              if (!c || dis[c.id] || deadSet.has(c.id) || seenFallback.has(c.id)) continue;
-              seenFallback.add(c.id);
-              fallbackItems.push(c);
-            }
-          }
-          if (localBouquetsEnabled) {
-            for (const relName of ["canal_congo.json", "local_channels.json", "bein.json"]) {
-              try {
-                const lp = path.join(process.cwd(), "kibangou-addon", "catalog", "live", relName);
-                if (!fs.existsSync(lp)) continue;
-                const parsed = JSON.parse(fs.readFileSync(lp, "utf8"));
-                for (const c of Array.isArray(parsed?.items) ? parsed.items : []) {
-                  if (!c || !c.id || dis[c.id] || deadSet.has(c.id) || seenFallback.has(c.id)) continue;
-                  seenFallback.add(c.id);
-                  fallbackItems.push(c);
-                }
-              } catch {}
-            }
-          }
-          items = fallbackItems;
+          items = [];
         }
       } else {
         if (customItems.length === 0 && filteredLocal.length === 0 && !fs.existsSync(filePath)) {
@@ -1682,9 +1896,9 @@ export default async function handler(req, res) {
       CATALOG_RESPONSE_CACHE.set(catCacheKey, { data: outPayload, exp: Date.now() + CATALOG_RESPONSE_TTL_MS });
     }
 
-    res.setHeader("Content-Type", "application/json; charset=utf-8");
-    res.setHeader("Cache-Control", "public, max-age=120");
-    return res.status(200).json(outPayload);
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(200).json(outPayload);
   } catch (err) {
     return res.status(500).json({ error: sanitizeErrorForClient(err, "Erreur catalogue.") });
   }
