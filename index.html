@@ -4823,6 +4823,19 @@
                   return true;
                 });
               }
+              if (Array.isArray(payload?.items) && /\/catalog\/live\/|type=live/i.test(urlStr)) {
+                try {
+                  const numMap = (window.__kibFixedChNumMap = window.__kibFixedChNumMap || {});
+                  for (const ch of payload.items) {
+                    const num = Number(ch?.channelNumber || ch?.number || 0);
+                    if (!num) continue;
+                    if (ch.id) numMap[`id:${ch.id}`] = num;
+                    const nk = String(ch.name || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "");
+                    if (nk) numMap[`n:${nk}`] = num;
+                  }
+                  localStorage.setItem("kib_fixed_ch_nums", JSON.stringify(numMap));
+                } catch {}
+              }
               if (shouldFilterKidsNow) {
                 payload = filterPayloadForKids(urlStr, payload);
               }
@@ -10949,6 +10962,17 @@
         }
       }
 
+      if (live) {
+        const nameEl = playerRoot.querySelector(".iptv-bar-name");
+        const chipNumEl = playerRoot.querySelector(".iptv-bar-head .ch-chip-num");
+        if (nameEl && chipNumEl && typeof window.__kibGetFixedChannelNumber === "function") {
+          const fixedN = window.__kibGetFixedChannelNumber(nameEl.textContent || "");
+          if (fixedN > 0 && chipNumEl.textContent !== String(fixedN)) {
+            chipNumEl.textContent = String(fixedN);
+          }
+        }
+      }
+
       const video = playerRoot.querySelector("video.player-video");
       if (video && !video.dataset.kibangouPlayFixBound) {
         video.dataset.kibangouPlayFixBound = "1";
@@ -12384,9 +12408,42 @@
       updateActiveNav();
     }
 
+    window.__kibGetFixedChannelNumber = function(nameOrId) {
+      try {
+        if (!window.__kibFixedChNumMap) {
+          window.__kibFixedChNumMap = JSON.parse(localStorage.getItem("kib_fixed_ch_nums") || "{}") || {};
+        }
+        const raw = String(nameOrId || "").trim();
+        if (!raw) return 0;
+        if (window.__kibFixedChNumMap[`id:${raw}`]) return Number(window.__kibFixedChNumMap[`id:${raw}`]) || 0;
+        const nk = raw.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "");
+        return Number(window.__kibFixedChNumMap[`n:${nk}`] || 0);
+      } catch {
+        return 0;
+      }
+    };
+
     function enhanceChannelReordering() {
       const chView = document.querySelector(".cached-view.view-active .channels-view") || document.querySelector(".channels-view");
       if (chView) {
+        chView.querySelectorAll(".ch-row").forEach((rowEl) => {
+          const numEl = rowEl.querySelector(".ch-num");
+          const nmEl = rowEl.querySelector(".ch-name");
+          if (numEl && nmEl) {
+            const fixedN = window.__kibGetFixedChannelNumber(nmEl.textContent || "");
+            if (fixedN > 0 && numEl.textContent !== String(fixedN)) {
+              numEl.textContent = String(fixedN);
+            }
+          }
+        });
+        const osdNameEl = document.querySelector(".player-root .iptv-bar-name");
+        const osdNumEl = document.querySelector(".player-root .iptv-bar-head .ch-chip-num");
+        if (osdNameEl && osdNumEl) {
+          const fixedN = window.__kibGetFixedChannelNumber(osdNameEl.textContent || "");
+          if (fixedN > 0 && osdNumEl.textContent !== String(fixedN)) {
+            osdNumEl.textContent = String(fixedN);
+          }
+        }
         const searchIn = chView.querySelector('input[type="search"], input[type="text"], .glass-input');
         if (searchIn && /search/i.test(searchIn.placeholder || "")) {
           searchIn.placeholder = "Rechercher une chaîne...";
@@ -16679,7 +16736,26 @@
           pushMetric("DOWNLOAD_CLICK", 1, lbl);
         }
       }, true);
-      window.addEventListener("kibangou-hls-attached", () => pushMetric("PLAY_START", 1, location.hash || "live"));
+      window.addEventListener("kibangou-hls-attached", () => {
+        pushMetric("PLAY_START", 1, location.hash || "live");
+        flush();
+      });
+      let lastVideoPlayedKey = "";
+      let lastVideoPlayedTs = 0;
+      document.addEventListener("playing", (ev) => {
+        const tgt = ev.target;
+        if (!(tgt instanceof HTMLVideoElement)) return;
+        const srcKey = (tgt.currentSrc || tgt.getAttribute("src") || location.hash || "video").slice(0, 120);
+        const now = Date.now();
+        if (srcKey === lastVideoPlayedKey && now - lastVideoPlayedTs < 15000) return;
+        lastVideoPlayedKey = srcKey;
+        lastVideoPlayedTs = now;
+        pushMetric("PLAY_START", 1, location.hash || "video");
+        flush();
+      }, true);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") flush();
+      });
       try {
         const nav = performance.getEntriesByType("navigation")[0];
         if (nav && nav.responseStart > 0) pushMetric("TTFB", nav.responseStart);

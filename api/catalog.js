@@ -26,7 +26,9 @@ import { buildCorsHeaders, checkRateLimitAsync, sanitizeErrorForClient, verifyHm
 import { evaluateBehavioralRisk } from "./_antibot_fraud.js";
 import {
   applyCategoryRulesToItems,
+  assignDeterministicChannelNumbers,
   getCategoriesConfig,
+  getLineupConfig,
   getProvidersConfigMap,
   getStreamQuarantineState,
   normalizeDuplicateChannelName
@@ -44,7 +46,7 @@ export function clearCatalogResponseCache() {
   VUMA_LIVE_MEM_CACHE = { ts: 0, items: [] };
 }
 
-async function fetchVumaLiveCatalog(countryFilter = "") {
+export async function fetchVumaLiveCatalog(countryFilter = "") {
   const now = Date.now();
   if (VUMA_LIVE_MEM_CACHE.items.length > 0 && now - VUMA_LIVE_MEM_CACHE.ts < 5 * 60_000 && !countryFilter) {
     return VUMA_LIVE_MEM_CACHE.items;
@@ -1917,11 +1919,18 @@ export default async function handler(req, res) {
       });
     }
 
+    if (type === "live" && items.length > 0) {
+      const lineupCfg = await getLineupConfig().catch(() => null);
+      items = await assignDeterministicChannelNumbers(items, { lineupCfg, persistNew: true });
+    }
+
     const sortBy = (q.sort || sp.get("sort") || "").toLowerCase();
     if (sortBy === "name" || sortBy === "a-z") {
       items = [...items].sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "fr"));
     } else if (query && items.length > 1) {
       items = rankCatalogSearchItems(items, query);
+    } else if (type === "live" && items.length > 1) {
+      items = [...items].sort((a, b) => (Number(a.channelNumber) || 999999) - (Number(b.channelNumber) || 999999));
     }
 
     if (type === "live" && items.length > 0) {

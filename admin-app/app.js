@@ -439,10 +439,17 @@
 
     const kpi = ovRes.data?.kpi || {};
     const alerts = ovRes.data?.alerts || [];
+    const providerBreakdown = ovRes.data?.providerBreakdown || [];
+    const liveMatchesPreview = ovRes.data?.liveMatchesPreview || [];
     const act = telRes.data?.activity || {};
     const topRoutes = telRes.data?.topRoutes || [];
     const customIptv = provRes.data?.customIptv || [];
     const events = radarRes.data?.events || [];
+
+    const availCh = typeof kpi.availableChannels === "number" ? kpi.availableChannels : (kpi.totalChannels || 0);
+    const totalMatchItems = Math.max(events.length, kpi.todayMatchesCount || 0);
+    const activeProvidersTotal = (kpi.activeBuiltinsCount || 0) + (kpi.activeSourcesCount || 0);
+    const allProvidersTotal = (kpi.totalBuiltinsCount || providerBreakdown.length || 5) + (kpi.totalSourcesCount || 0);
 
     const deadBadge = document.getElementById("nav-dead-badge");
     if (deadBadge) {
@@ -456,7 +463,7 @@
           <h1>Tableau de bord</h1>
           <div class="page-subline">
             <span class="status-dot ${kpi.deadCount > 0 ? "warn" : "ok"}"></span>
-            <span>Actualisé à ${formatTime(kpi.lastRefreshAt || Date.now())} · ${fmtNum(kpi.onlineCount)} sur ${fmtNum(kpi.totalChannels)} chaînes testées en ligne · Prochaine actualisation vers ${formatTime(kpi.nextAutoRefreshAt)}</span>
+            <span>Actualisé à ${formatTime(kpi.lastRefreshAt || Date.now())} · ${fmtNum(availCh)} sur ${fmtNum(kpi.totalChannels)} chaînes disponibles (${kpi.testedCount > 0 ? `${fmtNum(kpi.onlineCount)} testées en ligne` : "aucun scan mort"}) · Prochaine actualisation vers ${formatTime(kpi.nextAutoRefreshAt)}</span>
             <button type="button" class="btn btn-sm btn-pill" id="dash-server-details-btn">Détails du serveur ›</button>
           </div>
         </div>
@@ -479,25 +486,25 @@
         <div class="kpi-tile">
           <div class="kpi-icon-box blue">${SVG.tv}</div>
           <div class="kpi-meta">
-            <div class="kpi-label">Chaînes TV</div>
-            <div class="kpi-val">${fmtNum(kpi.onlineCount)} <span style="font-size:0.9rem;font-weight:600;color:var(--muted);">/ ${fmtNum(kpi.totalChannels)}</span></div>
-            <div class="kpi-sub">${fmtNum(kpi.epgMappedChannels)} avec guide EPG (${kpi.epgCoveragePct || 0} %)</div>
+            <div class="kpi-label">Chaînes TV &amp; VOD</div>
+            <div class="kpi-val">${fmtNum(availCh)} <span style="font-size:0.9rem;font-weight:600;color:var(--muted);">/ ${fmtNum(kpi.totalChannels)}</span></div>
+            <div class="kpi-sub">${kpi.testedCount > 0 ? `${fmtNum(kpi.onlineCount)} testées OK · ` : ""}${fmtNum(kpi.epgMappedChannels)} guide EPG (${kpi.epgCoveragePct || 0} %) · ${fmtNum(kpi.totalVodAndSeries || 0)} VOD</div>
           </div>
         </div>
         <div class="kpi-tile">
           <div class="kpi-icon-box amber">${SVG.trophy}</div>
           <div class="kpi-meta">
             <div class="kpi-label">Matchs &amp; Radar</div>
-            <div class="kpi-val">${fmtNum(events.length)}</div>
-            <div class="kpi-sub">${kpi.activeBuiltinsCount || 0} fournisseurs internes actifs</div>
+            <div class="kpi-val">${fmtNum(totalMatchItems)}</div>
+            <div class="kpi-sub">${fmtNum(kpi.liveMatchesCount || 0)} en direct · ${fmtNum(events.length)} alertes Radar</div>
           </div>
         </div>
         <div class="kpi-tile">
           <div class="kpi-icon-box ${kpi.quarantinedCount > 0 ? "red" : "blue"}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
           <div class="kpi-meta">
-            <div class="kpi-label">Sources IPTV</div>
-            <div class="kpi-val">${kpi.activeSourcesCount || 0} / ${kpi.totalSourcesCount || 0}</div>
-            <div class="kpi-sub">${kpi.quarantinedCount || 0} source(s) au repos</div>
+            <div class="kpi-label">Fournisseurs &amp; M3U</div>
+            <div class="kpi-val">${activeProvidersTotal} <span style="font-size:0.9rem;font-weight:600;color:var(--muted);">/ ${allProvidersTotal}</span></div>
+            <div class="kpi-sub">${kpi.activeSourcesCount || 0} M3U actives · ${kpi.quarantinedCount || 0} source(s) au repos</div>
           </div>
         </div>
       </div>
@@ -561,7 +568,7 @@
 
         <div class="card">
           <div class="card-head">
-            <span class="section-eyebrow">Sources IPTV Configurées</span>
+            <span class="section-eyebrow">Fournisseurs &amp; Sources IPTV</span>
             <button type="button" class="btn btn-sm btn-pill" id="dash-go-sources-btn">Gérer les sources ›</button>
           </div>
           <div class="card-pad stack-sm">
@@ -576,7 +583,20 @@
                 </div>
                 <button type="button" class="btn btn-sm btn-pill" data-dash-sync="${esc(src.id)}">${SVG.refresh} Sync</button>
               </div>
-            `).join("") || `<div class="empty-state">Aucune source M3U externe. Ajoutez-en une dans Paramètres › Sources.</div>`}
+            `).join("")}
+            ${providerBreakdown.map((pb) => `
+              <div class="row-between" style="padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);">
+                <div style="min-width:0;">
+                  <div style="font-weight:600;display:flex;align-items:center;gap:6px;font-size:0.84rem;">
+                    <span class="status-dot ${pb.enabled ? "ok" : "dead"}"></span>
+                    <span>${esc(pb.name)}</span>
+                    <span class="badge badge-neutral">${esc(pb.kind)}</span>
+                  </div>
+                  <div style="font-size:0.74rem;color:var(--muted);">${pb.enabled ? `${fmtNum(pb.count)} ${esc(pb.unit)}` : "Désactivé pour les clients"}</div>
+                </div>
+                <span class="badge ${pb.enabled ? "badge-ok" : "badge-neutral"}">${pb.enabled ? "Actif" : "Off"}</span>
+              </div>
+            `).join("")}
           </div>
         </div>
       </div>
@@ -584,11 +604,11 @@
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;">
         <div class="card">
           <div class="card-head">
-            <span class="section-eyebrow">En direct et à venir (Radar)</span>
+            <span class="section-eyebrow">En direct et à venir (Matchs &amp; Radar)</span>
             <button type="button" class="btn btn-sm btn-pill" data-go-route="sports">Tous les matchs ›</button>
           </div>
           <div class="card-pad stack-sm">
-            ${events.slice(0, 5).map((ev) => `
+            ${events.slice(0, 4).map((ev) => `
               <div class="row-between" style="padding:8px 0;border-bottom:1px solid var(--border);">
                 <div style="min-width:0;">
                   <span class="badge badge-info" style="margin-right:6px;">${esc(ev.tag || "SPORT")}</span>
@@ -596,7 +616,17 @@
                 </div>
                 <span class="badge ${ev.interestScore >= 88 ? "badge-ok" : "badge-neutral"}">${ev.interestScore || 80}%</span>
               </div>
-            `).join("") || `<div class="empty-state">Aucun événement détecté pour l'instant.</div>`}
+            `).join("")}
+            ${liveMatchesPreview.slice(0, Math.max(0, 6 - Math.min(4, events.length))).map((m) => `
+              <div class="row-between" style="padding:8px 0;border-bottom:1px solid var(--border);">
+                <div style="min-width:0;">
+                  <span class="badge ${m.isLive ? "badge-ok" : "badge-neutral"}" style="margin-right:6px;">${esc(m.status)}</span>
+                  <strong style="font-size:0.84rem;">${esc(m.title)}</strong>
+                  <div style="font-size:0.72rem;color:var(--muted);">${esc(m.league)} · ${esc(m.channel)}</div>
+                </div>
+              </div>
+            `).join("")}
+            ${(events.length === 0 && liveMatchesPreview.length === 0) ? `<div class="empty-state">Aucun événement détecté pour l'instant.</div>` : ""}
           </div>
         </div>
 

@@ -14,10 +14,79 @@ import {
   revokeAdminSession,
   verifyTurnstileServerSide
 } from "./_antibot_fraud.js";
-import { appendAuditLog, getAuditLogs } from "./_store.js";
+import { appendAuditLog, getAuditLogs, storeGet, storeSet } from "./_store.js";
 
 const MAX_EVENTS = 1000;
+const KEY_TELEMETRY_SUMMARY = "kibangou_telemetry_summary";
 const telemetryEvents = [];
+const persistedTel = {
+  hydrated: false,
+  hydrating: null,
+  dirty: false,
+  flushTimer: null,
+  totalClicks: 0,
+  totalMoves: 0,
+  totalPlays: 0,
+  totalDownloads: 0,
+  routesCount: {},
+  clicksCount: {},
+  recent: []
+};
+
+async function hydrateTelemetry() {
+  if (persistedTel.hydrated) return;
+  if (persistedTel.hydrating) return persistedTel.hydrating;
+  persistedTel.hydrating = (async () => {
+    try {
+      const saved = await storeGet(KEY_TELEMETRY_SUMMARY, null);
+      if (saved && typeof saved === "object") {
+        persistedTel.totalClicks += Number(saved.totalClicks || 0);
+        persistedTel.totalMoves += Number(saved.totalMoves || 0);
+        persistedTel.totalPlays += Number(saved.totalPlays || 0);
+        persistedTel.totalDownloads += Number(saved.totalDownloads || 0);
+        for (const [k, v] of Object.entries(saved.routesCount || {})) {
+          persistedTel.routesCount[k] = (persistedTel.routesCount[k] || 0) + Number(v || 0);
+        }
+        for (const [k, v] of Object.entries(saved.clicksCount || {})) {
+          persistedTel.clicksCount[k] = (persistedTel.clicksCount[k] || 0) + Number(v || 0);
+        }
+        if (Array.isArray(saved.recent) && persistedTel.recent.length === 0) {
+          persistedTel.recent = saved.recent.slice(-50);
+        }
+      }
+    } catch {}
+    persistedTel.hydrated = true;
+    persistedTel.hydrating = null;
+  })();
+  return persistedTel.hydrating;
+}
+
+function trimCounterMap(obj, maxKeys = 60) {
+  const sorted = Object.entries(obj).sort((a, b) => b[1] - a[1]).slice(0, maxKeys);
+  return Object.fromEntries(sorted);
+}
+
+function scheduleTelemetryPersist() {
+  persistedTel.dirty = true;
+  if (persistedTel.flushTimer) return;
+  persistedTel.flushTimer = setTimeout(async () => {
+    persistedTel.flushTimer = null;
+    if (!persistedTel.dirty) return;
+    persistedTel.dirty = false;
+    try {
+      await storeSet(KEY_TELEMETRY_SUMMARY, {
+        totalClicks: persistedTel.totalClicks,
+        totalMoves: persistedTel.totalMoves,
+        totalPlays: persistedTel.totalPlays,
+        totalDownloads: persistedTel.totalDownloads,
+        routesCount: trimCounterMap(persistedTel.routesCount, 60),
+        clicksCount: trimCounterMap(persistedTel.clicksCount, 60),
+        recent: persistedTel.recent.slice(-40),
+        updatedAt: Date.now()
+      });
+    } catch {}
+  }, 4000);
+}
 
 function percentile(sorted, p) {
   if (!sorted.length) return null;
@@ -194,11 +263,12 @@ export async function POST(request) {
       return Response.json({ error: "Invalid payload" }, { status: 400, headers: cors });
     }
 
+    await hydrateTelemetry();
     const entries = Array.isArray(body.events) ? body.events : [body];
     for (const raw of entries.slice(0, 30)) {
       if (!raw || typeof raw.metric !== "string") continue;
       if (telemetryEvents.length >= MAX_EVENTS) telemetryEvents.shift();
-      telemetryEvents.push({
+      const evObj = {
         metric: String(raw.metric).slice(0, 48),
         value: typeof raw.value === "number" && Number.isFinite(raw.value) ? raw.value : Number(raw.value) || 0,
         label: typeof raw.label === "string" ? raw.label.slice(0, 120) : "",
@@ -206,8 +276,25 @@ export async function POST(request) {
         connection: typeof raw.connection === "string" ? raw.connection.slice(0, 24) : "unknown",
         device: typeof raw.device === "string" ? raw.device.slice(0, 24) : "web",
         ts: Date.now()
-      });
+      };
+      telemetryEvents.push(evObj);
+      if (persistedTel.recent.length >= 50) persistedTel.recent.shift();
+      persistedTel.recent.push(evObj);
+      if (evObj.metric === "CLICK") {
+        persistedTel.totalClicks++;
+        const lbl = evObj.label || evObj.path || "—";
+        persistedTel.clicksCount[lbl] = (persistedTel.clicksCount[lbl] || 0) + 1;
+      } else if (evObj.metric === "PAGE_VIEW") {
+        persistedTel.totalMoves++;
+        const rPath = (evObj.path || "/").split("?")[0] || "/";
+        persistedTel.routesCount[rPath] = (persistedTel.routesCount[rPath] || 0) + 1;
+      } else if (evObj.metric === "PLAY_START") {
+        persistedTel.totalPlays++;
+      } else if (evObj.metric === "DOWNLOAD_CLICK") {
+        persistedTel.totalDownloads++;
+      }
     }
+    scheduleTelemetryPersist();
 
     return Response.json({ ok: true, total: telemetryEvents.length }, { status: 200, headers: cors });
   } catch {
@@ -267,28 +354,37 @@ export async function GET(request) {
     return Response.json({ error: ctx.error || "Accès réservé à l'administrateur." }, { status: ctx.status || 401, headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
+  await hydrateTelemetry();
   const metrics = ["LCP", "FCP", "CLS", "INP", "TTFB", "BUFFER_STALL", "STREAM_ERROR"];
   const summary = {};
   for (const m of metrics) {
     summary[m] = summarizeMetric(m);
   }
 
-  const totalClicks = telemetryEvents.filter((e) => e.metric === "CLICK").length;
-  const totalMoves = telemetryEvents.filter((e) => e.metric === "PAGE_VIEW").length;
-  const totalPlays = telemetryEvents.filter((e) => e.metric === "PLAY_START").length;
-  const totalDownloads = telemetryEvents.filter((e) => e.metric === "DOWNLOAD_CLICK").length;
+  const totalClicks = persistedTel.totalClicks;
+  const totalMoves = persistedTel.totalMoves;
+  const totalPlays = persistedTel.totalPlays;
+  const totalDownloads = persistedTel.totalDownloads;
+  const topRoutes = Object.entries(persistedTel.routesCount)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 12)
+    .map(([name, count]) => ({ name, count }));
+  const topClicks = Object.entries(persistedTel.clicksCount)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 12)
+    .map(([name, count]) => ({ name, count }));
   const auditLogs = await getAuditLogs(60).catch(() => []);
 
   return Response.json(
     {
       ok: true,
       admin: { name: ctx.name, email: ctx.email, role: ctx.role, csrfToken: ctx.csrfToken, permissions: ctx.permissions },
-      totalEvents: telemetryEvents.length,
+      totalEvents: telemetryEvents.length || persistedTel.recent.length,
       activity: { totalClicks, totalMoves, totalPlays, totalDownloads },
-      topClicks: topCounts((e) => e.metric === "CLICK", (e) => e.label || e.path, 12),
-      topRoutes: topCounts((e) => e.metric === "PAGE_VIEW", (e) => e.path, 12),
+      topClicks,
+      topRoutes,
       summary,
-      recent: telemetryEvents.slice(-50).reverse(),
+      recent: (telemetryEvents.length ? telemetryEvents : persistedTel.recent).slice(-50).reverse(),
       auditLogs
     },
     { status: 200, headers: { ...cors, "Cache-Control": "no-store" } }

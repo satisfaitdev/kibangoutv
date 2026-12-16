@@ -1053,6 +1053,10 @@ try {
   });
   assert.equal(ovRes.status, 200, "dashboard_overview must return HTTP 200");
   assert.ok(ovRes.json?.kpi && Array.isArray(ovRes.json?.alerts), "dashboard_overview returns kpi and alerts");
+  assert.ok(typeof ovRes.json.kpi.availableChannels === "number" && ovRes.json.kpi.totalChannels >= 200, "dashboard_overview must aggregate multi-provider real channel totals");
+  assert.ok(Array.isArray(ovRes.json?.providerBreakdown) && ovRes.json.providerBreakdown.length >= 4, "dashboard_overview returns per-provider channel/VOD breakdown");
+  const telJsSrc = fs.readFileSync(path.join(ROOT, "api", "telemetry.js"), "utf8");
+  assert.ok(telJsSrc.includes("KEY_TELEMETRY_SUMMARY") && telJsSrc.includes("hydrateTelemetry"), "Telemetry must persist audience counters across server restarts");
 
   const luSaveRes = await callFetchRoute(adminMod, {
     method: "POST",
@@ -1131,6 +1135,20 @@ try {
   await catalogMod.default({ method: "GET", url: "/api/catalog?addon=kibangou-addon&type=live&id=all_channels&category=Sport", headers: {} }, allSportRes);
   assert.equal(allSportRes.statusCode, 200);
   assert.ok(Array.isArray(allSportRes.body?.items) && allSportRes.body.items.length > 0, "Filtering Tout (all_channels) by Sport must return matching sport channels");
+  const firstSportItem = allSportRes.body.items[0];
+  assert.ok(Number(firstSportItem?.channelNumber) > 0, "Every live channel must carry a deterministic fixed channelNumber");
+  const allSportAzRes = mockRes();
+  await catalogMod.default({ method: "GET", url: "/api/catalog?addon=kibangou-addon&type=live&id=all_channels&category=Sport&sort=name", headers: {} }, allSportAzRes);
+  const sameSportAz = (allSportAzRes.body?.items || []).find((x) => x.id === firstSportItem.id);
+  assert.equal(sameSportAz?.channelNumber, firstSportItem.channelNumber, "Fixed channelNumber must stay identical regardless of A-Z sorting or filter");
+  const admDirRes = await callFetchRoute(adminMod, {
+    method: "GET",
+    url: `https://admin.kibangoutv.online/api/admin?action=channels_directory&type=live&q=${encodeURIComponent(firstSportItem.name)}`,
+    headers: { origin: "https://admin.kibangoutv.online", cookie: `kibangou_admin=${dynManSess.token}` }
+  });
+  const matchedAdmCh = (admDirRes.json?.channels || []).find((c) => c.id === firstSportItem.id);
+  assert.equal(matchedAdmCh?.channelNumber, firstSportItem.channelNumber, "Admin channel directory must display the exact same fixed channelNumber as Client");
+  assert.ok(srcIndexHtml.includes("__kibGetFixedChannelNumber") && srcIndexHtml.includes(".ch-chip-num"), "Client UI must render persisted fixed channelNumber on .ch-num rows and .ch-chip-num OSD");
   assert.ok(!liveTabs1.some((c) => /match|adult|18/i.test(`${c.id} ${c.name}`)), "Channels tabs must exclude Chaînes du Match and Live +18");
 
   // Disable vuma_vavoo and verify it is removed from manifest & catalog

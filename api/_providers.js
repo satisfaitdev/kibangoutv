@@ -17,6 +17,7 @@ import {
 export const KEY_PROVIDERS_CONFIG = "kibangou_providers_config";
 export const KEY_CATEGORIES_CONFIG = "kibangou_categories_config";
 export const KEY_CHANNEL_LINEUP = "kibangou_channel_lineup";
+export const KEY_CHANNEL_NUMBERS = "kibangou_fixed_channel_numbers";
 export const KEY_CHANNEL_OVERRIDES = "kibangou_channel_overrides";
 export const KEY_STREAM_QUARANTINE = "kibangou_stream_quarantine";
 export const KEY_STREAMING_SETTINGS = "kibangou_streaming_settings";
@@ -494,6 +495,11 @@ export async function queryAdminChannelsAndCategories({
     }
   }
 
+  await assignDeterministicChannelNumbers(filtered, { lineupCfg, persistNew: true });
+  if (!categoryFilter || categoryFilter === "all") {
+    filtered.sort((a, b) => (Number(a.channelNumber) || 999999) - (Number(b.channelNumber) || 999999));
+  }
+
   const totalPages = Math.max(1, Math.ceil(filtered.length / safePerPage));
   const safePage = Math.max(1, Math.min(totalPages, reqPage));
   const startIdx = (safePage - 1) * safePerPage;
@@ -767,6 +773,139 @@ export async function getLineupConfig() {
   };
 }
 
+const fixedChReg = {
+  loaded: false,
+  loading: null,
+  map: {},
+  used: new Set(),
+  nextNumber: 1,
+  dirty: false,
+  flushTimer: null
+};
+
+function scheduleFixedRegistryFlush() {
+  fixedChReg.dirty = true;
+  if (fixedChReg.flushTimer) return;
+  fixedChReg.flushTimer = setTimeout(async () => {
+    fixedChReg.flushTimer = null;
+    if (!fixedChReg.dirty) return;
+    fixedChReg.dirty = false;
+    try {
+      await storeSet(KEY_CHANNEL_NUMBERS, {
+        map: fixedChReg.map,
+        nextNumber: fixedChReg.nextNumber,
+        updatedAt: Date.now()
+      });
+    } catch {}
+  }, 1500);
+}
+
+function allocateNextFreeChannelNum() {
+  while (fixedChReg.used.has(fixedChReg.nextNumber)) {
+    fixedChReg.nextNumber++;
+  }
+  const n = fixedChReg.nextNumber;
+  fixedChReg.used.add(n);
+  fixedChReg.nextNumber++;
+  return n;
+}
+
+async function hydrateFixedChannelRegistry(lineupEntries = []) {
+  if (!fixedChReg.loaded) {
+    if (!fixedChReg.loading) {
+      fixedChReg.loading = (async () => {
+        try {
+          const saved = await storeGet(KEY_CHANNEL_NUMBERS, null);
+          if (saved && saved.map && typeof saved.map === "object") {
+            fixedChReg.map = { ...saved.map };
+            for (const val of Object.values(fixedChReg.map)) {
+              const n = Number(val);
+              if (n > 0) {
+                fixedChReg.used.add(n);
+                if (n >= fixedChReg.nextNumber) fixedChReg.nextNumber = n + 1;
+              }
+            }
+          }
+          // Seed core local bouquets deterministically once so baseline numbers never drift
+          for (const rel of ["canal_congo.json", "bein.json", "local_channels.json"]) {
+            try {
+              const p = path.join(process.cwd(), "kibangou-addon", "catalog", "live", rel);
+              if (!fs.existsSync(p)) continue;
+              const d = JSON.parse(fs.readFileSync(p, "utf8"));
+              for (const ch of Array.isArray(d?.items) ? d.items : []) {
+                const cid = String(ch?.id || "").trim();
+                if (!cid || fixedChReg.map[cid]) continue;
+                fixedChReg.map[cid] = allocateNextFreeChannelNum();
+                fixedChReg.dirty = true;
+              }
+            } catch {}
+          }
+          if (fixedChReg.dirty) scheduleFixedRegistryFlush();
+        } catch {}
+        fixedChReg.loaded = true;
+        fixedChReg.loading = null;
+      })();
+    }
+    await fixedChReg.loading;
+  }
+
+  for (const le of Array.isArray(lineupEntries) ? lineupEntries : []) {
+    const id = String(le?.id || "").trim();
+    const num = Math.max(1, Number(le?.number) || 0);
+    if (!id || !num) continue;
+    if (fixedChReg.map[id] !== num) {
+      fixedChReg.map[id] = num;
+      fixedChReg.used.add(num);
+      if (num >= fixedChReg.nextNumber) fixedChReg.nextNumber = num + 1;
+      fixedChReg.dirty = true;
+    }
+  }
+  if (fixedChReg.dirty) scheduleFixedRegistryFlush();
+}
+
+/**
+ * Attribue à chaque chaîne Live un numéro fixe persistant partagé entre l'Admin et le Client.
+ */
+export async function assignDeterministicChannelNumbers(channels = [], { lineupCfg = null, persistNew = true } = {}) {
+  const list = Array.isArray(channels) ? channels : [];
+  if (list.length === 0) return list;
+
+  const cfg = lineupCfg || (await getLineupConfig().catch(() => ({ entries: [] })));
+  await hydrateFixedChannelRegistry(cfg?.entries || []);
+
+  const missing = [];
+  for (const ch of list) {
+    if (!ch || !ch.id) continue;
+    if (!fixedChReg.map[ch.id] && persistNew) {
+      missing.push(ch);
+    }
+  }
+
+  if (missing.length > 0) {
+    missing.sort((a, b) => {
+      const ka = `${a.group || a.category || ""}|${a.name || ""}|${a.id}`;
+      const kb = `${b.group || b.category || ""}|${b.name || ""}|${b.id}`;
+      return ka.localeCompare(kb, "fr");
+    });
+    for (const ch of missing) {
+      if (!fixedChReg.map[ch.id]) {
+        fixedChReg.map[ch.id] = allocateNextFreeChannelNum();
+      }
+    }
+    scheduleFixedRegistryFlush();
+  }
+
+  for (const ch of list) {
+    if (!ch || !ch.id) continue;
+    const n = Number(fixedChReg.map[ch.id] || 0);
+    if (n > 0) {
+      ch.channelNumber = n;
+      ch.number = n;
+    }
+  }
+  return list;
+}
+
 export async function saveLineupConfig(patch = {}) {
   const cur = await getLineupConfig();
   const rawEntries = Array.isArray(patch.entries) ? patch.entries : cur.entries;
@@ -795,6 +934,7 @@ export async function saveLineupConfig(patch = {}) {
     updatedAt: Date.now()
   };
   await storeSet(KEY_CHANNEL_LINEUP, next);
+  await hydrateFixedChannelRegistry(cleanEntries);
   return next;
 }
 

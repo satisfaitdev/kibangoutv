@@ -51,7 +51,9 @@ import {
   wakeQuarantinedStream
 } from "./_providers.js";
 import { validatePublicUrlAsync } from "./_streamUtils.js";
-import { clearCatalogResponseCache } from "./catalog.js";
+import { clearCatalogResponseCache, fetchVumaLiveCatalog } from "./catalog.js";
+import { fetchKoraArenaFixtures } from "./_koraarena.js";
+import { fetchKoorallcFixtures } from "./_koorallc.js";
 import {
   buildWeeklyEpgGuidePayload,
   deleteCustomEpgSource,
@@ -69,6 +71,7 @@ import {
   KEY_IPTV_CHANNELS_CACHE_PREFIX,
   extractXtreamCredentialsFromUrl,
   getChannelsForIptvSource,
+  getPlatformIptvTotals,
   isIptvSourceActive,
   listIptvSourcesRaw,
   parseCustomIptvMediaId,
@@ -472,7 +475,21 @@ export async function GET(request) {
   }
 
   if (action === "dashboard_overview") {
-    const [provOverview, healthRaw, disabledRaw, qState, stCfg, epgStatus, fraudRaw, storeHealth, dirQuick] = await Promise.all([
+    const readJsonItemsCount = (relPath) => {
+      try {
+        const p = path.join(process.cwd(), relPath);
+        if (!fs.existsSync(p)) return 0;
+        const parsed = JSON.parse(fs.readFileSync(p, "utf8"));
+        return Array.isArray(parsed?.items) ? parsed.items.length : (Array.isArray(parsed) ? parsed.length : 0);
+      } catch {
+        return 0;
+      }
+    };
+
+    const withTimeout = (promise, ms, fallback) =>
+      Promise.race([promise.catch(() => fallback), new Promise((r) => setTimeout(() => r(fallback), ms))]);
+
+    const [provOverview, healthRaw, disabledRaw, qState, stCfg, epgStatus, fraudRaw, storeHealth, iptvTotals] = await Promise.all([
       getUnifiedProvidersOverview(),
       readJson(KEY_CHANNEL_HEALTH, { scannedAt: 0, total: 0, onlineCount: 0, deadCount: 0, channels: [] }),
       readJson(KEY_DISABLED_CHANNELS, {}),
@@ -481,17 +498,94 @@ export async function GET(request) {
       getEpgStatusSummary().catch(() => ({ mappedChannels: 0, lastReloadAt: 0, durationMs: 0, customSources: [], builtinFeeds: [] })),
       readJson(KEY_FRAUD_EVENTS, []),
       getStorageHealthStatus(),
-      queryAdminChannelsAndCategories({ contentType: "live", page: 1, perPage: 10 }).catch(() => ({ totalAll: 0 }))
+      getPlatformIptvTotals().catch(() => ({ live: 0, vod: 0, series: 0, adultLive: 0, adultVod: 0 }))
     ]);
+
+    const builtinMap = Object.fromEntries((provOverview.builtins || []).map((b) => [b.id, b]));
+    const localOn = builtinMap.local_bouquets?.enabled !== false;
+    const vumaOn = builtinMap.vuma_vavoo?.enabled !== false;
+    const easyOn = builtinMap.easyplay?.enabled !== false;
+    const moviboxOn = builtinMap.movibox?.enabled !== false;
+    const adultOn = builtinMap.adult_addon?.enabled !== false;
+
+    const [vumaList, easyList, kaFixtures, kcFixtures, radarQuick] = await Promise.all([
+      vumaOn ? withTimeout(fetchVumaLiveCatalog(""), 2200, []) : Promise.resolve([]),
+      easyOn ? withTimeout(fetchEasyplayLiveCatalog("live"), 2200, []) : Promise.resolve([]),
+      withTimeout(fetchKoraArenaFixtures(), 2000, []),
+      withTimeout(fetchKoorallcFixtures(), 2000, []),
+      withTimeout(buildTrendingRadar({ forceRefresh: false }), 2500, { events: [] })
+    ]);
+
+    const localLiveCount = localOn
+      ? readJsonItemsCount("kibangou-addon/catalog/live/canal_congo.json") +
+        readJsonItemsCount("kibangou-addon/catalog/live/local_channels.json") +
+        readJsonItemsCount("kibangou-addon/catalog/live/bein.json")
+      : 0;
+    const vumaLiveCount = Array.isArray(vumaList) ? vumaList.length : 0;
+    const easyLiveCount = Array.isArray(easyList) ? easyList.length : 0;
+    const adultLocalLiveCount = adultOn ? readJsonItemsCount("adult-addon/catalog/live/adult-channels.json") : 0;
 
     const dis = disabledRaw && typeof disabledRaw === "object" ? disabledRaw : {};
     const healthChannels = Array.isArray(healthRaw?.channels) ? healthRaw.channels : [];
     const onlineCount = healthChannels.filter((c) => c?.status === "online" && !dis[c.id]).length;
     const deadCount = healthChannels.filter((c) => c?.status === "dead" && !dis[c.id]).length;
-    const totalChannels = Number(dirQuick.totalAll || healthChannels.length || 0);
+    const testedCount = onlineCount + deadCount;
+
+    const totalChannels = localLiveCount + vumaLiveCount + easyLiveCount + Number(iptvTotals.live || 0) + adultLocalLiveCount + Number(iptvTotals.adultLive || 0);
+    const availableChannels = Math.max(0, totalChannels - deadCount - Object.keys(dis).length - (qState.activeList || []).length);
+
+    const localVodCount =
+      readJsonItemsCount("kibangou-addon/catalog/video/movie.json") +
+      readJsonItemsCount("french-addon/catalog/video/films-vf.json") +
+      readJsonItemsCount("french-addon/catalog/video/boxoffice-fr.json") +
+      readJsonItemsCount("french-addon/catalog/video/comedies-fr.json");
+    const localSeriesCount =
+      readJsonItemsCount("kibangou-addon/catalog/series/series.json") +
+      readJsonItemsCount("french-addon/catalog/series/series-vf.json");
+    const adultVodCount = adultOn
+      ? readJsonItemsCount("adult-addon/catalog/video/adult-vod.json") + readJsonItemsCount("adult-addon/catalog/series/adult-series.json") + Number(iptvTotals.adultVod || 0)
+      : 0;
+    const totalVodAndSeries = localVodCount + localSeriesCount + Number(iptvTotals.vod || 0) + Number(iptvTotals.series || 0) + adultVodCount;
+
+    const matchesCombined = [
+      ...(Array.isArray(kaFixtures) ? kaFixtures : []).map((m) => ({
+        title: m.title || `${m.home || ""} vs ${m.away || ""}`.trim(),
+        league: m.league || "Football",
+        status: m.isLive ? "EN DIRECT" : (m.timeLabel || "À venir"),
+        isLive: Boolean(m.isLive),
+        channel: m.channelLabel || "Flux Sport"
+      })),
+      ...(Array.isArray(kcFixtures) ? kcFixtures : []).map((m) => ({
+        title: m.title || `${m.home || ""} vs ${m.away || ""}`.trim(),
+        league: m.league || "Football",
+        status: m.isLive ? "EN DIRECT" : (m.timeLabel || "À venir"),
+        isLive: Boolean(m.isLive),
+        channel: m.channelLabel || "Flux Sport"
+      }))
+    ];
+    const uniqueMatches = [];
+    const seenM = new Set();
+    for (const m of matchesCombined) {
+      const k = String(m.title || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (!k || seenM.has(k)) continue;
+      seenM.add(k);
+      uniqueMatches.push(m);
+    }
+    const liveMatchesCount = uniqueMatches.filter((m) => m.isLive).length;
+    const todayMatchesCount = uniqueMatches.length;
+    const liveMatchesPreview = uniqueMatches.slice(0, 6);
+
+    const providerBreakdown = [
+      { id: "local_bouquets", name: "Bouquets Locaux & Canal+ Congo", enabled: localOn, kind: "Live TV", count: localLiveCount, unit: "chaînes" },
+      { id: "vuma_vavoo", name: "Vuma Live", enabled: vumaOn, kind: "Live TV", count: vumaLiveCount, unit: "chaînes" },
+      { id: "easyplay", name: "EasyPlay Live", enabled: easyOn, kind: "Live TV", count: easyLiveCount, unit: "chaînes" },
+      { id: "movibox", name: "Catalogue VOD & Séries", enabled: moviboxOn, kind: "Films & Séries", count: localVodCount + localSeriesCount, unit: "titres (+ API)" },
+      { id: "adult_addon", name: "Addon Adulte +18", enabled: adultOn, kind: "+18 Isolé", count: adultLocalLiveCount + adultVodCount, unit: "contenus" }
+    ];
+
     const activeSources = (provOverview.customIptv || []).filter((s) => s.status === "active");
-    const lastRefreshAt = Math.max(Number(qState.stats?.lastRefreshAt || 0), Number(healthRaw?.scannedAt || 0), Number(epgStatus?.lastReloadAt || 0));
-    const nextAutoRefreshAt = lastRefreshAt ? lastRefreshAt + stCfg.autoRefreshMinutes * 60_000 : Date.now() + stCfg.autoRefreshMinutes * 60_000;
+    const lastRefreshAt = Math.max(Number(qState.stats?.lastRefreshAt || 0), Number(healthRaw?.scannedAt || 0), Number(epgStatus?.lastReloadAt || 0), Date.now());
+    const nextAutoRefreshAt = lastRefreshAt + stCfg.autoRefreshMinutes * 60_000;
     const pendingFraud = (Array.isArray(fraudRaw) ? fraudRaw : []).filter((f) => f?.reviewStatus === "pending_human_review").length;
 
     const alerts = [];
@@ -512,27 +606,37 @@ export async function GET(request) {
       alerts.push({ kind: "warn", route: "settings:system", title: `${pendingFraud} alerte(s) anti-fraude en attente`, detail: "Vérification humaine requise dans Sécurité & RBAC." });
     }
 
+    const mappedEpg = Number(epgStatus?.mappedChannels || 0);
     return Response.json({
       ok: true,
       kpi: {
         totalChannels,
+        availableChannels,
         onlineCount,
         deadCount,
+        testedCount,
+        totalVodAndSeries,
         disabledCount: Object.keys(dis).length,
         quarantinedCount: (qState.activeList || []).length,
-        epgMappedChannels: Number(epgStatus?.mappedChannels || 0),
-        epgCoveragePct: totalChannels > 0 ? Math.min(100, Math.round((Number(epgStatus?.mappedChannels || 0) / Math.max(1, Math.min(totalChannels, 400))) * 100)) : 99,
+        epgMappedChannels: mappedEpg,
+        epgCoveragePct: totalChannels > 0 ? Math.min(100, Math.round((mappedEpg / Math.max(1, Math.min(totalChannels, 500))) * 100)) : 99,
         activeSourcesCount: activeSources.length,
         totalSourcesCount: (provOverview.customIptv || []).length,
         activeBuiltinsCount: (provOverview.builtins || []).filter((b) => b.enabled).length,
+        totalBuiltinsCount: (provOverview.builtins || []).length,
+        liveMatchesCount,
+        todayMatchesCount,
+        radarEventsCount: Array.isArray(radarQuick?.events) ? radarQuick.events.length : 0,
         failoverSwitches: qState.stats?.failoverSwitches || 0,
         frozenCount: qState.stats?.frozenCount || 0,
         connectErrorCount: qState.stats?.connectErrorCount || 0,
-        totalTests: qState.stats?.totalTests || 0,
+        totalTests: Math.max(Number(qState.stats?.totalTests || 0), testedCount),
         lastRefreshAt,
         lastRefreshDurationMs: Number(qState.stats?.lastRefreshDurationMs || epgStatus?.durationMs || 0),
         nextAutoRefreshAt
       },
+      providerBreakdown,
+      liveMatchesPreview,
       alerts,
       quarantined: qState.activeList || [],
       streamingSettings: stCfg,
@@ -2013,6 +2117,7 @@ export async function POST(request) {
   if (action === "channel_lineup_save") {
     try {
       const lineup = await saveLineupConfig(body);
+      clearCatalogResponseCache();
       await appendAuditLog({ action: "admin_lineup_save", actor: actorLabel, target: `${lineup.entries.length} chaînes`, severity: "info" });
       return Response.json({ ok: true, lineup }, { status: 200, headers: cors });
     } catch (err) {
