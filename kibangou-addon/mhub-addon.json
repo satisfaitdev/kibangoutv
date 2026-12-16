@@ -62,7 +62,9 @@
       "features": {
         "search": true,
         "sort": [
-          { "id": "name", "name": "A-Z" }
+          { "id": "number_asc", "name": "Numéro croissant (1 → N)" },
+          { "id": "number_desc", "name": "Numéro décroissant (N → 1)" },
+          { "id": "name", "name": "Nom (A-Z)" }
         ],
         "filter": [
           {
@@ -101,7 +103,12 @@
         "displayName": true
       },
       "features": {
-        "search": true
+        "search": true,
+        "sort": [
+          { "id": "number_asc", "name": "Numéro croissant (1 → N)" },
+          { "id": "number_desc", "name": "Numéro décroissant (N → 1)" },
+          { "id": "name", "name": "Nom (A-Z)" }
+        ]
       }
     },
     {
@@ -178,7 +185,9 @@
       "features": {
         "search": true,
         "sort": [
-          { "id": "name", "name": "A-Z" }
+          { "id": "number_asc", "name": "Numéro croissant (1 → N)" },
+          { "id": "number_desc", "name": "Numéro décroissant (N → 1)" },
+          { "id": "name", "name": "Nom (A-Z)" }
         ],
         "filter": [
           {
@@ -205,7 +214,9 @@
       "features": {
         "search": true,
         "sort": [
-          { "id": "name", "name": "A-Z" }
+          { "id": "number_asc", "name": "Numéro croissant (1 → N)" },
+          { "id": "number_desc", "name": "Numéro décroissant (N → 1)" },
+          { "id": "name", "name": "Nom (A-Z)" }
         ],
         "filter": [
           {

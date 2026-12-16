@@ -10725,8 +10725,9 @@
         const catOverlay = document.getElementById("kib-mv-catalog-overlay");
         const catOpen = Boolean(catOverlay && catOverlay.style.display === "flex");
         const footballOpen = hash.startsWith("#/football") || Boolean(document.getElementById("kibangou-football-page"));
+        const guideOpen = hash.startsWith("#/guide") || Boolean(document.getElementById("kibangou-guide-page"));
         const isAdultRoute = /kibangou-adult-pro|adult-channels|adult-vod|adult-series/i.test(hash);
-        const showMatchFab = hash.startsWith("#/channels") && !kidsOn && !isAdultRoute && !unifiedOpen && !liveRoot && !catOpen && !footballOpen;
+        const showMatchFab = hash.startsWith("#/channels") && !kidsOn && !isAdultRoute && !unifiedOpen && !liveRoot && !catOpen && !footballOpen && !guideOpen;
         fab.classList.toggle("visible", showMatchFab);
         if (showMatchFab) {
           refreshMatchFabLiveCount(false);
@@ -11792,6 +11793,18 @@
           if (item.getAttribute("href") !== defaultChannelsHref) {
             item.href = defaultChannelsHref;
           }
+          if (item.dataset.kibToutNavBound !== "1") {
+            item.dataset.kibToutNavBound = "1";
+            item.addEventListener("click", (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              window.__kibForceToutLanding = true;
+              const targetH = (typeof window.__kibIsKidsActiveSync === "function" && window.__kibIsKidsActiveSync())
+                ? "#/channels?src=kibangou-direct%2Fjeunesse"
+                : "#/channels?src=kibangou-direct%2Fall_channels";
+              if (location.hash !== targetH) location.hash = targetH;
+            }, true);
+          }
         }
       });
 
@@ -12457,7 +12470,9 @@
             else if (/^all countries$/i.test(raw)) opt.textContent = "Tous les pays";
             else if (/^all$/i.test(raw)) opt.textContent = "Tous";
             else if (/^name$/i.test(raw) || /^a-z$/i.test(raw)) opt.textContent = "Nom (A-Z)";
-            else if (/^default$/i.test(raw)) opt.textContent = "Par défaut";
+            else if (/^number_asc$/i.test(raw)) opt.textContent = "Numéro croissant (1 → N)";
+            else if (/^number_desc$/i.test(raw)) opt.textContent = "Numéro décroissant (N → 1)";
+            else if (/^default$/i.test(raw)) opt.textContent = "Numéro croissant (1 → N)";
           });
         });
         chView.querySelectorAll(".ch-tabs button, .ch-tabs a, .tab-bar button, .tab-bar a").forEach((tabEl) => {
@@ -12468,6 +12483,28 @@
             tabEl.style.display = "none";
           }
         });
+        const tabsHost = chView.querySelector(".ch-tabs, .tab-bar");
+        if (tabsHost) {
+          const tabKids = Array.from(tabsHost.children);
+          const tabRank = (el) => {
+            const tx = (el.textContent || "").trim().toLowerCase();
+            if (tx.startsWith("favori")) return 0;
+            if (tx === "tout") return 1;
+            if (tx === "live tv" || tx === "vuma live") return 2;
+            if (tx.includes("canal+")) return 3;
+            if (tx.includes("locale")) return 4;
+            if (tx.includes("bein")) return 5;
+            return 10;
+          };
+          const sortedTabs = [...tabKids].sort((a, b) => tabRank(a) - tabRank(b));
+          let changedOrder = false;
+          for (let i = 0; i < sortedTabs.length; i++) {
+            if (tabKids[i] !== sortedTabs[i]) { changedOrder = true; break; }
+          }
+          if (changedOrder) {
+            for (const el of sortedTabs) tabsHost.appendChild(el);
+          }
+        }
         chView.querySelector("#kib-ch-share-btn")?.remove();
         if (!chView.querySelector("#kib-ch-guide-btn")) {
           const selectSort = chView.querySelector(".sort-select, select");
@@ -12484,7 +12521,7 @@
             const gBtn = document.createElement("button");
             gBtn.type = "button";
             gBtn.id = "kib-ch-guide-btn";
-            gBtn.style.cssText = "display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#151C24;color:#F8FAFC;font-size:0.8rem;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;transition:border-color 150ms ease,background 150ms ease;";
+            gBtn.style.cssText = "display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 15px;border-radius:999px;border:1px solid rgba(255,255,255,0.12);background:#151C24;color:#F8FAFC;font-size:0.8rem;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;transition:border-color 150ms ease,background 150ms ease;";
             gBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#E50914" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>Guide TV 7j</span>';
             gBtn.addEventListener("mouseenter", () => { gBtn.style.borderColor = "rgba(229,9,20,0.65)"; gBtn.style.background = "rgba(229,9,20,0.12)"; });
             gBtn.addEventListener("mouseleave", () => { gBtn.style.borderColor = "rgba(255,255,255,0.14)"; gBtn.style.background = "#151C24"; });
@@ -12600,148 +12637,224 @@
     }
     window.__kibTriggerChannelAutoplay = enhanceChannelReordering;
 
-    window.__kibOpenWeeklyEpgGuide = async function openWeeklyEpgGuideModal(initialChannel = "") {
-      let overlay = document.getElementById("kib-weekly-epg-modal");
-      if (overlay) overlay.remove();
-      overlay = document.createElement("div");
-      overlay.id = "kib-weekly-epg-modal";
-      overlay.style.cssText = "position:fixed;inset:0;z-index:2147482600;background:rgba(5,7,11,0.92);backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:center;padding:10px;box-sizing:border-box;";
-      overlay.innerHTML = `
+    window.__kibOpenWeeklyEpgGuide = async function openWeeklyEpgGuidePage(initialChannel = "") {
+      if (document.fullscreenElement) {
+        try { await document.exitFullscreen(); } catch {}
+      }
+      const ch = String(initialChannel || "").trim();
+      window.__kibPendingGuideChannel = ch;
+      window.__kibLastBeforeGuideHash = (!String(location.hash || "").startsWith("#/guide") && location.hash)
+        ? location.hash
+        : "#/channels?src=kibangou-direct%2Fall_channels";
+      const target = ch ? `#/guide?ch=${encodeURIComponent(ch)}` : "#/guide";
+      if ((location.hash || "") === target) {
+        await openGuidePage();
+      } else {
+        location.hash = target;
+      }
+    };
+
+    async function openGuidePage() {
+      if (typeof window.__kibIsKidsActiveSync === "function" && window.__kibIsKidsActiveSync()) {
+        document.getElementById("kibangou-guide-page")?.remove();
+        location.hash = "#/";
+        return;
+      }
+      const currentHash = String(location.hash || "#/guide");
+      const existing = document.getElementById("kibangou-guide-page");
+      if (existing && existing.dataset.guideHash === currentHash) return;
+      if (existing) existing.remove();
+
+      let initialChannel = String(window.__kibPendingGuideChannel || "").trim();
+      try {
+        const qIdx = currentHash.indexOf("?");
+        if (qIdx >= 0) {
+          const sp = new URLSearchParams(currentHash.slice(qIdx + 1));
+          if (sp.get("ch")) initialChannel = sp.get("ch");
+        }
+      } catch {}
+      window.__kibPendingGuideChannel = "";
+
+      const page = document.createElement("div");
+      page.id = "kibangou-guide-page";
+      page.className = "kibangou-fullpage";
+      page.dataset.guideHash = currentHash;
+
+      const buildFallbackDayPills = () => {
+        const labels = [];
+        for (let d = 0; d < 7; d++) {
+          const dt = new Date(Date.now() + d * 86400000);
+          const dk = dt.toISOString().slice(0, 10);
+          const lbl = d === 0
+            ? "Aujourd'hui"
+            : d === 1
+              ? "Demain"
+              : dt.toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit" });
+          labels.push(`<button type="button" class="fb-day-pill${d === 0 ? " active" : ""}" data-epg-day="${d}" data-date="${dk}">${escapeHtml(lbl)}</button>`);
+        }
+        return labels.join("");
+      };
+
+      page.innerHTML = `
         <style>
-          #kib-weekly-epg-modal .kib-epg-dialog { width:min(1280px,100%);height:92dvh;background:#0B0F15;border:1px solid rgba(255,255,255,0.12);border-radius:16px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 28px 72px rgba(0,0,0,0.8);color:#F8FAFC;font-family:Inter,system-ui,-apple-system,sans-serif; }
-          #kib-weekly-epg-modal .kib-epg-top { display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 16px;background:#0E131B;border-bottom:1px solid rgba(255,255,255,0.08); }
-          #kib-weekly-epg-modal .kib-epg-stage { display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 16px;background:linear-gradient(135deg,#111824 0%,#0D121A 100%);border-bottom:1px solid rgba(255,255,255,0.08);min-height:76px; }
-          #kib-weekly-epg-modal .kib-epg-stage-logo { width:52px;height:52px;border-radius:12px;background:#161E2B;border:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;font-weight:800;font-size:0.9rem;color:#E2E8F0; }
-          #kib-weekly-epg-modal .kib-epg-stage-logo img { width:100%;height:100%;object-fit:contain;padding:4px;box-sizing:border-box; }
-          #kib-weekly-epg-modal .kib-epg-toolbar { display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 16px;background:#0E131B;border-bottom:1px solid rgba(255,255,255,0.08); }
-          #kib-weekly-epg-modal .kib-epg-ctrl { height:34px;border-radius:9px;border:1px solid rgba(255,255,255,0.13);background:#151C26;color:#F8FAFC;font-size:0.78rem;font-weight:600;padding:0 10px;outline:none;cursor:pointer; }
-          #kib-weekly-epg-modal .kib-epg-tbtn { height:32px;padding:0 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.04);color:#CBD5E1;font-size:0.74rem;font-weight:700;cursor:pointer;white-space:nowrap;transition:background 150ms ease,border-color 150ms ease; }
-          #kib-weekly-epg-modal .kib-epg-tbtn:hover { background:rgba(255,255,255,0.1);color:#fff; }
-          #kib-weekly-epg-modal .kib-epg-tbtn.now-btn { border-color:rgba(229,9,20,0.55);background:rgba(229,9,20,0.16);color:#fff; }
-          #kib-weekly-epg-modal .kib-epg-scroll { position:relative;flex:1;overflow:auto;background:#090C11;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,0.2) transparent; }
-          #kib-weekly-epg-modal .kib-epg-canvas { position:relative;min-height:100%; }
-          #kib-weekly-epg-modal .kib-epg-header-row { position:sticky;top:0;z-index:25;display:flex;height:36px;background:#0E131B;border-bottom:1px solid rgba(255,255,255,0.1); }
-          #kib-weekly-epg-modal .kib-epg-corner { position:sticky;left:0;z-index:30;width:176px;flex-shrink:0;background:#0E131B;border-right:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;padding:0 12px;font-size:0.75rem;font-weight:800;color:#94A3B8;text-transform:uppercase;letter-spacing:0.04em;box-sizing:border-box; }
-          #kib-weekly-epg-modal .kib-epg-ruler { position:relative;height:36px;flex-shrink:0; }
-          #kib-weekly-epg-modal .kib-epg-tick { position:absolute;top:0;bottom:0;border-left:1px solid rgba(255,255,255,0.08);padding:0 6px;display:flex;align-items:center;font-size:0.72rem;font-weight:700;font-variant-numeric:tabular-nums;color:#94A3B8;user-select:none; }
-          #kib-weekly-epg-modal .kib-epg-row { display:flex;height:58px;border-bottom:1px solid rgba(255,255,255,0.06); }
-          #kib-weekly-epg-modal .kib-epg-ch-cell { position:sticky;left:0;z-index:18;width:176px;flex-shrink:0;background:#0D1219;border-right:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;gap:9px;padding:0 10px;cursor:pointer;box-sizing:border-box;transition:background 150ms ease; }
-          #kib-weekly-epg-modal .kib-epg-ch-cell:hover, #kib-weekly-epg-modal .kib-epg-ch-cell.active { background:#161E2B; }
-          #kib-weekly-epg-modal .kib-epg-ch-logo { width:30px;height:30px;border-radius:8px;background:#171F2C;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;font-size:0.68rem;font-weight:800;color:#CBD5E1; }
-          #kib-weekly-epg-modal .kib-epg-ch-logo img { width:100%;height:100%;object-fit:contain;padding:2px;box-sizing:border-box; }
-          #kib-weekly-epg-modal .kib-epg-ch-name { font-size:0.78rem;font-weight:700;color:#F1F5F9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
-          #kib-weekly-epg-modal .kib-epg-ch-grp { font-size:0.65rem;color:#64748B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
-          #kib-weekly-epg-modal .kib-epg-track { position:relative;flex-shrink:0;height:58px;background:#090D13; }
-          #kib-weekly-epg-modal .kib-epg-prog { position:absolute;top:4px;bottom:4px;border-radius:8px;border:1px solid rgba(255,255,255,0.09);background:#131A24;padding:5px 9px;box-sizing:border-box;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;justify-content:center;gap:2px;transition:background 140ms ease,border-color 140ms ease; }
-          #kib-weekly-epg-modal .kib-epg-prog:hover { background:#1A2434;border-color:rgba(255,255,255,0.28);z-index:4; }
-          #kib-weekly-epg-modal .kib-epg-prog.live { background:rgba(229,9,20,0.14);border-color:rgba(229,9,20,0.52); }
-          #kib-weekly-epg-modal .kib-epg-prog.past { opacity:0.46; }
-          #kib-weekly-epg-modal .kib-epg-prog.selected { background:#1E2A3B;border-color:#FFFFFF;box-shadow:0 0 0 1px rgba(255,255,255,0.35);z-index:6; }
-          #kib-weekly-epg-modal .kib-epg-prog-t { font-size:0.77rem;font-weight:700;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2; }
-          #kib-weekly-epg-modal .kib-epg-prog-m { font-size:0.67rem;color:#94A3B8;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15; }
-          #kib-weekly-epg-modal .kib-epg-prog-bar { position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,0.1); }
-          #kib-weekly-epg-modal .kib-epg-prog-bar > span { display:block;height:100%;background:#E50914; }
-          #kib-weekly-epg-modal .kib-epg-now-line { position:absolute;top:0;bottom:0;width:2px;background:#E50914;z-index:16;pointer-events:none;box-shadow:0 0 10px rgba(229,9,20,0.75); }
-          #kib-weekly-epg-modal .kib-epg-now-pill { position:sticky;top:6px;display:inline-block;transform:translateX(-50%);background:#E50914;color:#fff;font-size:0.64rem;font-weight:800;font-variant-numeric:tabular-nums;padding:2px 6px;border-radius:999px;white-space:nowrap; }
-          @media (max-width:640px) {
-            #kib-weekly-epg-modal { padding:0; }
-            #kib-weekly-epg-modal .kib-epg-dialog { height:100dvh;border-radius:0;border:none; }
-            #kib-weekly-epg-modal .kib-epg-stage { flex-direction:column;align-items:stretch;gap:10px;padding:10px 12px; }
-            #kib-weekly-epg-modal .kib-epg-corner, #kib-weekly-epg-modal .kib-epg-ch-cell { width:118px;padding:0 7px;gap:6px; }
-            #kib-weekly-epg-modal .kib-epg-ch-logo { width:24px;height:24px;border-radius:6px; }
-            #kib-weekly-epg-modal .kib-epg-ch-name { font-size:0.72rem; }
+          #kibangou-guide-page .kib-epg-wrap { max-width:1380px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:16px;font-family:inherit;color:#F8FAFC; }
+          #kibangou-guide-page .kib-epg-head-left { display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0; }
+          #kibangou-guide-page .kib-epg-back-pill { display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,0.12);background:#151C24;color:#E2E8F0;font-size:0.8rem;font-weight:700;cursor:pointer;transition:background 160ms ease,border-color 160ms ease; }
+          #kibangou-guide-page .kib-epg-back-pill:hover { background:#1D2631;border-color:rgba(255,255,255,0.24);color:#fff; }
+          #kibangou-guide-page .kib-epg-pill-btn { display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.05);color:#E2E8F0;font-size:0.8rem;font-weight:700;cursor:pointer;transition:background 160ms ease,border-color 160ms ease; }
+          #kibangou-guide-page .kib-epg-pill-btn:hover { background:rgba(255,255,255,0.1);border-color:rgba(255,255,255,0.22);color:#fff; }
+          #kibangou-guide-page .kib-epg-stage { display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 20px;border-radius:20px;background:linear-gradient(135deg,#151C24 0%,#10151C 100%);border:1px solid rgba(255,255,255,0.09);box-shadow:0 16px 40px rgba(0,0,0,0.34);transition:border-color 180ms ease; }
+          #kibangou-guide-page .kib-epg-stage-logo { width:56px;height:56px;border-radius:14px;background:#0E1318;border:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;font-weight:800;font-size:0.9rem;color:#E2E8F0; }
+          #kibangou-guide-page .kib-epg-stage-logo img { width:100%;height:100%;object-fit:contain;padding:5px;box-sizing:border-box; }
+          #kibangou-guide-page .kib-epg-watch-pill { display:none;align-items:center;gap:8px;height:40px;padding:0 18px;border-radius:999px;border:none;background:#E50914;color:#fff;font-size:0.84rem;font-weight:800;cursor:pointer;white-space:nowrap;flex-shrink:0;box-shadow:0 8px 24px rgba(229,9,20,0.35);transition:transform 150ms ease,filter 150ms ease; }
+          #kibangou-guide-page .kib-epg-watch-pill:hover { filter:brightness(1.08);transform:translateY(-1px); }
+          #kibangou-guide-page .kib-epg-grid-card { border-radius:20px;background:#151C24;border:1px solid rgba(255,255,255,0.08);overflow:hidden;box-shadow:0 18px 44px rgba(0,0,0,0.38);display:flex;flex-direction:column; }
+          #kibangou-guide-page .kib-epg-scroll { position:relative;max-height:calc(100dvh - 340px);min-height:420px;overflow:auto;background:#0E1318;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,0.2) transparent; }
+          #kibangou-guide-page .kib-epg-canvas { position:relative;min-height:100%; }
+          #kibangou-guide-page .kib-epg-header-row { position:sticky;top:0;z-index:25;display:flex;height:40px;background:#151C24;border-bottom:1px solid rgba(255,255,255,0.08); }
+          #kibangou-guide-page .kib-epg-corner { position:sticky;left:0;z-index:30;width:208px;flex-shrink:0;background:#151C24;border-right:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;padding:0 14px;font-size:0.75rem;font-weight:800;color:#94A3B8;text-transform:uppercase;letter-spacing:0.04em;box-sizing:border-box; }
+          #kibangou-guide-page .kib-epg-ruler { position:relative;height:40px;flex-shrink:0; }
+          #kibangou-guide-page .kib-epg-tick { position:absolute;top:0;bottom:0;border-left:1px solid rgba(255,255,255,0.08);padding:0 8px;display:flex;align-items:center;font-size:0.73rem;font-weight:700;font-variant-numeric:tabular-nums;color:#94A3B8;user-select:none; }
+          #kibangou-guide-page .kib-epg-row { display:flex;height:64px;border-bottom:1px solid rgba(255,255,255,0.06); }
+          #kibangou-guide-page .kib-epg-ch-cell { position:sticky;left:0;z-index:18;width:208px;flex-shrink:0;background:#11171F;border-right:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;gap:9px;padding:0 12px;cursor:pointer;box-sizing:border-box;transition:background 150ms ease; }
+          #kibangou-guide-page .kib-epg-ch-cell:hover { background:#18202B; }
+          #kibangou-guide-page .kib-epg-ch-cell.active { background:#1A222E;box-shadow:inset 3px 0 0 #E50914; }
+          #kibangou-guide-page .kib-epg-ch-num { font-size:0.7rem;font-weight:800;font-variant-numeric:tabular-nums;color:#94A3B8;min-width:22px;text-align:right;flex-shrink:0; }
+          #kibangou-guide-page .kib-epg-ch-logo { width:32px;height:32px;border-radius:10px;background:#1A222D;border:1px solid rgba(255,255,255,0.07);display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;font-size:0.68rem;font-weight:800;color:#CBD5E1; }
+          #kibangou-guide-page .kib-epg-ch-logo img { width:100%;height:100%;object-fit:contain;padding:2px;box-sizing:border-box; }
+          #kibangou-guide-page .kib-epg-ch-name { font-size:0.8rem;font-weight:700;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+          #kibangou-guide-page .kib-epg-ch-grp { font-size:0.66rem;color:#64748B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+          #kibangou-guide-page .kib-epg-track { position:relative;flex-shrink:0;height:64px;background:#0E1318; }
+          #kibangou-guide-page .kib-epg-prog { position:absolute;top:5px;bottom:5px;border-radius:12px;border:1px solid rgba(255,255,255,0.08);background:#151C24;padding:6px 11px;box-sizing:border-box;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;justify-content:center;gap:2px;transition:background 140ms ease,border-color 140ms ease; }
+          #kibangou-guide-page .kib-epg-prog:hover { background:#1C2530;border-color:rgba(255,255,255,0.24);z-index:4; }
+          #kibangou-guide-page .kib-epg-prog.live { background:rgba(229,9,20,0.14);border-color:rgba(229,9,20,0.48); }
+          #kibangou-guide-page .kib-epg-prog.past { opacity:0.46; }
+          #kibangou-guide-page .kib-epg-prog.selected { background:#1F2937;border-color:#FFFFFF;box-shadow:0 0 0 1px rgba(255,255,255,0.35);z-index:6; }
+          #kibangou-guide-page .kib-epg-prog-empty { position:absolute;inset:5px 8px;border-radius:12px;border:1px dashed rgba(255,255,255,0.08);background:rgba(255,255,255,0.02);padding:0 14px;display:flex;align-items:center;font-size:0.74rem;color:#64748B;cursor:pointer; }
+          #kibangou-guide-page .kib-epg-prog-t { font-size:0.78rem;font-weight:700;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25; }
+          #kibangou-guide-page .kib-epg-prog-m { font-size:0.68rem;color:#94A3B8;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2; }
+          #kibangou-guide-page .kib-epg-prog-bar { position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,0.1); }
+          #kibangou-guide-page .kib-epg-prog-bar > span { display:block;height:100%;background:#E50914; }
+          #kibangou-guide-page .kib-epg-now-line { position:absolute;top:0;bottom:0;width:2px;background:#E50914;z-index:16;pointer-events:none;box-shadow:0 0 10px rgba(229,9,20,0.75); }
+          #kibangou-guide-page .kib-epg-now-pill { position:sticky;top:8px;display:inline-block;transform:translateX(-50%);background:#E50914;color:#fff;font-size:0.65rem;font-weight:800;font-variant-numeric:tabular-nums;padding:2px 7px;border-radius:999px;white-space:nowrap; }
+          @media (max-width:768px) {
+            #kibangou-guide-page .kib-epg-stage { flex-direction:column;align-items:stretch;gap:12px;padding:14px 15px;border-radius:18px; }
+            #kibangou-guide-page .kib-epg-watch-pill { justify-content:center;width:100%; }
+            #kibangou-guide-page .kib-epg-scroll { max-height:none;min-height:360px; }
+            #kibangou-guide-page .kib-epg-corner, #kibangou-guide-page .kib-epg-ch-cell { width:136px;padding:0 8px;gap:6px; }
+            #kibangou-guide-page .kib-epg-ch-num { display:none; }
+            #kibangou-guide-page .kib-epg-ch-logo { width:26px;height:26px;border-radius:7px; }
+            #kibangou-guide-page .kib-epg-ch-name { font-size:0.73rem; }
           }
-          @media (prefers-reduced-motion:reduce) { #kib-weekly-epg-modal * { transition:none !important; } }
+          @media (prefers-reduced-motion:reduce) { #kibangou-guide-page * { transition:none !important; } }
         </style>
-        <div role="dialog" aria-label="Guide TV 7 Jours" class="kib-epg-dialog">
-          <div class="kib-epg-top">
-            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#E50914" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-              <h2 style="margin:0;font-size:0.98rem;font-weight:800;letter-spacing:-0.01em;">Guide TV · Grille des Programmes</h2>
-              <span id="kib-epg-count-badge" style="font-size:0.72rem;color:#94A3B8;font-weight:600;"></span>
+        <div class="kib-epg-wrap">
+          <div class="fb-toolbar-row" style="justify-content:space-between;flex-wrap:wrap;gap:10px;">
+            <div class="kib-epg-head-left">
+              <button type="button" id="kib-epg-back-btn" class="kib-epg-back-pill">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+                <span>Chaînes</span>
+              </button>
+              <h1 style="margin:0;color:#fff;font-size:1.55rem;font-weight:800;text-align:left;display:flex;align-items:center;gap:10px;">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E50914" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                <span>Guide TV</span>
+              </h1>
+              <span id="kib-epg-count-badge" style="padding:4px 11px;border-radius:999px;background:#151C24;border:1px solid rgba(255,255,255,0.08);font-size:0.75rem;color:#94A3B8;font-weight:700;">7 jours</span>
             </div>
-            <button type="button" id="kib-epg-close-btn" aria-label="Fermer" style="width:32px;height:32px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.06);color:#fff;font-size:0.95rem;cursor:pointer;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button type="button" id="kib-epg-refresh-btn" class="kib-epg-pill-btn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F87171" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                <span>Actualiser</span>
+              </button>
+              <button type="button" id="kib-epg-football-btn" class="kib-epg-pill-btn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F87171" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+                <span>Matchs & Sports</span>
+              </button>
+            </div>
           </div>
 
-          <div class="kib-epg-stage" id="kib-epg-stage">
-            <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1;">
-              <div class="kib-epg-stage-logo" id="kib-epg-stage-logo">TV</div>
-              <div style="min-width:0;flex:1;">
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:3px;">
-                  <span id="kib-epg-stage-ch" style="font-size:0.74rem;font-weight:700;color:#CBD5E1;"></span>
-                  <span id="kib-epg-stage-time" style="font-size:0.72rem;font-weight:700;font-variant-numeric:tabular-nums;color:#94A3B8;"></span>
-                  <span id="kib-epg-stage-live" style="display:none;padding:1px 7px;border-radius:999px;background:#E50914;color:#fff;font-size:0.63rem;font-weight:800;">EN DIRECT</span>
-                  <span id="kib-epg-stage-cat" style="font-size:0.7rem;color:#64748B;"></span>
-                </div>
-                <div id="kib-epg-stage-title" style="font-size:0.98rem;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Sélectionnez un programme dans la grille</div>
-                <div id="kib-epg-stage-desc" style="font-size:0.76rem;color:#94A3B8;line-height:1.35;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">Parcourez la grille horaire horizontale des chaînes et cliquez sur un programme pour voir ses détails ou lancer la diffusion.</div>
-              </div>
+          <div class="fb-toolbar-row">
+            <div class="fb-day-tabs" id="kib-epg-day-tabs">
+              ${buildFallbackDayPills()}
             </div>
-            <button type="button" id="kib-epg-watch-btn" style="display:none;align-items:center;gap:7px;height:38px;padding:0 16px;border-radius:10px;border:none;background:#E50914;color:#fff;font-size:0.8rem;font-weight:800;cursor:pointer;white-space:nowrap;flex-shrink:0;">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-              <span>Regarder</span>
-            </button>
+            <div class="fb-status-tabs" id="kib-epg-jump-tabs">
+              <button type="button" class="fb-status-tab active" data-epg-jump="now"><span class="fb-live-dot"></span>Maintenant</button>
+              <button type="button" class="fb-status-tab" data-epg-jump="6">Matin 06h</button>
+              <button type="button" class="fb-status-tab" data-epg-jump="12">Midi 12h</button>
+              <button type="button" class="fb-status-tab" data-epg-jump="20">Soirée 20h</button>
+            </div>
           </div>
 
-          <div class="kib-epg-toolbar">
-            <select id="kib-epg-day-select" class="kib-epg-ctrl" aria-label="Choisir le jour"></select>
-            <select id="kib-epg-group-select" class="kib-epg-ctrl" aria-label="Filtrer par bouquet">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div style="position:relative;flex:1;min-width:210px;max-width:400px;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" style="position:absolute;left:14px;top:50%;transform:translateY(-50%);pointer-events:none;" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="search" id="kib-epg-search-input" placeholder="Rechercher chaîne, match, film..." style="width:100%;padding:10px 14px 10px 38px;border-radius:999px;border:1px solid rgba(255,255,255,0.1);background:#151C24;color:#fff;font-size:0.86rem;outline:none;box-sizing:border-box;">
+            </div>
+            <select id="kib-epg-group-select" aria-label="Filtrer par bouquet" style="padding:10px 16px;border-radius:999px;border:1px solid rgba(255,255,255,0.1);background:#151C24;color:#E2E8F0;font-size:0.85rem;font-weight:600;cursor:pointer;outline:none;">
               <option value="all">Tous les bouquets</option>
             </select>
-            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-              <button type="button" class="kib-epg-tbtn now-btn" data-epg-jump="now">Maintenant</button>
-              <button type="button" class="kib-epg-tbtn" data-epg-jump="6">Matin 06h</button>
-              <button type="button" class="kib-epg-tbtn" data-epg-jump="12">Midi 12h</button>
-              <button type="button" class="kib-epg-tbtn" data-epg-jump="20">Soirée 20h</button>
-            </div>
-            <div style="position:relative;flex:1;min-width:170px;">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);pointer-events:none;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input type="search" id="kib-epg-search-input" class="kib-epg-ctrl" placeholder="Chercher chaîne, match, film..." style="width:100%;box-sizing:border-box;padding-left:30px;cursor:text;">
-            </div>
           </div>
 
-          <div class="kib-epg-scroll" id="kib-epg-scroll">
-            <div style="padding:48px 16px;text-align:center;color:#94A3B8;font-size:0.86rem;">Chargement de la grille TV sur 7 jours...</div>
+          <div class="fb-lead-card kib-epg-stage" id="kib-epg-stage">
+            <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1;">
+              <div class="kib-epg-stage-logo" id="kib-epg-stage-logo">TV</div>
+              <div style="min-width:0;flex:1;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+                  <span id="kib-epg-stage-ch" style="font-size:0.78rem;font-weight:800;color:#E2E8F0;"></span>
+                  <span id="kib-epg-stage-time" style="font-size:0.74rem;font-weight:700;font-variant-numeric:tabular-nums;color:#94A3B8;"></span>
+                  <span id="kib-epg-stage-live" style="display:none;padding:2px 8px;border-radius:999px;background:#E50914;color:#fff;font-size:0.64rem;font-weight:800;">EN DIRECT</span>
+                  <span id="kib-epg-stage-cat" style="font-size:0.72rem;color:#94A3B8;"></span>
+                </div>
+                <div id="kib-epg-stage-title" style="font-size:1.06rem;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Sélectionnez un programme dans la grille</div>
+                <div id="kib-epg-stage-desc" style="font-size:0.79rem;color:#94A3B8;line-height:1.4;margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">Parcourez la grille horaire horizontale des chaînes et cliquez sur un programme pour voir ses détails ou lancer la diffusion.</div>
+              </div>
+            </div>
+            <button type="button" id="kib-epg-watch-btn" class="kib-epg-watch-pill">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              <span>Regarder en direct</span>
+            </button>
+          </div>
+
+          <div class="kib-epg-grid-card">
+            <div class="kib-epg-scroll" id="kib-epg-scroll">
+              <div style="padding:56px 16px;text-align:center;color:#94A3B8;font-size:0.88rem;">Chargement de la grille TV sur 7 jours...</div>
+            </div>
           </div>
         </div>
       `;
-      document.body.appendChild(overlay);
 
-      const closeModal = () => {
-        document.removeEventListener("keydown", onEscClose);
-        overlay.remove();
-      };
-      const onEscClose = (ev) => {
-        if (ev.key === "Escape") closeModal();
-      };
-      document.addEventListener("keydown", onEscClose);
-      overlay.querySelector("#kib-epg-close-btn")?.addEventListener("click", closeModal);
-      overlay.addEventListener("click", (ev) => { if (ev.target === overlay) closeModal(); });
+      const host = document.querySelector(".sidebar")?.parentElement || document.body;
+      host.appendChild(page);
 
-      const daySelect = overlay.querySelector("#kib-epg-day-select");
-      const groupSelect = overlay.querySelector("#kib-epg-group-select");
-      const searchIn = overlay.querySelector("#kib-epg-search-input");
-      const scrollEl = overlay.querySelector("#kib-epg-scroll");
-      const countBadge = overlay.querySelector("#kib-epg-count-badge");
+      const dayTabsEl = page.querySelector("#kib-epg-day-tabs");
+      const jumpTabsEl = page.querySelector("#kib-epg-jump-tabs");
+      const groupSelect = page.querySelector("#kib-epg-group-select");
+      const searchIn = page.querySelector("#kib-epg-search-input");
+      const scrollEl = page.querySelector("#kib-epg-scroll");
+      const countBadge = page.querySelector("#kib-epg-count-badge");
 
-      const stageLogo = overlay.querySelector("#kib-epg-stage-logo");
-      const stageCh = overlay.querySelector("#kib-epg-stage-ch");
-      const stageTime = overlay.querySelector("#kib-epg-stage-time");
-      const stageLive = overlay.querySelector("#kib-epg-stage-live");
-      const stageCat = overlay.querySelector("#kib-epg-stage-cat");
-      const stageTitle = overlay.querySelector("#kib-epg-stage-title");
-      const stageDesc = overlay.querySelector("#kib-epg-stage-desc");
-      const watchBtn = overlay.querySelector("#kib-epg-watch-btn");
+      const stageLogo = page.querySelector("#kib-epg-stage-logo");
+      const stageCh = page.querySelector("#kib-epg-stage-ch");
+      const stageTime = page.querySelector("#kib-epg-stage-time");
+      const stageLive = page.querySelector("#kib-epg-stage-live");
+      const stageCat = page.querySelector("#kib-epg-stage-cat");
+      const stageTitle = page.querySelector("#kib-epg-stage-title");
+      const stageDesc = page.querySelector("#kib-epg-stage-desc");
+      const watchBtn = page.querySelector("#kib-epg-watch-btn");
 
       let currentDay = 0;
       let currentGroup = "all";
       let currentQuery = "";
-      let activeChannelUrl = "";
-      let activeChannelName = String(initialChannel || "").trim();
+      let activeChannelName = initialChannel;
       let gridDayStartMs = 0;
-      let gridPxPerMin = window.innerWidth <= 640 ? 3.2 : 4.2;
+      let gridPxPerMin = window.innerWidth <= 768 ? 3.2 : 4.2;
+
+      page.querySelector("#kib-epg-back-btn")?.addEventListener("click", () => {
+        location.hash = window.__kibLastBeforeGuideHash || "#/channels?src=kibangou-direct%2Fall_channels";
+      });
+      page.querySelector("#kib-epg-football-btn")?.addEventListener("click", () => {
+        location.hash = "#/football";
+      });
 
       const formatDayLabel = (dateKey, idx) => {
         if (idx === 0) return "Aujourd'hui";
@@ -12763,7 +12876,6 @@
 
       const launchChannelStream = (chName) => {
         if (!chName) return;
-        closeModal();
         window.__kibangouPendingChannelKey = "";
         window.__kibangouPendingChannelName = chName;
         window.__kibangouPendingChannelTs = Date.now();
@@ -12773,26 +12885,26 @@
       };
 
       const selectProgramStage = (ch, prog, cellEl) => {
-        overlay.querySelectorAll(".kib-epg-prog.selected").forEach((el) => el.classList.remove("selected"));
-        overlay.querySelectorAll(".kib-epg-ch-cell.active").forEach((el) => el.classList.remove("active"));
+        page.querySelectorAll(".kib-epg-prog.selected").forEach((el) => el.classList.remove("selected"));
+        page.querySelectorAll(".kib-epg-ch-cell.active").forEach((el) => el.classList.remove("active"));
         if (cellEl) {
           cellEl.classList.add("selected");
           cellEl.closest(".kib-epg-row")?.querySelector(".kib-epg-ch-cell")?.classList.add("active");
         }
         activeChannelName = ch?.name || "";
-        activeChannelUrl = ch?.url || "";
+        const fixedNum = ch?.channelNumber || window.__kibGetFixedChannelNumber?.(activeChannelName) || 0;
         if (stageLogo) {
-          const initials = escapeHtml((ch?.name || "TV").slice(0, 2).toUpperCase());
+          const initials = escapeHtml((activeChannelName || "TV").slice(0, 2).toUpperCase());
           stageLogo.innerHTML = ch?.logo && !/\/logo\.webp$/i.test(ch.logo)
             ? `<img src="${escapeHtml(ch.logo)}" alt="" loading="lazy" onerror="this.parentElement.textContent='${initials}'">`
             : initials;
         }
-        if (stageCh) stageCh.textContent = ch?.name || "";
-        if (stageTime) stageTime.textContent = prog ? `${formatTime(prog.startMs)} – ${formatTime(prog.endMs)}` : "";
+        if (stageCh) stageCh.textContent = fixedNum ? `#${fixedNum} · ${activeChannelName}` : activeChannelName;
+        if (stageTime) stageTime.textContent = prog ? `${formatTime(prog.startMs)} – ${formatTime(prog.endMs)}` : "En direct";
         if (stageLive) stageLive.style.display = prog?.isLiveNow ? "inline-block" : "none";
         if (stageCat) stageCat.textContent = prog?.category || ch?.group || "";
-        if (stageTitle) stageTitle.textContent = prog?.title || ch?.nowTitle || ch?.name || "Programme TV";
-        if (stageDesc) stageDesc.textContent = prog?.desc || (prog?.subTitle ? prog.subTitle : "Cliquez sur Regarder pour lancer cette chaîne en direct.");
+        if (stageTitle) stageTitle.textContent = prog?.title || ch?.nowTitle || activeChannelName || "Programme TV";
+        if (stageDesc) stageDesc.textContent = prog?.desc || (prog?.subTitle ? prog.subTitle : "Cliquez sur Regarder en direct pour lancer cette chaîne.");
         if (watchBtn) watchBtn.style.display = activeChannelName ? "inline-flex" : "none";
       };
 
@@ -12802,7 +12914,7 @@
 
       const scrollToTimelineHour = (hourOrNow) => {
         if (!scrollEl || !gridDayStartMs) return;
-        const leftWidth = window.innerWidth <= 640 ? 118 : 176;
+        const leftWidth = window.innerWidth <= 768 ? 136 : 208;
         let offsetMin = 0;
         if (hourOrNow === "now") {
           const dNow = Date.now();
@@ -12816,8 +12928,10 @@
         scrollEl.scrollTo({ left: targetX, behavior: "smooth" });
       };
 
-      overlay.querySelectorAll("[data-epg-jump]").forEach((btn) => {
+      jumpTabsEl?.querySelectorAll("[data-epg-jump]").forEach((btn) => {
         btn.addEventListener("click", () => {
+          jumpTabsEl.querySelectorAll("[data-epg-jump]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
           const v = btn.getAttribute("data-epg-jump");
           if (v === "now" && currentDay !== 0) {
             currentDay = 0;
@@ -12828,30 +12942,45 @@
         });
       });
 
+      const bindDayButtons = () => {
+        dayTabsEl?.querySelectorAll("[data-epg-day]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const nextDay = Number(btn.getAttribute("data-epg-day") || 0);
+            if (nextDay === currentDay) return;
+            currentDay = nextDay;
+            loadGuide();
+          });
+        });
+      };
+      bindDayButtons();
+
       const loadGuide = async () => {
-        scrollEl.innerHTML = '<div style="padding:48px 16px;text-align:center;color:#94A3B8;font-size:0.86rem;">Chargement de la grille TV sur 7 jours...</div>';
+        if (!document.getElementById("kibangou-guide-page")) return;
+        scrollEl.innerHTML = '<div style="padding:56px 16px;text-align:center;color:#94A3B8;font-size:0.88rem;">Chargement de la grille TV sur 7 jours...</div>';
         try {
-          const qs = new URLSearchParams({ grid: "1", day: String(currentDay), limit: "90" });
+          const qs = new URLSearchParams({ grid: "1", day: String(currentDay), limit: "60" });
           if (currentGroup && currentGroup !== "all") qs.set("group", currentGroup);
           if (currentQuery.trim().length >= 2) qs.set("q", currentQuery.trim());
           const res = await fetch(`/api/epg?${qs.toString()}`, { cache: "no-store" });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
           if (!data || !data.ok) throw new Error("Guide indisponible");
 
-          gridPxPerMin = window.innerWidth <= 640 ? 3.2 : 4.2;
+          gridPxPerMin = window.innerWidth <= 768 ? 3.2 : 4.2;
           const dayStartMs = Number(data.dayStartMs || 0);
           const dayEndMs = Number(data.dayEndMs || (dayStartMs + 86400000));
           const nowMs = Number(data.nowMs || Date.now());
           gridDayStartMs = dayStartMs;
           const totalMin = Math.max(60, Math.round((dayEndMs - dayStartMs) / 60000));
           const timelineWidth = Math.round(totalMin * gridPxPerMin);
-          const leftColWidth = window.innerWidth <= 640 ? 118 : 176;
+          const leftColWidth = window.innerWidth <= 768 ? 136 : 208;
 
           const days = Array.isArray(data.days) ? data.days : [];
-          if (daySelect && days.length) {
-            daySelect.innerHTML = days.map((d) => (
-              `<option value="${d.dayOffset}" ${Number(d.dayOffset) === Number(currentDay) ? "selected" : ""}>${escapeHtml(formatDayLabel(d.dateKey, d.dayOffset))}</option>`
+          if (dayTabsEl && days.length) {
+            dayTabsEl.innerHTML = days.map((d) => (
+              `<button type="button" class="fb-day-pill ${Number(d.dayOffset) === Number(currentDay) ? "active" : ""}" data-epg-day="${d.dayOffset}" data-date="${escapeHtml(d.dateKey)}">${escapeHtml(formatDayLabel(d.dateKey, d.dayOffset))}</button>`
             )).join("");
+            bindDayButtons();
           }
           const groups = Array.isArray(data.groups) ? data.groups : [];
           if (groupSelect && groups.length) {
@@ -12861,9 +12990,9 @@
           }
 
           const chans = Array.isArray(data.channels) ? data.channels : [];
-          if (countBadge) countBadge.textContent = `· ${chans.length} chaînes`;
+          if (countBadge) countBadge.textContent = `${chans.length} chaînes`;
           if (!chans.length) {
-            scrollEl.innerHTML = '<div style="padding:48px 16px;text-align:center;color:#94A3B8;font-size:0.86rem;">Aucune chaîne ou émission trouvée pour ce filtre.</div>';
+            scrollEl.innerHTML = '<div style="padding:56px 16px;text-align:center;color:#94A3B8;font-size:0.88rem;">Aucune chaîne ou émission trouvée pour ce filtre.</div>';
             return;
           }
 
@@ -12879,8 +13008,11 @@
 
           let rowsHtml = "";
           const progLookup = [];
+          const chanLookup = [];
           chans.forEach((ch, chIdx) => {
+            chanLookup.push(ch);
             const initials = escapeHtml((ch.name || "TV").slice(0, 2).toUpperCase());
+            const fixedNum = ch.channelNumber || window.__kibGetFixedChannelNumber?.(ch.name) || (chIdx + 1);
             const logoHtml = ch.logo && !/\/logo\.webp$/i.test(ch.logo)
               ? `<img src="${escapeHtml(ch.logo)}" alt="" loading="lazy" onerror="this.parentElement.textContent='${initials}'">`
               : initials;
@@ -12890,7 +13022,7 @@
               const cEnd = Math.min(dayEndMs, Number(p.endMs || cStart));
               if (cEnd <= cStart) continue;
               const leftPx = Math.round(((cStart - dayStartMs) / 60000) * gridPxPerMin);
-              const widthPx = Math.max(34, Math.round(((cEnd - cStart) / 60000) * gridPxPerMin) - 3);
+              const widthPx = Math.max(38, Math.round(((cEnd - cStart) / 60000) * gridPxPerMin) - 4);
               const pct = p.isLiveNow && p.endMs > p.startMs
                 ? Math.max(4, Math.min(100, Math.round(((nowMs - p.startMs) / (p.endMs - p.startMs)) * 100)))
                 : 0;
@@ -12904,9 +13036,13 @@
                 </div>
               `;
             }
+            if (!cellsHtml) {
+              cellsHtml = `<div class="kib-epg-prog-empty" data-epg-ch-idx="${chIdx}">Programme XMLTV en cours de synchronisation — cliquez pour regarder ${escapeHtml(ch.name)}</div>`;
+            }
             rowsHtml += `
-              <div class="kib-epg-row" data-epg-ch-idx="${chIdx}">
-                <div class="kib-epg-ch-cell" data-epg-play-ch="${escapeHtml(ch.name)}" title="Cliquer pour regarder ${escapeHtml(ch.name)}">
+              <div class="kib-epg-row" data-epg-row-idx="${chIdx}">
+                <div class="kib-epg-ch-cell" data-epg-play-ch="${escapeHtml(ch.name)}" data-epg-ch-idx="${chIdx}" title="Cliquer pour sélectionner ou double-cliquer pour regarder ${escapeHtml(ch.name)}">
+                  <span class="kib-epg-ch-num">${escapeHtml(String(fixedNum))}</span>
                   <div class="kib-epg-ch-logo">${logoHtml}</div>
                   <div style="min-width:0;flex:1;">
                     <div class="kib-epg-ch-name">${escapeHtml(ch.name)}</div>
@@ -12945,6 +13081,17 @@
             });
           });
 
+          scrollEl.querySelectorAll(".kib-epg-prog-empty[data-epg-ch-idx]").forEach((emptyCell) => {
+            emptyCell.addEventListener("click", () => {
+              const ch = chanLookup[Number(emptyCell.getAttribute("data-epg-ch-idx"))];
+              if (ch) selectProgramStage(ch, null, null);
+            });
+            emptyCell.addEventListener("dblclick", () => {
+              const ch = chanLookup[Number(emptyCell.getAttribute("data-epg-ch-idx"))];
+              if (ch?.name) launchChannelStream(ch.name);
+            });
+          });
+
           scrollEl.querySelectorAll("[data-epg-play-ch]").forEach((chCell) => {
             chCell.addEventListener("click", () => {
               const chName = chCell.getAttribute("data-epg-play-ch") || "";
@@ -12952,6 +13099,13 @@
               if (found) {
                 const cellEl = scrollEl.querySelector(`[data-epg-idx="${progLookup.indexOf(found)}"]`);
                 selectProgramStage(found.ch, found.p, cellEl);
+              } else {
+                const ch = chanLookup[Number(chCell.getAttribute("data-epg-ch-idx"))];
+                if (ch) {
+                  page.querySelectorAll(".kib-epg-ch-cell.active").forEach((el) => el.classList.remove("active"));
+                  chCell.classList.add("active");
+                  selectProgramStage(ch, null, null);
+                }
               }
             });
             chCell.addEventListener("dblclick", () => {
@@ -12970,20 +13124,23 @@
             if (normInit && initEl) {
               initEl.closest(".kib-epg-row")?.scrollIntoView({ block: "center" });
             }
+          } else if (chanLookup[0]) {
+            selectProgramStage(chanLookup[0], null, null);
           }
           if (currentDay === 0) {
             scrollToTimelineHour("now");
           }
         } catch {
-          scrollEl.innerHTML = '<div style="padding:48px 16px;text-align:center;color:#F87171;font-size:0.86rem;">Impossible de charger le guide TV pour le moment.</div>';
+          scrollEl.innerHTML = `
+            <div style="padding:56px 16px;text-align:center;color:#F87171;font-size:0.88rem;display:flex;flex-direction:column;align-items:center;gap:12px;">
+              <span>Impossible de charger le guide TV pour le moment.</span>
+              <button type="button" id="kib-epg-retry-btn" class="kib-epg-pill-btn">Réessayer</button>
+            </div>`;
+          scrollEl.querySelector("#kib-epg-retry-btn")?.addEventListener("click", loadGuide);
         }
       };
 
-      daySelect?.addEventListener("change", () => {
-        currentDay = Number(daySelect.value || 0);
-        loadGuide();
-      });
-
+      page.querySelector("#kib-epg-refresh-btn")?.addEventListener("click", loadGuide);
       groupSelect?.addEventListener("change", () => {
         currentGroup = groupSelect.value || "all";
         loadGuide();
@@ -12999,7 +13156,7 @@
       });
 
       loadGuide();
-    };
+    }
 
     async function openFootballPage() {
       if (typeof window.__kibIsKidsActiveSync === "function" && window.__kibIsKidsActiveSync()) {
@@ -16394,8 +16551,9 @@
     function syncCustomPages() {
       const h = location.hash || "";
       const kidsOn = typeof window.__kibIsKidsActiveSync === "function" && window.__kibIsKidsActiveSync();
-      if (kidsOn && (h === "#/football" || h === "#/plans" || h === "#/wallet" || h === "#/billing")) {
+      if (kidsOn && (h === "#/football" || h.startsWith("#/guide") || h === "#/plans" || h === "#/wallet" || h === "#/billing")) {
         document.getElementById("kibangou-football-page")?.remove();
+        document.getElementById("kibangou-guide-page")?.remove();
         document.getElementById("kibangou-plans-page")?.remove();
         document.getElementById("kibangou-wallet-page")?.remove();
         document.getElementById("kibangou-billing-page")?.remove();
@@ -16405,6 +16563,8 @@
       }
       if (h === "#/football") openFootballPage();
       else document.getElementById("kibangou-football-page")?.remove();
+      if (h.startsWith("#/guide")) openGuidePage();
+      else document.getElementById("kibangou-guide-page")?.remove();
       if (h === "#/plans") openPlansPage();
       else document.getElementById("kibangou-plans-page")?.remove();
       if (h === "#/billing") openBillingPage();
@@ -16629,8 +16789,17 @@
     })();
 
     function checkChannelsHash() {
-      if (location.hash === "#/channels" || (location.hash || "").includes("src=vavoo-live%2Fchannels")) {
-        const kidsNow = typeof window.__kibIsKidsActiveSync === "function" && window.__kibIsKidsActiveSync();
+      const h = location.hash || "";
+      const kidsNow = typeof window.__kibIsKidsActiveSync === "function" && window.__kibIsKidsActiveSync();
+      if (h.includes("all_channels")) {
+        window.__kibForceToutLanding = false;
+      }
+      if (
+        h === "#/channels" ||
+        h.includes("src=vavoo-live%2Fchannels") ||
+        (window.__kibForceToutLanding && h.includes("src=kibangou-direct%2Fvuma_live"))
+      ) {
+        window.__kibForceToutLanding = false;
         location.replace(kidsNow ? "#/channels?src=kibangou-direct%2Fjeunesse" : "#/channels?src=kibangou-direct%2Fall_channels");
       }
     }

@@ -1115,7 +1115,7 @@ assert.ok(srcIndexHtml.includes('id="plans-cards-grid"') && srcIndexHtml.include
 assert.equal(srcIndexHtml.includes('.player-root [class*="zap"]'), false, "CSS must never hide .zap-pager mobile vertical channel swipe rail");
 assert.ok(srcIndexHtml.includes("if (tgt.closest('.player-root, .zap-pager, .zap-page, video')) return;"), "Live player touches must not be blocked by __vumaSwipeHandled");
 assert.ok(srcIndexHtml.includes("const liveOsdControls = live"), "Live OSD Guide TV button must mount inside .iptv-bar-controls alongside sibling OSD buttons");
-assert.ok(srcIndexHtml.includes("kib-epg-ruler") && srcIndexHtml.includes("kib-epg-now-line") && srcIndexHtml.includes("kib-epg-stage"), "Client EPG Guide must render Egeniq-style horizontal timeline grid with NOW needle & preview stage");
+assert.ok(srcIndexHtml.includes("kib-epg-ruler") && srcIndexHtml.includes("kib-epg-now-line") && srcIndexHtml.includes("kib-epg-stage") && srcIndexHtml.includes('page.id = "kibangou-guide-page"') && !srcIndexHtml.includes('id = "kib-weekly-epg-modal"'), "Client EPG Guide must render as native full-page #/guide view matching KibangouTV DA with Egeniq timeline grid");
 
 const dynManSess = await antibot.createAdminSession({
   adminId: "adm_dyn_man",
@@ -1130,7 +1130,16 @@ try {
   assert.equal(manRes1.statusCode, 200);
   const liveTabs1 = (manRes1.body?.catalogs || []).filter((c) => c.type === "live");
   assert.equal(liveTabs1[0]?.id, "all_channels", "First live tab must be Tout (all_channels)");
+  assert.equal(liveTabs1[0]?.features?.sort?.[0]?.id, "number_asc", "Default sort option on Tout must be number_asc");
+  assert.ok(liveTabs1[0]?.features?.sort?.some((s) => s.id === "number_desc"), "Tout sort options must include number_desc");
   assert.ok(liveTabs1[0]?.features?.filter?.some((f) => f.id === "category" && Array.isArray(f.values) && f.values.length > 5), "Tout (all_channels) tab must expose Category filter dropdown");
+  const allFullRes = mockRes();
+  await catalogMod.default({ method: "GET", url: "/api/catalog?addon=kibangou-addon&type=live&id=all_channels", headers: {} }, allFullRes);
+  assert.equal(allFullRes.statusCode, 200);
+  assert.ok((allFullRes.body?.items || []).length > 200, `Tout (all_channels) must not truncate live lineup at 150 (got ${allFullRes.body?.items?.length})`);
+  const allDescRes = mockRes();
+  await catalogMod.default({ method: "GET", url: "/api/catalog?addon=kibangou-addon&type=live&id=all_channels&sort=number_desc", headers: {} }, allDescRes);
+  assert.ok(Number(allDescRes.body?.items?.[0]?.channelNumber || 0) > Number(allDescRes.body?.items?.[1]?.channelNumber || 0), "sort=number_desc must order channels descending by fixed channelNumber");
   const allSportRes = mockRes();
   await catalogMod.default({ method: "GET", url: "/api/catalog?addon=kibangou-addon&type=live&id=all_channels&category=Sport", headers: {} }, allSportRes);
   assert.equal(allSportRes.statusCode, 200);
@@ -1149,6 +1158,7 @@ try {
   const matchedAdmCh = (admDirRes.json?.channels || []).find((c) => c.id === firstSportItem.id);
   assert.equal(matchedAdmCh?.channelNumber, firstSportItem.channelNumber, "Admin channel directory must display the exact same fixed channelNumber as Client");
   assert.ok(srcIndexHtml.includes("__kibGetFixedChannelNumber") && srcIndexHtml.includes(".ch-chip-num"), "Client UI must render persisted fixed channelNumber on .ch-num rows and .ch-chip-num OSD");
+  assert.ok(srcIndexHtml.includes("const sortedTabs = [...tabKids].sort"), "Client UI must keep Tout positioned directly after Favoris before Live TV");
   assert.ok(!liveTabs1.some((c) => /match|adult|18/i.test(`${c.id} ${c.name}`)), "Channels tabs must exclude Chaînes du Match and Live +18");
 
   // Disable vuma_vavoo and verify it is removed from manifest & catalog

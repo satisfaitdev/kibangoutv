@@ -78,11 +78,11 @@ function decodeXmlEntities(str) {
     .replace(/&#39;|&apos;/g, "'");
 }
 
-function readDiskJson(filePath) {
+function readDiskJson(filePath, allowStale = false) {
   try {
     if (!fs.existsSync(filePath)) return null;
     const raw = JSON.parse(fs.readFileSync(filePath, "utf8"));
-    if (raw && raw.expiresAt > Date.now() && raw.map) return raw.map;
+    if (raw && raw.map && (allowStale || raw.expiresAt > Date.now())) return raw.map;
   } catch {}
   return null;
 }
@@ -108,18 +108,14 @@ async function loadVavooEpgMap() {
       "https://vavoo.top/live/catalog/live/channels.json?filter.country=France",
       "https://vavoo.top/live/catalog/live/channels.json?search=canal",
       "https://vavoo.top/live/catalog/live/channels.json?search=bein",
-      "https://vavoo.top/live/catalog/live/channels.json?search=rmc",
-      "https://vavoo.top/live/catalog/live/channels.json?search=dazn",
-      "https://vavoo.top/live/catalog/live/channels.json?search=eurosport",
-      "https://vavoo.top/live/catalog/live/channels.json?search=equipe",
-      "https://vavoo.top/live/catalog/live/channels.json?search=france"
+      "https://vavoo.top/live/catalog/live/channels.json?search=rmc"
     ];
     const out = {};
     const settled = await Promise.allSettled(
       queries.map((u) =>
         fetch(u, {
           headers: { "User-Agent": "Mozilla/5.0", "Accept": "application/json" },
-          signal: AbortSignal.timeout(4500)
+          signal: AbortSignal.timeout(2800)
         }).then((r) => (r.ok ? r.json() : null))
       )
     );
@@ -150,12 +146,15 @@ async function loadVavooEpgMap() {
       memVavooMap = out;
       memVavooExp = Date.now() + VAVOO_TTL_MS;
       writeDiskJson(VAVOO_CACHE_FILE, out, VAVOO_TTL_MS);
+      inflightVavoo = null;
+      return out;
     }
+    const stale = readDiskJson(VAVOO_CACHE_FILE, true);
     inflightVavoo = null;
-    return out;
+    return stale || out;
   })().catch(() => {
     inflightVavoo = null;
-    return {};
+    return readDiskJson(VAVOO_CACHE_FILE, true) || {};
   });
 
   return inflightVavoo;
@@ -166,8 +165,8 @@ function parseXmltvFeedIntoBuckets(xml, {
   byChanCompact = new Map(),
   byChanWeekly = new Map(),
   keepChannelFn = null,
-  maxCompactPerChan = 22,
-  maxWeeklyPerChan = 240
+  maxCompactPerChan = 16,
+  maxWeeklyPerChan = 72
 } = {}) {
   const chRe = /<channel\s+id="([^"]+)">[\s\S]*?<display-name[^>]*>([^<]+)<\/display-name>/g;
   let m;
@@ -273,7 +272,7 @@ async function loadXmltvEpgMap(allowBlockingFetch = false, weekly = false) {
       try {
         const res = await fetch("https://xmltvfr.fr/xmltv/xmltv_fr.xml.gz", {
           headers: { "User-Agent": "Mozilla/5.0" },
-          signal: AbortSignal.timeout(14000)
+          signal: AbortSignal.timeout(7500)
         });
         if (!res.ok) return { compact: {}, weekly: {} };
         const buf = Buffer.from(await res.arrayBuffer());
@@ -282,7 +281,13 @@ async function loadXmltvEpgMap(allowBlockingFetch = false, weekly = false) {
         const channelNames = new Map();
         const byChanCompact = new Map();
         const byChanWeekly = new Map();
-        parseXmltvFeedIntoBuckets(xml, { channelNames, byChanCompact, byChanWeekly });
+        parseXmltvFeedIntoBuckets(xml, {
+          channelNames,
+          byChanCompact,
+          byChanWeekly,
+          maxCompactPerChan: 16,
+          maxWeeklyPerChan: 72
+        });
 
         const outCompact = buildIndexedXmltvMap(byChanCompact, channelNames);
         const outWeekly = buildIndexedXmltvMap(byChanWeekly, channelNames);
@@ -305,10 +310,15 @@ async function loadXmltvEpgMap(allowBlockingFetch = false, weekly = false) {
     })();
   }
   if (allowBlockingFetch) {
-    const resObj = await Promise.race([inflightXmltv, new Promise((r) => setTimeout(() => r({ compact: {}, weekly: {} }), 11500))]);
-    return weekly ? (resObj?.weekly || {}) : (resObj?.compact || {});
+    const stale = readDiskJson(targetFile, true) || {};
+    const resObj = await Promise.race([
+      inflightXmltv,
+      new Promise((r) => setTimeout(() => r({ compact: stale, weekly: stale }), 5500))
+    ]);
+    const map = weekly ? (resObj?.weekly || {}) : (resObj?.compact || {});
+    return Object.keys(map).length > 0 ? map : stale;
   }
-  return {};
+  return readDiskJson(targetFile, true) || {};
 }
 
 async function loadIntlSportsEpgMap(allowBlockingFetch = false, weekly = false) {
@@ -538,7 +548,7 @@ async function loadCustomOwnEpgMap(forceReload = false) {
 export async function getCombinedRealEpgMap(allowBlocking = true) {
   const [vavooMap, intlMap, xmltvMap, customIptvMap, customOwnMap] = await Promise.all([
     loadVavooEpgMap().catch(() => ({})),
-    loadIntlSportsEpgMap(allowBlocking, false).catch(() => ({})),
+    loadIntlSportsEpgMap(false, false).catch(() => ({})),
     loadXmltvEpgMap(allowBlocking, false).catch(() => ({})),
     loadActiveIptvSourcesEpgMap().catch(() => ({})),
     loadCustomOwnEpgMap(false).catch(() => ({}))
@@ -549,7 +559,7 @@ export async function getCombinedRealEpgMap(allowBlocking = true) {
 export async function getWeeklyRealEpgMap(allowBlocking = true) {
   const [vavooMap, intlWeeklyMap, xmltvWeeklyMap, customIptvMap, customOwnMap] = await Promise.all([
     loadVavooEpgMap().catch(() => ({})),
-    loadIntlSportsEpgMap(allowBlocking, true).catch(() => ({})),
+    loadIntlSportsEpgMap(false, true).catch(() => ({})),
     loadXmltvEpgMap(allowBlocking, true).catch(() => ({})),
     loadActiveIptvSourcesEpgMap().catch(() => ({})),
     loadCustomOwnEpgMap(false).catch(() => ({}))
@@ -716,6 +726,7 @@ export async function enrichLiveItemsWithRealEpg(items) {
   const combined = await getCombinedRealEpgMap(true);
   const nowMs = Date.now();
 
+  const compactMode = items.length > 400;
   return items.map((item) => {
     if (!item || typeof item !== "object") return item;
     const existing = Array.isArray(item.epg)
@@ -725,12 +736,12 @@ export async function enrichLiveItemsWithRealEpg(items) {
         })
       : [];
     if (existing.length > 0) {
-      return { ...item, epg: existing };
+      return { ...item, epg: compactMode ? existing.slice(0, 2) : existing };
     }
     const matched = findRealEpgForItem(item, combined);
     if (matched && matched.length > 0) {
       const fresh = matched.filter((p) => Date.parse(p.end) >= nowMs - 5 * 60_000);
-      if (fresh.length > 0) return { ...item, epg: fresh };
+      if (fresh.length > 0) return { ...item, epg: compactMode ? fresh.slice(0, 2) : fresh };
     }
     if (item.epg) {
       const copy = { ...item };
@@ -963,30 +974,33 @@ export async function buildWeeklyEpgGuidePayload({
   const directory = [];
   const seenDirKeys = new Set();
 
+  const fallbackDirectory = [];
   for (const ch of Array.isArray(channelPool) ? channelPool : []) {
     if (!ch?.name) continue;
     const norm = normalizeEpgChannelName(ch.name);
     const matched = findRealEpgForItem(ch, weeklyMap) || (Array.isArray(ch.epg) ? ch.epg : []);
-    if (!matched || matched.length === 0) continue;
     const dedupKey = `${ch.id || ""}:${norm}`;
     if (seenDirKeys.has(dedupKey)) continue;
     seenDirKeys.add(dedupKey);
-    const currentProg = matched.find((p) => {
+    const currentProg = matched?.find((p) => {
       const s = Date.parse(p.start || "");
       const e = Date.parse(p.end || "");
       return s && e && s <= nowMs && e > nowMs;
-    }) || matched.find((p) => Date.parse(p.end || "") > nowMs) || matched[0];
-    directory.push({
+    }) || matched?.find((p) => Date.parse(p.end || "") > nowMs) || matched?.[0] || null;
+    const entry = {
       id: ch.id || norm,
       name: ch.name,
       norm,
+      channelNumber: ch.channelNumber || null,
       group: ch.group || ch.category || "Live TV",
       logo: ch.logo || ch.images?.logo || "/logo.webp",
       url: ch.url || "",
       nowTitle: currentProg?.title || "",
-      totalPrograms: matched.length,
-      _progs: matched
-    });
+      totalPrograms: Array.isArray(matched) ? matched.length : 0,
+      _progs: Array.isArray(matched) ? matched : []
+    };
+    if (entry._progs.length > 0) directory.push(entry);
+    else if (fallbackDirectory.length < 60) fallbackDirectory.push(entry);
   }
 
   // Compléter avec les chaînes majeures & sportives (FR + International UK/US/Afrique) triées par priorité
@@ -1029,6 +1043,15 @@ export async function buildWeeklyEpgGuidePayload({
       _progs: progs
     });
     if (directory.length >= 260) break;
+  }
+
+  if (directory.length < 30 && fallbackDirectory.length > 0) {
+    for (const fb of fallbackDirectory) {
+      if (directory.length >= 60) break;
+      if (!directory.some((d) => d.norm === fb.norm)) {
+        directory.push(fb);
+      }
+    }
   }
 
   const qSearch = normalizeSearchPhrase(searchQuery || "");
@@ -1128,6 +1151,7 @@ export async function buildWeeklyEpgGuidePayload({
       return {
         id: d.id,
         name: d.name,
+        channelNumber: d.channelNumber || null,
         group: d.group || "Live TV",
         logo: d.logo || "/logo.webp",
         url: d.url || "",

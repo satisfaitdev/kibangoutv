@@ -140,6 +140,11 @@ export default async function handler(req, res) {
         const moviboxOn = providersCfg.movibox?.enabled !== false;
         const origCats = Array.isArray(baseManifest.catalogs) ? baseManifest.catalogs : [];
         const liveCats = [];
+        const liveSortOptions = [
+          { id: "number_asc", name: "Numéro croissant (1 → N)" },
+          { id: "number_desc", name: "Numéro décroissant (N → 1)" },
+          { id: "name", name: "Nom (A-Z)" }
+        ];
         const liveCategoryFilter = {
           id: "category",
           name: "Catégorie",
@@ -173,7 +178,7 @@ export default async function handler(req, res) {
             options: { shape: "landscape", displayName: true },
             features: {
               search: true,
-              sort: [{ id: "name", name: "A-Z" }],
+              sort: liveSortOptions,
               filter: [liveCategoryFilter]
             }
           });
@@ -184,13 +189,18 @@ export default async function handler(req, res) {
             name: "Live TV",
             type: "live",
             options: { shape: "landscape", displayName: true },
-            features: { search: true, filter: [liveCategoryFilter] }
+            features: { search: true, sort: liveSortOptions, filter: [liveCategoryFilter] }
           });
         }
         if (localOn) {
           for (const cid of ["canal_congo", "local_channels", "bein"]) {
             const found = origCats.find((c) => c && c.id === cid);
-            if (found) liveCats.push(found);
+            if (found) {
+              liveCats.push({
+                ...found,
+                features: { ...(found.features || {}), search: true, sort: liveSortOptions }
+              });
+            }
           }
         }
         if (easyOn) {
@@ -199,7 +209,7 @@ export default async function handler(req, res) {
             name: "EasyPlay Live",
             type: "live",
             options: { shape: "landscape", displayName: true },
-            features: { search: true, filter: [liveCategoryFilter] }
+            features: { search: true, sort: liveSortOptions, filter: [liveCategoryFilter] }
           });
         }
         for (const src of activeIptv) {
@@ -210,7 +220,7 @@ export default async function handler(req, res) {
             options: { shape: "landscape", displayName: true },
             features: {
               search: true,
-              sort: [{ id: "name", name: "A-Z" }],
+              sort: liveSortOptions,
               filter: [liveCategoryFilter]
             }
           });
@@ -1190,7 +1200,7 @@ export default async function handler(req, res) {
     if (q.epg === "1" || sp.get("epg") === "1") {
       const channelPool = [];
       if (providersCfg.local_bouquets?.enabled !== false) {
-        for (const rel of ["canal_congo.json", "bein.json", "local_channels.json"]) {
+        for (const rel of ["canal_congo.json", "bein.json", "local_channels.json", "tnt.json"]) {
           try {
             const localFile = path.join(process.cwd(), "kibangou-addon/catalog/live", rel);
             if (fs.existsSync(localFile)) {
@@ -1205,12 +1215,13 @@ export default async function handler(req, res) {
       try {
         const customCh = await Promise.race([
           getActiveCustomIptvCatalogItems("iptv_all"),
-          new Promise((r) => setTimeout(() => r([]), 2500))
+          new Promise((r) => setTimeout(() => r([]), 1200))
         ]);
         for (const it of Array.isArray(customCh) ? customCh.slice(0, 120) : []) {
           if (it?.name) channelPool.push(it);
         }
       } catch {}
+      await assignDeterministicChannelNumbers(channelPool, { persistNew: false }).catch(() => {});
       const payload = await buildWeeklyEpgGuidePayload({
         channelPool,
         channelQuery: String(q.channel || sp.get("channel") || ""),
@@ -1218,7 +1229,7 @@ export default async function handler(req, res) {
         searchQuery: String(q.q || q.search || sp.get("q") || sp.get("search") || ""),
         grid: String(q.grid || sp.get("grid") || "") === "1",
         groupFilter: String(q.group || sp.get("group") || ""),
-        limit: Number(q.limit || sp.get("limit") || 90)
+        limit: Number(q.limit || sp.get("limit") || 60)
       });
       res.setHeader("Content-Type", "application/json; charset=utf-8");
       res.setHeader("Cache-Control", "public, max-age=120");
@@ -1665,14 +1676,15 @@ export default async function handler(req, res) {
 
       const merged = [];
       const seenIds = new Set();
-      const seenCanonNames = new Set();
+      const seenScopedNames = new Set();
       for (const ch of [...localCombined, ...vumaItems, ...easyItems, ...customItems]) {
         if (isHiddenOrDead(ch) || seenIds.has(ch.id)) continue;
         if (!matchesLiveCat(ch)) continue;
         const cName = normalizeDuplicateChannelName(ch.name);
-        if (cName && seenCanonNames.has(cName) && merged.length > 60) continue;
+        const scopedKey = cName ? `${cName}|${String(ch.group || ch.category || "").toLowerCase().trim()}` : "";
+        if (scopedKey && seenScopedNames.has(scopedKey) && merged.length > 60) continue;
         seenIds.add(ch.id);
-        if (cName) seenCanonNames.add(cName);
+        if (scopedKey) seenScopedNames.add(scopedKey);
         merged.push(ch);
       }
       items = merged;
@@ -1681,7 +1693,7 @@ export default async function handler(req, res) {
         items = [];
       } else {
         const [vumaItems, disabledRaw, healthRaw] = await Promise.all([
-          fetchVumaLiveCatalog(rawCountryFilter).catch(() => []),
+          fetchVumaLiveCatalog(rawCatFilter || rawCountryFilter).catch(() => []),
           storeGet(KEY_DISABLED_CHANNELS, {}).catch(() => ({})),
           storeGet(KEY_CHANNEL_HEALTH, { channels: [] }).catch(() => ({ channels: [] }))
         ]);
@@ -1888,6 +1900,8 @@ export default async function handler(req, res) {
     const sortBy = (q.sort || sp.get("sort") || "").toLowerCase();
     if (sortBy === "name" || sortBy === "a-z") {
       items = [...items].sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "fr"));
+    } else if (sortBy === "number_desc") {
+      items = [...items].sort((a, b) => (Number(b.channelNumber) || 0) - (Number(a.channelNumber) || 0));
     } else if (query && items.length > 1) {
       items = rankCatalogSearchItems(items, query);
     } else if (type === "live" && items.length > 1) {
@@ -1898,8 +1912,9 @@ export default async function handler(req, res) {
       items = applyCategoryRulesToItems(items, catCfg);
     }
 
-    // Anti-scraping pagination cap (max 150 items per page, with cursor continuation)
-    const maxPerPage = Math.max(10, Math.min(150, Number(q.limit || sp.get("limit")) || 150));
+    // Anti-scraping pagination cap for VOD/Series (150); full live lineup up to 12,000 so Tout/Vavoo displays all channels
+    const maxCap = type === "live" ? 12000 : 150;
+    const maxPerPage = Math.max(10, Math.min(maxCap, Number(q.limit || sp.get("limit")) || maxCap));
     const pageOffset = cursor.startsWith("page:") ? Math.max(0, parseInt(cursor.slice(5), 10) || 0) : 0;
     if (pageOffset > 0 || items.length > maxPerPage) {
       const nextSliceOffset = pageOffset + maxPerPage;
@@ -1912,6 +1927,21 @@ export default async function handler(req, res) {
 
     if (type === "live" && items.length > 0) {
       items = await enrichLiveItemsBounded(items);
+      if (items.length > 400) {
+        items = items.map((it) => ({
+          id: it.id,
+          name: it.name,
+          type: "live",
+          group: it.group || it.category || "Live TV",
+          category: it.category || it.group || "Live TV",
+          ...(Array.isArray(it.countries) && it.countries.length ? { countries: it.countries } : {}),
+          ...(it.logo ? { logo: it.logo } : {}),
+          url: it.url,
+          channelNumber: it.channelNumber,
+          number: it.number || it.channelNumber,
+          ...(Array.isArray(it.epg) && it.epg.length ? { epg: it.epg } : {})
+        }));
+      }
     }
 
     return { items, ...(nextCursor ? { nextCursor } : {}) };

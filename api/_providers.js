@@ -23,43 +23,100 @@ export function clearVumaLiveMemCache() {
 
 export async function fetchVumaLiveCatalog(countryFilter = "") {
   const now = Date.now();
-  if (VUMA_LIVE_MEM_CACHE.items.length > 0 && now - VUMA_LIVE_MEM_CACHE.ts < 5 * 60_000 && !countryFilter) {
-    return VUMA_LIVE_MEM_CACHE.items;
+  const filterByQuery = (list, q) => {
+    const cf = String(q || "").toLowerCase().trim();
+    if (!cf || cf === "all" || cf === "tout" || cf === "toutes") return list;
+    return list.filter((ch) => {
+      const hay = `${ch.group || ""} ${ch.category || ""} ${ch.name || ""}`.toLowerCase();
+      return hay.includes(cf);
+    });
+  };
+
+  if (VUMA_LIVE_MEM_CACHE.items.length > 0 && now - VUMA_LIVE_MEM_CACHE.ts < 15 * 60_000) {
+    return filterByQuery(VUMA_LIVE_MEM_CACHE.items, countryFilter);
   }
+
   try {
-    const qs = countryFilter ? `?filter.country=${encodeURIComponent(countryFilter)}` : "?filter.country=France";
-    const urls = countryFilter
-      ? [`https://vavoo.top/live/catalog/live/channels.json${qs}`]
-      : [
-          "https://vavoo.top/live/catalog/live/channels.json?filter.country=France",
-          "https://vavoo.top/live/catalog/live/channels.json?filter.country=United+Kingdom",
-          "https://vavoo.top/live/catalog/live/channels.json?filter.country=United+States"
-        ];
-    const settled = await Promise.allSettled(
-      urls.map((u) => fetch(u, { headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" }, signal: AbortSignal.timeout(4500) }).then((r) => (r.ok ? r.json() : null)))
-    );
+    let rawIndex = null;
+    for (const idxUrl of [
+      "https://www2.vavoo.to/live2/index",
+      "https://vavoo.to/live2/index",
+      "https://vavoo.top/live2/index"
+    ]) {
+      try {
+        const res = await fetch(idxUrl, {
+          headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" },
+          signal: AbortSignal.timeout(5500)
+        });
+        if (!res.ok) continue;
+        const parsed = await res.json();
+        if (Array.isArray(parsed) && parsed.length > 500) {
+          rawIndex = parsed;
+          break;
+        }
+      } catch {}
+    }
+
     const seen = new Set();
     const out = [];
-    for (const s of settled) {
-      if (s.status !== "fulfilled" || !Array.isArray(s.value?.items)) continue;
-      for (const ch of s.value.items) {
-        if (!ch || !ch.id || !ch.name || seen.has(ch.id)) continue;
-        seen.add(ch.id);
+    if (Array.isArray(rawIndex) && rawIndex.length > 0) {
+      for (let i = 0; i < rawIndex.length; i++) {
+        const ch = rawIndex[i];
+        if (!ch || !ch.name || !ch.url) continue;
+        const urlStr = String(ch.url).trim();
+        const m = urlStr.match(/\/play\d*\/([^/?#.]+)/i);
+        const chId = m ? `vavoo:${m[1]}` : `vavoo:idx_${i}`;
+        if (seen.has(chId)) continue;
+        seen.add(chId);
+        const grp = String(ch.group || "Live TV").trim();
+        let logo = String(ch.logo || "").trim();
+        if (logo.startsWith("/")) logo = `https://www2.vavoo.to${logo}`;
         out.push({
-          ...ch,
+          id: chId,
+          name: String(ch.name).trim(),
           type: "live",
-          group: ch.group || ch.country || "Vuma Live",
-          category: ch.category || ch.country || "Vuma Live",
+          group: grp,
+          category: grp,
+          countries: grp ? [grp] : [],
+          tvgId: ch.tvg_id || "",
+          logo,
+          url: urlStr,
           providerName: "Vuma Live"
         });
       }
     }
-    if (!countryFilter && out.length > 0) {
+
+    if (out.length === 0) {
+      const urls = [
+        "https://vavoo.top/live/catalog/live/channels.json?filter.country=France",
+        "https://vavoo.top/live/catalog/live/channels.json?filter.country=United+Kingdom",
+        "https://vavoo.top/live/catalog/live/channels.json?filter.country=United+States"
+      ];
+      const settled = await Promise.allSettled(
+        urls.map((u) => fetch(u, { headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" }, signal: AbortSignal.timeout(4500) }).then((r) => (r.ok ? r.json() : null)))
+      );
+      for (const s of settled) {
+        if (s.status !== "fulfilled" || !Array.isArray(s.value?.items)) continue;
+        for (const ch of s.value.items) {
+          if (!ch || !ch.id || !ch.name || seen.has(ch.id)) continue;
+          seen.add(ch.id);
+          out.push({
+            ...ch,
+            type: "live",
+            group: ch.group || ch.country || "Vuma Live",
+            category: ch.category || ch.country || "Vuma Live",
+            providerName: "Vuma Live"
+          });
+        }
+      }
+    }
+
+    if (out.length > 0) {
       VUMA_LIVE_MEM_CACHE = { ts: now, items: out };
     }
-    return out;
+    return filterByQuery(out, countryFilter);
   } catch {
-    return VUMA_LIVE_MEM_CACHE.items || [];
+    return filterByQuery(VUMA_LIVE_MEM_CACHE.items || [], countryFilter);
   }
 }
 

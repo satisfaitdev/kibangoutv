@@ -64,7 +64,14 @@ import {
   reloadAllEpgCaches,
   saveCustomEpgSource
 } from "./_epg.js";
-import { buildAdultLiveChannelsCatalog, getMovieboxTokenStatus, resolveMoviboxLiveChannel, saveMovieboxToken } from "./_movibox.js";
+import {
+  buildAdultLiveChannelsCatalog,
+  fetchMoviboxAdultCatalogPage,
+  getMovieboxTokenStatus,
+  loadLocalMovieboxIndex,
+  resolveMoviboxLiveChannel,
+  saveMovieboxToken
+} from "./_movibox.js";
 import { getVisionAiStatusForAdmin, saveVisionAiConfig } from "./_ai_search.js";
 import { fetchEasyplayLiveCatalog, resolveEasyplayStream } from "./easyplay.js";
 import { resolveVavooWithCache } from "./_sources.js";
@@ -529,12 +536,13 @@ export async function GET(request) {
     const moviboxOn = builtinMap.movibox?.enabled !== false;
     const adultOn = builtinMap.adult_addon?.enabled !== false;
 
-    const [vumaList, easyList, kaFixtures, kcFixtures, radarQuick] = await Promise.all([
-      vumaOn ? withTimeout(fetchVumaLiveCatalog(""), 2200, []) : Promise.resolve([]),
+    const [vumaList, easyList, kaFixtures, kcFixtures, radarQuick, mbAdultSample] = await Promise.all([
+      vumaOn ? withTimeout(fetchVumaLiveCatalog(""), 3000, []) : Promise.resolve([]),
       easyOn ? withTimeout(fetchEasyplayLiveCatalog("live"), 2200, []) : Promise.resolve([]),
       withTimeout(fetchKoraArenaFixtures(), 2000, []),
       withTimeout(fetchKoorallcFixtures(), 2000, []),
-      withTimeout(buildTrendingRadar({ forceRefresh: false }), 2500, { events: [] })
+      withTimeout(buildTrendingRadar({ forceRefresh: false }), 2500, { events: [] }),
+      adultOn ? withTimeout(fetchMoviboxAdultCatalogPage({ type: "video", cursor: "" }), 2200, { items: [] }) : Promise.resolve({ items: [] })
     ]);
 
     const localLiveCount = localOn
@@ -555,6 +563,7 @@ export async function GET(request) {
     const totalChannels = localLiveCount + vumaLiveCount + easyLiveCount + Number(iptvTotals.live || 0) + adultLocalLiveCount + Number(iptvTotals.adultLive || 0);
     const availableChannels = Math.max(0, totalChannels - deadCount - Object.keys(dis).length - (qState.activeList || []).length);
 
+    const movieboxIndexCount = moviboxOn ? loadLocalMovieboxIndex().length : 0;
     const localVodCount =
       readJsonItemsCount("kibangou-addon/catalog/video/movie.json") +
       readJsonItemsCount("french-addon/catalog/video/films-vf.json") +
@@ -563,10 +572,12 @@ export async function GET(request) {
     const localSeriesCount =
       readJsonItemsCount("kibangou-addon/catalog/series/series.json") +
       readJsonItemsCount("french-addon/catalog/series/series-vf.json");
-    const adultVodCount = adultOn
+    const moviboxCombinedCount = Math.max(localVodCount + localSeriesCount, movieboxIndexCount);
+    const adultLocalVodCount = adultOn
       ? readJsonItemsCount("adult-addon/catalog/video/adult-vod.json") + readJsonItemsCount("adult-addon/catalog/series/adult-series.json") + Number(iptvTotals.adultVod || 0)
       : 0;
-    const totalVodAndSeries = localVodCount + localSeriesCount + Number(iptvTotals.vod || 0) + Number(iptvTotals.series || 0) + adultVodCount;
+    const adultDynamicCount = adultOn ? Math.max(adultLocalVodCount, (Array.isArray(mbAdultSample?.items) ? mbAdultSample.items.length : 0) + adultLocalVodCount) : 0;
+    const totalVodAndSeries = moviboxCombinedCount + Number(iptvTotals.vod || 0) + Number(iptvTotals.series || 0) + adultDynamicCount;
 
     const matchesCombined = [
       ...(Array.isArray(kaFixtures) ? kaFixtures : []).map((m) => ({
@@ -598,10 +609,10 @@ export async function GET(request) {
 
     const providerBreakdown = [
       { id: "local_bouquets", name: "Bouquets Locaux & Canal+ Congo", enabled: localOn, kind: "Live TV", count: localLiveCount, unit: "chaînes" },
-      { id: "vuma_vavoo", name: "Vuma Live", enabled: vumaOn, kind: "Live TV", count: vumaLiveCount, unit: "chaînes" },
+      { id: "vuma_vavoo", name: "Vuma Live (vavoo.to)", enabled: vumaOn, kind: "Live TV", count: vumaLiveCount, unit: "chaînes" },
       { id: "easyplay", name: "EasyPlay Live", enabled: easyOn, kind: "Live TV", count: easyLiveCount, unit: "chaînes" },
-      { id: "movibox", name: "Catalogue VOD & Séries", enabled: moviboxOn, kind: "Films & Séries", count: localVodCount + localSeriesCount, unit: "titres (+ API)" },
-      { id: "adult_addon", name: "Addon Adulte +18", enabled: adultOn, kind: "+18 Isolé", count: adultLocalLiveCount + adultVodCount, unit: "contenus" }
+      { id: "movibox", name: "Catalogue VOD & Séries (MovieBox + FR)", enabled: moviboxOn, kind: "Films & Séries", count: moviboxCombinedCount, unit: "indexés (+ catalogue live)" },
+      { id: "adult_addon", name: "Addon Adulte +18", enabled: adultOn, kind: "+18 Isolé", count: adultLocalLiveCount + adultDynamicCount, unit: "contenus" }
     ];
 
     const activeSources = (provOverview.customIptv || []).filter((s) => s.status === "active");
