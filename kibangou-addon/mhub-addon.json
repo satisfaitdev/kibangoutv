@@ -63,6 +63,32 @@
         "search": true,
         "sort": [
           { "id": "name", "name": "A-Z" }
+        ],
+        "filter": [
+          {
+            "id": "category",
+            "name": "Catégorie",
+            "values": [
+              { "id": "all", "name": "Toutes les catégories" },
+              { "id": "Sport", "name": "Sport (beIN, Canal+ Sport, DAZN)" },
+              { "id": "Cinéma & Séries", "name": "Cinéma & Séries" },
+              { "id": "Informations", "name": "Informations & Actualités" },
+              { "id": "Divertissement", "name": "Divertissement & Généraliste" },
+              { "id": "Découverte & Documentaires", "name": "Documentaires & Découverte" },
+              { "id": "Jeunesse & Éducation", "name": "Jeunesse & Éducation" },
+              { "id": "Musique", "name": "Musique" },
+              { "id": "Religions", "name": "Religions" },
+              { "id": "Afrique", "name": "Afrique & Congo" },
+              { "id": "France", "name": "France" },
+              { "id": "CANAL+", "name": "Bouquet Canal+" },
+              { "id": "UK", "name": "Royaume-Uni (UK)" },
+              { "id": "US", "name": "États-Unis (USA)" },
+              { "id": "ES", "name": "Espagne" },
+              { "id": "IT", "name": "Italie" },
+              { "id": "DE", "name": "Allemagne" },
+              { "id": "AR", "name": "Monde Arabe" }
+            ]
+          }
         ]
       }
     },

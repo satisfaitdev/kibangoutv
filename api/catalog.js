@@ -177,6 +177,30 @@ export default async function handler(req, res) {
         const moviboxOn = providersCfg.movibox?.enabled !== false;
         const origCats = Array.isArray(baseManifest.catalogs) ? baseManifest.catalogs : [];
         const liveCats = [];
+        const liveCategoryFilter = {
+          id: "category",
+          name: "Catégorie",
+          values: [
+            { id: "all", name: "Toutes les catégories" },
+            { id: "Sport", name: "Sport (beIN, Canal+ Sport, DAZN)" },
+            { id: "Cinéma & Séries", "name": "Cinéma & Séries" },
+            { id: "Informations", name: "Informations & Actualités" },
+            { id: "Divertissement", name: "Divertissement & Généraliste" },
+            { id: "Découverte & Documentaires", name: "Documentaires & Découverte" },
+            { id: "Jeunesse & Éducation", name: "Jeunesse & Éducation" },
+            { id: "Musique", name: "Musique" },
+            { id: "Religions", name: "Religions" },
+            { id: "Afrique", name: "Afrique & Congo" },
+            { id: "France", name: "France" },
+            { id: "CANAL+", name: "Bouquet Canal+" },
+            { id: "UK", name: "Royaume-Uni (UK)" },
+            { id: "US", name: "États-Unis (USA)" },
+            { id: "ES", name: "Espagne" },
+            { id: "IT", name: "Italie" },
+            { id: "DE", name: "Allemagne" },
+            { id: "AR", name: "Monde Arabe" }
+          ]
+        };
 
         if (vumaOn || localOn || easyOn || activeIptv.length > 0) {
           liveCats.push({
@@ -184,7 +208,11 @@ export default async function handler(req, res) {
             name: "Tout",
             type: "live",
             options: { shape: "landscape", displayName: true },
-            features: { search: true, sort: [{ id: "name", name: "A-Z" }] }
+            features: {
+              search: true,
+              sort: [{ id: "name", name: "A-Z" }],
+              filter: [liveCategoryFilter]
+            }
           });
         }
         if (vumaOn) {
@@ -193,7 +221,7 @@ export default async function handler(req, res) {
             name: "Live TV",
             type: "live",
             options: { shape: "landscape", displayName: true },
-            features: { search: true }
+            features: { search: true, filter: [liveCategoryFilter] }
           });
         }
         if (localOn) {
@@ -208,7 +236,7 @@ export default async function handler(req, res) {
             name: "EasyPlay Live",
             type: "live",
             options: { shape: "landscape", displayName: true },
-            features: { search: true }
+            features: { search: true, filter: [liveCategoryFilter] }
           });
         }
         for (const src of activeIptv) {
@@ -217,7 +245,11 @@ export default async function handler(req, res) {
             name: src.name || "IPTV",
             type: "live",
             options: { shape: "landscape", displayName: true },
-            features: { search: true, sort: [{ id: "name", name: "A-Z" }] }
+            features: {
+              search: true,
+              sort: [{ id: "name", name: "A-Z" }],
+              filter: [liveCategoryFilter]
+            }
           });
         }
 
@@ -1194,18 +1226,22 @@ export default async function handler(req, res) {
 
     if (q.epg === "1" || sp.get("epg") === "1") {
       const channelPool = [];
-      try {
-        const localFile = path.join(process.cwd(), "kibangou-addon/catalog/live/canal_congo.json");
-        if (fs.existsSync(localFile)) {
-          const parsed = JSON.parse(fs.readFileSync(localFile, "utf8"));
-          for (const it of Array.isArray(parsed?.items) ? parsed.items : []) {
-            if (it?.name) channelPool.push(it);
-          }
+      if (providersCfg.local_bouquets?.enabled !== false) {
+        for (const rel of ["canal_congo.json", "bein.json", "local_channels.json"]) {
+          try {
+            const localFile = path.join(process.cwd(), "kibangou-addon/catalog/live", rel);
+            if (fs.existsSync(localFile)) {
+              const parsed = JSON.parse(fs.readFileSync(localFile, "utf8"));
+              for (const it of Array.isArray(parsed?.items) ? parsed.items : []) {
+                if (it?.name) channelPool.push(it);
+              }
+            }
+          } catch {}
         }
-      } catch {}
+      }
       try {
         const customCh = await Promise.race([
-          getActiveCustomIptvCatalogItems("live"),
+          getActiveCustomIptvCatalogItems("iptv_all"),
           new Promise((r) => setTimeout(() => r([]), 2500))
         ]);
         for (const it of Array.isArray(customCh) ? customCh.slice(0, 120) : []) {
@@ -1216,7 +1252,10 @@ export default async function handler(req, res) {
         channelPool,
         channelQuery: String(q.channel || sp.get("channel") || ""),
         dayOffset: Number(q.day || sp.get("day") || 0),
-        searchQuery: String(q.q || q.search || sp.get("q") || sp.get("search") || "")
+        searchQuery: String(q.q || q.search || sp.get("q") || sp.get("search") || ""),
+        grid: String(q.grid || sp.get("grid") || "") === "1",
+        groupFilter: String(q.group || sp.get("group") || ""),
+        limit: Number(q.limit || sp.get("limit") || 90)
       });
       res.setHeader("Content-Type", "application/json; charset=utf-8");
       res.setHeader("Cache-Control", "public, max-age=120");
@@ -1630,11 +1669,43 @@ export default async function handler(req, res) {
         }
       }
 
+      const rawLiveCat = String(rawCatFilter || rawCountryFilter || "").trim();
+      const normCat = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+      const wantedCat = normCat(rawLiveCat);
+      const matchesLiveCat = (ch) => {
+        if (!wantedCat || wantedCat === "all" || wantedCat === "tout" || wantedCat === "toutes") return true;
+        const hay = normCat([
+          ch.category,
+          ch.group,
+          ch.country,
+          Array.isArray(ch.countries) ? ch.countries.join(" ") : "",
+          Array.isArray(ch.tags) ? ch.tags.join(" ") : "",
+          ch.name
+        ].filter(Boolean).join(" "));
+        if (hay.includes(wantedCat)) return true;
+        const aliasMap = {
+          "sport": ["sport", "bein", "dazn", "rmc sport", "eurosport", "equipe", "golf", "foot", "nba", "ufc", "f1"],
+          "cinema & series": ["cinema", "serie", "movie", "film", "novelas", "cine+", "ocs", "polar", "action", "tcm", "paramount", "hollywood", "nollywood", "nina"],
+          "informations": ["info", "news", "bfm", "lci", "cnews", "france 24", "franceinfo", "africanews", "euronews", "cnn", "bbc news", "al jazeera"],
+          "divertissement": ["divertissement", "general", "tf1", "france 2", "france 3", "france 5", "m6", "w9", "tmc", "tfx", "nrj", "rtl9", "ab1", "teva", "paris premiere", "game one", "comedie", "cstar"],
+          "decouverte & documentaires": ["decouverte", "docu", "nat geo", "national geographic", "planete", "ushuaia", "histoire", "science", "voyage", "animaux", "arte", "rmc decouverte"],
+          "jeunesse & education": ["jeunesse", "enfant", "kids", "gulli", "tiji", "disney", "boomerang", "cartoon", "nickelodeon", "manga", "piwi", "teletoon", "baby", "education"],
+          "musique": ["musique", "music", "trace", "mtv", "mcm", "mezzo", "m6 music", "rfm", "hits", "afrobeat"],
+          "religions": ["religion", "kto", "emci", "chretien", "islam", "quran", "gospel", "lumen"],
+          "afrique": ["afrique", "africa", "congo", "rdc", "brazza", "kinshasa", "ivoire", "senegal", "cameroun", "benin", "gabon", "mali", "maroc", "algerie", "tunisie", "nigeria", "ghana", "kenya", "rtnc", "tele congo", "vox tv", "drtv", "a+", "rti", "rts", "crtv", "ortm"],
+          "france": ["france", "fr:", "|fr|", "fr ", "tf1", "france 2", "france 3", "france 5", "m6", "arte", "w9", "tmc", "bfm", "lci"],
+          "canal+": ["canal+", "canal ", "c+ ", "cnews", "cstar", "c8"]
+        };
+        const keys = aliasMap[wantedCat] || [];
+        return keys.some((k) => hay.includes(k));
+      };
+
       const merged = [];
       const seenIds = new Set();
       const seenCanonNames = new Set();
       for (const ch of [...localCombined, ...vumaItems, ...easyItems, ...customItems]) {
         if (isHiddenOrDead(ch) || seenIds.has(ch.id)) continue;
+        if (!matchesLiveCat(ch)) continue;
         const cName = normalizeDuplicateChannelName(ch.name);
         if (cName && seenCanonNames.has(cName) && merged.length > 60) continue;
         seenIds.add(ch.id);

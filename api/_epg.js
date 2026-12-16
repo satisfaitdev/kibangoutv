@@ -934,7 +934,10 @@ export async function buildWeeklyEpgGuidePayload({
   channelPool = [],
   channelQuery = "",
   dayOffset = 0,
-  searchQuery = ""
+  searchQuery = "",
+  grid = false,
+  groupFilter = "",
+  limit = 90
 } = {}) {
   const weeklyMap = await getWeeklyRealEpgMap(true).catch(() => ({}));
   const nowMs = Date.now();
@@ -1074,6 +1077,79 @@ export async function buildWeeklyEpgGuidePayload({
     null;
 
   const dayWin = dayWindows[safeDayOffset] || dayWindows[0];
+
+  if (grid) {
+    const qGrid = normalizeSearchPhrase(searchQuery || "");
+    const gFilterNorm = normalizeSearchPhrase(groupFilter || "");
+    const groupsSet = new Set();
+    for (const d of directory) {
+      if (d.group) groupsSet.add(d.group);
+    }
+
+    const filteredDirs = directory.filter((d) => {
+      if (gFilterNorm && gFilterNorm !== "all" && gFilterNorm !== "tout" && gFilterNorm !== "toutes") {
+        if (normalizeSearchPhrase(d.group) !== gFilterNorm && !normalizeSearchPhrase(d.name).includes(gFilterNorm)) {
+          return false;
+        }
+      }
+      if (!qGrid || qGrid.length < 2) return true;
+      if (normalizeSearchPhrase(d.name).includes(qGrid)) return true;
+      return d._progs.some((p) => {
+        const s = Date.parse(p.start || "");
+        const e = Date.parse(p.end || "");
+        if (Number.isNaN(s) || Number.isNaN(e) || e <= dayWin.startMs || s >= dayWin.endMs) return false;
+        return normalizeSearchPhrase(`${p.title || ""} ${p.category || ""} ${p.subTitle || ""}`).includes(qGrid);
+      });
+    });
+
+    const maxRows = Math.max(10, Math.min(120, Number(limit) || 90));
+    const gridChannels = filteredDirs.slice(0, maxRows).map((d) => {
+      const progs = d._progs
+        .map((p) => {
+          const s = Date.parse(p.start || "");
+          const e = Date.parse(p.end || "");
+          if (Number.isNaN(s) || Number.isNaN(e) || e <= dayWin.startMs || s >= dayWin.endMs) return null;
+          return {
+            title: p.title,
+            subTitle: p.subTitle || "",
+            desc: p.desc || "",
+            category: p.category || "",
+            start: p.start,
+            end: p.end,
+            startMs: s,
+            endMs: e,
+            isLiveNow: s <= nowMs && e > nowMs,
+            isPast: e <= nowMs
+          };
+        })
+        .filter(Boolean)
+        .sort((a, b) => a.startMs - b.startMs);
+
+      return {
+        id: d.id,
+        name: d.name,
+        group: d.group || "Live TV",
+        logo: d.logo || "/logo.webp",
+        url: d.url || "",
+        nowTitle: d.nowTitle || "",
+        programs: progs
+      };
+    });
+
+    return {
+      ok: true,
+      mode: "grid",
+      nowMs,
+      dayOffset: safeDayOffset,
+      dayStartMs: dayWin.startMs,
+      dayEndMs: dayWin.endMs,
+      days: dayWindows.map(({ dayOffset: idx, dateKey }) => ({ dayOffset: idx, dateKey })),
+      groups: Array.from(groupsSet),
+      totalMatching: filteredDirs.length,
+      channels: gridChannels
+    };
+  }
+
   const dayCounts = dayWindows.map((dw) => {
     if (!selected) return { dayOffset: dw.dayOffset, dateKey: dw.dateKey, count: 0 };
     const count = selected._progs.filter((p) => {

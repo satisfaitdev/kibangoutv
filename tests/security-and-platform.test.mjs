@@ -1100,9 +1100,18 @@ const epgWrapRes = mockRes();
 await epgWrapperMod.default({ method: "GET", url: "/api/epg?days=7", headers: { host: "kibangoutv.online" } }, epgWrapRes);
 assert.equal(epgWrapRes.statusCode, 200, "/api/epg standalone wrapper must return HTTP 200");
 assert.equal(epgWrapRes.body?.days?.length, 7, "/api/epg standalone wrapper must return 7 days");
+const epgGridRes = mockRes();
+await epgWrapperMod.default({ method: "GET", url: "/api/epg?grid=1&day=0&limit=30", headers: { host: "kibangoutv.online" } }, epgGridRes);
+assert.equal(epgGridRes.statusCode, 200, "/api/epg?grid=1 must return HTTP 200");
+assert.equal(epgGridRes.body?.mode, "grid", "/api/epg?grid=1 must return grid mode payload");
+assert.ok(Array.isArray(epgGridRes.body?.channels) && epgGridRes.body.channels.length > 0 && Array.isArray(epgGridRes.body.channels[0]?.programs), "EPG grid mode must return multi-channel timelines with programs arrays");
 
 assert.ok(!srcIndexHtml.includes("https://vavoo.top/live/mhub-addon.json"), "Client index.html must not bypass backend via hardcoded vavoo.top addon URL");
 assert.ok(srcIndexHtml.includes('id="plans-cards-grid"') && srcIndexHtml.includes('id="plans-duration-pills"'), "Client VIP plans page must show 4 plan cards grid & duration pills instead of dropdowns");
+assert.equal(srcIndexHtml.includes('.player-root [class*="zap"]'), false, "CSS must never hide .zap-pager mobile vertical channel swipe rail");
+assert.ok(srcIndexHtml.includes("if (tgt.closest('.player-root, .zap-pager, .zap-page, video')) return;"), "Live player touches must not be blocked by __vumaSwipeHandled");
+assert.ok(srcIndexHtml.includes("const liveOsdControls = live"), "Live OSD Guide TV button must mount inside .iptv-bar-controls alongside sibling OSD buttons");
+assert.ok(srcIndexHtml.includes("kib-epg-ruler") && srcIndexHtml.includes("kib-epg-now-line") && srcIndexHtml.includes("kib-epg-stage"), "Client EPG Guide must render Egeniq-style horizontal timeline grid with NOW needle & preview stage");
 
 const dynManSess = await antibot.createAdminSession({
   adminId: "adm_dyn_man",
@@ -1117,6 +1126,11 @@ try {
   assert.equal(manRes1.statusCode, 200);
   const liveTabs1 = (manRes1.body?.catalogs || []).filter((c) => c.type === "live");
   assert.equal(liveTabs1[0]?.id, "all_channels", "First live tab must be Tout (all_channels)");
+  assert.ok(liveTabs1[0]?.features?.filter?.some((f) => f.id === "category" && Array.isArray(f.values) && f.values.length > 5), "Tout (all_channels) tab must expose Category filter dropdown");
+  const allSportRes = mockRes();
+  await catalogMod.default({ method: "GET", url: "/api/catalog?addon=kibangou-addon&type=live&id=all_channels&category=Sport", headers: {} }, allSportRes);
+  assert.equal(allSportRes.statusCode, 200);
+  assert.ok(Array.isArray(allSportRes.body?.items) && allSportRes.body.items.length > 0, "Filtering Tout (all_channels) by Sport must return matching sport channels");
   assert.ok(!liveTabs1.some((c) => /match|adult|18/i.test(`${c.id} ${c.name}`)), "Channels tabs must exclude Chaînes du Match and Live +18");
 
   // Disable vuma_vavoo and verify it is removed from manifest & catalog
