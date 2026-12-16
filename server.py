@@ -1924,6 +1924,30 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 self.wfile.write(err_bytes)
                 return
 
+        if clean_path == "/api/epg":
+            try:
+                qs_part = self.path.split("?", 1)[1] if "?" in self.path else ""
+                epg_url = "/api/catalog?epg=1" + (f"&{qs_part}" if qs_part else "")
+                hdrs_dict = {k.lower(): v for k, v in self.headers.items()}
+                payload = invoke_node_bridge("express", "./api/catalog.js", method="GET", url=epg_url, headers=hdrs_dict, timeout=25)
+                out_bytes = str(payload.get("body", "")).encode("utf-8")
+                self.send_response(int(payload.get("status", 200)))
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Cache-Control", "public, max-age=120")
+                self.send_header("Content-Length", str(len(out_bytes)))
+                self.end_headers()
+                self.wfile.write(out_bytes)
+                return
+            except Exception as e:
+                err_bytes = json.dumps({"ok": False, "error": str(e), "programs": []}).encode("utf-8")
+                self.send_response(500)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(err_bytes)))
+                self.end_headers()
+                self.wfile.write(err_bytes)
+                return
+
         if clean_path == "/api/football":
             try:
                 qs_part = self.path.split("?", 1)[1] if "?" in self.path else ""

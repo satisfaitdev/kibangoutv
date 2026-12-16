@@ -7,13 +7,16 @@ import { loadActiveIptvSourcesEpgMap } from "./_iptv_sources.js";
 const CACHE_DIR = path.join(process.platform === "win32" ? os.tmpdir() : "/tmp", "kibangou_epg_cache");
 try { fs.mkdirSync(CACHE_DIR, { recursive: true }); } catch {}
 
-const XMLTV_CACHE_FILE = path.join(CACHE_DIR, "xmltv_fr_compact_v2.json");
+const XMLTV_CACHE_FILE = path.join(CACHE_DIR, "xmltv_fr_compact_v3.json");
+const XMLTV_WEEKLY_CACHE_FILE = path.join(CACHE_DIR, "xmltv_fr_7d_v1.json");
 const VAVOO_CACHE_FILE = path.join(CACHE_DIR, "vavoo_epg_compact_v2.json");
 const XMLTV_TTL_MS = 3 * 60 * 60_000;
 const VAVOO_TTL_MS = 20 * 60_000;
 
 let memXmltvMap = null;
 let memXmltvExp = 0;
+let memXmltvWeeklyMap = null;
+let memXmltvWeeklyExp = 0;
 let memVavooMap = null;
 let memVavooExp = 0;
 let inflightXmltv = null;
@@ -133,12 +136,19 @@ async function loadVavooEpgMap() {
   return inflightVavoo;
 }
 
-async function loadXmltvEpgMap(allowBlockingFetch = false) {
-  if (memXmltvMap && Date.now() < memXmltvExp) return memXmltvMap;
-  const disk = readDiskJson(XMLTV_CACHE_FILE);
+async function loadXmltvEpgMap(allowBlockingFetch = false, weekly = false) {
+  if (weekly && memXmltvWeeklyMap && Date.now() < memXmltvWeeklyExp) return memXmltvWeeklyMap;
+  if (!weekly && memXmltvMap && Date.now() < memXmltvExp) return memXmltvMap;
+  const targetFile = weekly ? XMLTV_WEEKLY_CACHE_FILE : XMLTV_CACHE_FILE;
+  const disk = readDiskJson(targetFile);
   if (disk) {
-    memXmltvMap = disk;
-    memXmltvExp = Date.now() + 20 * 60_000;
+    if (weekly) {
+      memXmltvWeeklyMap = disk;
+      memXmltvWeeklyExp = Date.now() + 20 * 60_000;
+    } else {
+      memXmltvMap = disk;
+      memXmltvExp = Date.now() + 20 * 60_000;
+    }
     return disk;
   }
   if (!inflightXmltv) {
@@ -146,9 +156,9 @@ async function loadXmltvEpgMap(allowBlockingFetch = false) {
       try {
         const res = await fetch("https://xmltvfr.fr/xmltv/xmltv_fr.xml.gz", {
           headers: { "User-Agent": "Mozilla/5.0" },
-          signal: AbortSignal.timeout(12000)
+          signal: AbortSignal.timeout(14000)
         });
-        if (!res.ok) return {};
+        if (!res.ok) return { compact: {}, weekly: {} };
         const buf = Buffer.from(await res.arrayBuffer());
         const xml = zlib.gunzipSync(buf).toString("utf8");
 
@@ -161,8 +171,10 @@ async function loadXmltvEpgMap(allowBlockingFetch = false) {
 
         const nowMs = Date.now();
         const minMs = nowMs - 2 * 3600_000;
-        const maxMs = nowMs + 18 * 3600_000;
-        const byChan = new Map();
+        const maxCompactMs = nowMs + 24 * 3600_000;
+        const maxWeeklyMs = nowMs + 7 * 24 * 3600_000;
+        const byChanCompact = new Map();
+        const byChanWeekly = new Map();
         const progRe = /<programme\s+start="([^"]+)"\s+stop="([^"]+)"\s+channel="([^"]+)">([\s\S]*?)<\/programme>/g;
         while ((m = progRe.exec(xml)) !== null) {
           const startIso = parseXmltvDateToIso(m[1]);
@@ -170,7 +182,7 @@ async function loadXmltvEpgMap(allowBlockingFetch = false) {
           if (!startIso || !stopIso) continue;
           const startMs = Date.parse(startIso);
           const stopMs = Date.parse(stopIso);
-          if (stopMs < minMs || startMs > maxMs) continue;
+          if (stopMs < minMs || startMs > maxWeeklyMs) continue;
           const inner = m[4] || "";
           const titleMatch = inner.match(/<title[^>]*>([^<]+)<\/title>/i);
           if (!titleMatch) continue;
@@ -178,52 +190,77 @@ async function loadXmltvEpgMap(allowBlockingFetch = false) {
           const descMatch = inner.match(/<desc[^>]*>([^<]+)<\/desc>/i);
           const catMatch = inner.match(/<category[^>]*>([^<]+)<\/category>/i);
           const chId = m[3];
-          let arr = byChan.get(chId);
-          if (!arr) {
-            arr = [];
-            byChan.set(chId, arr);
+          const subTxt = subMatch ? decodeXmlEntities(subMatch[1]) : "";
+          const descTxt = descMatch ? decodeXmlEntities(descMatch[1]) : "";
+          const progObj = {
+            title: decodeXmlEntities(titleMatch[1]),
+            subTitle: subTxt,
+            desc: `${subTxt}${subTxt && descTxt ? " — " : ""}${descTxt}`.slice(0, 260),
+            category: catMatch ? decodeXmlEntities(catMatch[1]) : "",
+            start: startIso,
+            end: stopIso,
+            channelDisplay: channelNames.get(chId) || chId
+          };
+
+          let wArr = byChanWeekly.get(chId);
+          if (!wArr) {
+            wArr = [];
+            byChanWeekly.set(chId, wArr);
           }
-          if (arr.length < 14) {
-            const subTxt = subMatch ? decodeXmlEntities(subMatch[1]) : "";
-            const descTxt = descMatch ? decodeXmlEntities(descMatch[1]) : "";
-            arr.push({
-              title: decodeXmlEntities(titleMatch[1]),
-              subTitle: subTxt,
-              desc: `${subTxt}${subTxt && descTxt ? " — " : ""}${descTxt}`.slice(0, 260),
-              category: catMatch ? decodeXmlEntities(catMatch[1]) : "",
-              start: startIso,
-              end: stopIso,
-              channelDisplay: channelNames.get(chId) || chId
-            });
+          if (wArr.length < 240) {
+            wArr.push(progObj);
+          }
+
+          if (startMs <= maxCompactMs) {
+            let cArr = byChanCompact.get(chId);
+            if (!cArr) {
+              cArr = [];
+              byChanCompact.set(chId, cArr);
+            }
+            if (cArr.length < 22) {
+              cArr.push(progObj);
+            }
           }
         }
 
-        const out = {};
-        for (const [chId, arr] of byChan.entries()) {
-          arr.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
-          const tvg = String(chId || "").toLowerCase().trim();
-          const disp = channelNames.get(chId) || chId;
-          const normDisp = normalizeEpgChannelName(disp);
-          const normId = normalizeEpgChannelName(chId.replace(/\.[a-z]{2,3}$/i, ""));
-          if (tvg) out[`tvg:${tvg}`] = arr;
-          if (normDisp && !out[`name:${normDisp}`]) out[`name:${normDisp}`] = arr;
-          if (normId && !out[`name:${normId}`]) out[`name:${normId}`] = arr;
-        }
-        if (Object.keys(out).length > 0) {
-          memXmltvMap = out;
+        const buildIndexedMap = (byChan) => {
+          const out = {};
+          for (const [chId, arr] of byChan.entries()) {
+            arr.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+            const tvg = String(chId || "").toLowerCase().trim();
+            const disp = channelNames.get(chId) || chId;
+            const normDisp = normalizeEpgChannelName(disp);
+            const normId = normalizeEpgChannelName(chId.replace(/\.[a-z]{2,3}$/i, ""));
+            if (tvg) out[`tvg:${tvg}`] = arr;
+            if (normDisp && !out[`name:${normDisp}`]) out[`name:${normDisp}`] = arr;
+            if (normId && !out[`name:${normId}`]) out[`name:${normId}`] = arr;
+          }
+          return out;
+        };
+
+        const outCompact = buildIndexedMap(byChanCompact);
+        const outWeekly = buildIndexedMap(byChanWeekly);
+        if (Object.keys(outCompact).length > 0) {
+          memXmltvMap = outCompact;
           memXmltvExp = Date.now() + XMLTV_TTL_MS;
-          writeDiskJson(XMLTV_CACHE_FILE, out, XMLTV_TTL_MS);
+          writeDiskJson(XMLTV_CACHE_FILE, outCompact, XMLTV_TTL_MS);
         }
-        return out;
+        if (Object.keys(outWeekly).length > 0) {
+          memXmltvWeeklyMap = outWeekly;
+          memXmltvWeeklyExp = Date.now() + XMLTV_TTL_MS;
+          writeDiskJson(XMLTV_WEEKLY_CACHE_FILE, outWeekly, XMLTV_TTL_MS);
+        }
+        return { compact: outCompact, weekly: outWeekly };
       } catch {
-        return {};
+        return { compact: {}, weekly: {} };
       } finally {
         inflightXmltv = null;
       }
     })();
   }
   if (allowBlockingFetch) {
-    return await Promise.race([inflightXmltv, new Promise((r) => setTimeout(() => r({}), 4500))]);
+    const resObj = await Promise.race([inflightXmltv, new Promise((r) => setTimeout(() => r({ compact: {}, weekly: {} }), 11500))]);
+    return weekly ? (resObj?.weekly || {}) : (resObj?.compact || {});
   }
   return {};
 }
@@ -236,6 +273,12 @@ const EPG_ALIASES = {
   canalpluspremiere: "canalplus",
   canalsport: "canalplussport",
   canalsport1: "canalplussport",
+  canalsport2: "canalplussport360",
+  canalsport3: "canalplusfoot",
+  canalsport4: "canalpluslive1",
+  canalsport5: "canalpluslive2",
+  canalplustvgrandsevenementssportifs: "canalplussport",
+  canalplusdirect: "canalplus",
   canalsport360: "canalplussport360",
   canalplussport360: "canalplussport360",
   canalfoot: "canalplusfoot",
@@ -245,6 +288,7 @@ const EPG_ALIASES = {
   canalfamily: "canalpluskids",
   canaldocs: "canalplusdocs",
   canalcinema: "canalpluscinema",
+  canalseries: "canalplusseries",
   canalelles: "canalpluselles",
   canalaction: "canalplusaction",
   rmcsport1: "rmcsport1",
@@ -262,23 +306,47 @@ const EPG_ALIASES = {
   planete: "planeteplus",
   planeteplus: "planeteplus",
   planeteaventure: "planeteplusaventure",
+  planetepluscrime: "planetepluscrimeinvestigation",
+  planetecrime: "planetepluscrimeinvestigation",
   ushuaia: "ushuaiatv",
   ushuaiatv: "ushuaiatv",
-  sciencevie: "sciencevietv",
-  sciencevietv: "sciencevietv",
+  sciencevie: "scienceetvietv",
+  sciencevietv: "scienceetvietv",
+  sciencesvie: "scienceetvietv",
+  histoiretv: "histoire",
   toutelehistoire: "toutelhistoire",
   toutelhistoire: "toutelhistoire",
+  novelas: "novelas",
+  novelastv: "novelas",
   tv5monde: "tv5monde",
-  tivi5monde: "tv5monde"
+  tivi5monde: "tivi5",
+  tivi5mondetv5jeunesse: "tivi5",
+  infosportplus: "infosportplus",
+  automotolachaine: "automotolachaine",
+  m6: "m6",
+  tf1: "tf1",
+  france2: "france2",
+  france3: "france3",
+  france4: "france4",
+  france5: "france5"
 };
 
 export async function getCombinedRealEpgMap(allowBlocking = true) {
   const [vavooMap, xmltvMap, customIptvMap] = await Promise.all([
     loadVavooEpgMap().catch(() => ({})),
-    loadXmltvEpgMap(allowBlocking).catch(() => ({})),
+    loadXmltvEpgMap(allowBlocking, false).catch(() => ({})),
     loadActiveIptvSourcesEpgMap().catch(() => ({}))
   ]);
   return { ...vavooMap, ...xmltvMap, ...customIptvMap };
+}
+
+export async function getWeeklyRealEpgMap(allowBlocking = true) {
+  const [vavooMap, xmltvWeeklyMap, customIptvMap] = await Promise.all([
+    loadVavooEpgMap().catch(() => ({})),
+    loadXmltvEpgMap(allowBlocking, true).catch(() => ({})),
+    loadActiveIptvSourcesEpgMap().catch(() => ({}))
+  ]);
+  return { ...vavooMap, ...xmltvWeeklyMap, ...customIptvMap };
 }
 
 export function findRealEpgForItem(ch, map) {
@@ -526,7 +594,8 @@ export function matchChannelsViaRealEpg(eventObj, channelPool, epgMap) {
           logo: ch.logo || ch.images?.logo || "/logo.webp",
           isReference: true,
           epgConfirmed: true,
-          epgTitle: matchedProg.title || ""
+          epgTitle: matchedProg.title || "",
+          epg: progs.slice(0, 24)
         },
         score: matchConfidence + sourceBonus
       });
@@ -535,4 +604,192 @@ export function matchChannelsViaRealEpg(eventObj, channelPool, epgMap) {
 
   hits.sort((a, b) => b.score - a.score);
   return hits.slice(0, 8).map((h) => h.channel);
+}
+
+/**
+ * Construit le Guide TV complet sur 7 jours (J+0 à J+6) pour une chaîne ou une recherche transversale.
+ */
+export async function buildWeeklyEpgGuidePayload({
+  channelPool = [],
+  channelQuery = "",
+  dayOffset = 0,
+  searchQuery = ""
+} = {}) {
+  const weeklyMap = await getWeeklyRealEpgMap(true).catch(() => ({}));
+  const nowMs = Date.now();
+  const safeDayOffset = Math.max(0, Math.min(6, Number.parseInt(dayOffset, 10) || 0));
+
+  const dayWindows = [];
+  for (let d = 0; d < 7; d++) {
+    const baseDate = new Date(nowMs + d * 86_400_000);
+    const y = baseDate.getUTCFullYear();
+    const m = baseDate.getUTCMonth();
+    const day = baseDate.getUTCDate();
+    const startMs = Date.UTC(y, m, day, 0, 0, 0, 0);
+    const endMs = startMs + 86_400_000;
+    const dateKey = `${y}-${String(m + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    dayWindows.push({
+      dayOffset: d,
+      dateKey,
+      startMs,
+      endMs
+    });
+  }
+
+  const directory = [];
+  const seenDirKeys = new Set();
+
+  for (const ch of Array.isArray(channelPool) ? channelPool : []) {
+    if (!ch?.name) continue;
+    const norm = normalizeEpgChannelName(ch.name);
+    const matched = findRealEpgForItem(ch, weeklyMap) || (Array.isArray(ch.epg) ? ch.epg : []);
+    if (!matched || matched.length === 0) continue;
+    const dedupKey = `${ch.id || ""}:${norm}`;
+    if (seenDirKeys.has(dedupKey)) continue;
+    seenDirKeys.add(dedupKey);
+    const currentProg = matched.find((p) => {
+      const s = Date.parse(p.start || "");
+      const e = Date.parse(p.end || "");
+      return s && e && s <= nowMs && e > nowMs;
+    }) || matched.find((p) => Date.parse(p.end || "") > nowMs) || matched[0];
+    directory.push({
+      id: ch.id || norm,
+      name: ch.name,
+      norm,
+      group: ch.group || ch.category || "Live TV",
+      logo: ch.logo || ch.images?.logo || "/logo.webp",
+      url: ch.url || "",
+      nowTitle: currentProg?.title || "",
+      totalPrograms: matched.length,
+      _progs: matched
+    });
+  }
+
+  // Compléter avec les chaînes majeures du XMLTV 7j non présentes dans canal_congo (TF1, France 2/3/5, beIN, RMC, L'Équipe...)
+  for (const [k, progs] of Object.entries(weeklyMap)) {
+    if (!k.startsWith("tvg:") && !k.startsWith("name:")) continue;
+    if (!Array.isArray(progs) || progs.length === 0) continue;
+    const disp = String(progs[0]?.channelDisplay || k.replace(/^(?:tvg|name):/, "")).trim();
+    const norm = normalizeEpgChannelName(disp);
+    if (!norm) continue;
+    const already = directory.some((d) => d.norm === norm || EPG_ALIASES[d.norm] === norm);
+    if (already) continue;
+    if (seenDirKeys.has(`xml:${norm}`)) continue;
+    seenDirKeys.add(`xml:${norm}`);
+    const currentProg = progs.find((p) => {
+      const s = Date.parse(p.start || "");
+      const e = Date.parse(p.end || "");
+      return s && e && s <= nowMs && e > nowMs;
+    }) || progs.find((p) => Date.parse(p.end || "") > nowMs) || progs[0];
+    directory.push({
+      id: `xmltv:${norm}`,
+      name: disp,
+      norm,
+      group: "Guide XMLTV",
+      logo: "/logo.webp",
+      url: "",
+      nowTitle: currentProg?.title || "",
+      totalPrograms: progs.length,
+      _progs: progs
+    });
+    if (directory.length >= 160) break;
+  }
+
+  const qSearch = normalizeSearchPhrase(searchQuery || "");
+  if (qSearch.length >= 2) {
+    const searchHits = [];
+    for (const d of directory) {
+      for (const p of d._progs) {
+        const stopMs = Date.parse(p.end || "");
+        if (!Number.isNaN(stopMs) && stopMs < nowMs - 30 * 60_000) continue;
+        const hay = normalizeSearchPhrase(`${d.name} ${p.title || ""} ${p.subTitle || ""} ${p.desc || ""} ${p.category || ""}`);
+        if (!hay.includes(qSearch)) continue;
+        searchHits.push({
+          channelId: d.id,
+          channelName: d.name,
+          channelLogo: d.logo,
+          channelUrl: d.url,
+          title: p.title,
+          subTitle: p.subTitle || "",
+          desc: p.desc || "",
+          category: p.category || "",
+          start: p.start,
+          end: p.end,
+          isLiveNow: Date.parse(p.start) <= nowMs && Date.parse(p.end) > nowMs
+        });
+      }
+    }
+    searchHits.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+    return {
+      ok: true,
+      mode: "search",
+      search: searchQuery,
+      days: dayWindows.map(({ dayOffset: idx, dateKey }) => ({ dayOffset: idx, dateKey })),
+      channels: directory.slice(0, 120).map(({ _progs, ...rest }) => rest),
+      programs: searchHits.slice(0, 120)
+    };
+  }
+
+  const qChanNorm = normalizeEpgChannelName(channelQuery || "");
+  const qChanRaw = String(channelQuery || "").trim().toLowerCase();
+  const aliasChan = EPG_ALIASES[qChanNorm] || "";
+  let selected =
+    directory.find((d) => String(d.id || "").toLowerCase() === qChanRaw) ||
+    directory.find((d) => d.norm === qChanNorm || (aliasChan && d.norm === aliasChan)) ||
+    directory.find((d) => qChanNorm && (d.norm.includes(qChanNorm) || qChanNorm.includes(d.norm))) ||
+    directory[0] ||
+    null;
+
+  const dayWin = dayWindows[safeDayOffset] || dayWindows[0];
+  const dayCounts = dayWindows.map((dw) => {
+    if (!selected) return { dayOffset: dw.dayOffset, dateKey: dw.dateKey, count: 0 };
+    const count = selected._progs.filter((p) => {
+      const s = Date.parse(p.start || "");
+      const e = Date.parse(p.end || "");
+      return !Number.isNaN(s) && !Number.isNaN(e) && e > dw.startMs && s < dw.endMs;
+    }).length;
+    return { dayOffset: dw.dayOffset, dateKey: dw.dateKey, count };
+  });
+
+  const dayPrograms = selected
+    ? selected._progs
+        .filter((p) => {
+          const s = Date.parse(p.start || "");
+          const e = Date.parse(p.end || "");
+          return !Number.isNaN(s) && !Number.isNaN(e) && e > dayWin.startMs && s < dayWin.endMs;
+        })
+        .map((p) => {
+          const s = Date.parse(p.start || "");
+          const e = Date.parse(p.end || "");
+          return {
+            title: p.title,
+            subTitle: p.subTitle || "",
+            desc: p.desc || "",
+            category: p.category || "",
+            start: p.start,
+            end: p.end,
+            isLiveNow: s <= nowMs && e > nowMs,
+            isPast: e <= nowMs
+          };
+        })
+    : [];
+
+  return {
+    ok: true,
+    mode: "channel",
+    dayOffset: safeDayOffset,
+    days: dayCounts,
+    selectedChannel: selected
+      ? {
+          id: selected.id,
+          name: selected.name,
+          group: selected.group,
+          logo: selected.logo,
+          url: selected.url,
+          nowTitle: selected.nowTitle
+        }
+      : null,
+    channels: directory.slice(0, 120).map(({ _progs, ...rest }) => rest),
+    programs: dayPrograms
+  };
 }

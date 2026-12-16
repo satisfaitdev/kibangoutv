@@ -1013,6 +1013,15 @@ await resolveMod.default(
 assert.equal(kcInvalidRes.statusCode, 502, "Invalid koorallc slug fails closed with 502 (no path traversal / SSRF)");
 const catJsSrc = fs.readFileSync(path.join(ROOT, "api", "catalog.js"), "utf8");
 assert.equal(catJsSrc.includes("KoraArena ·") || catJsSrc.includes("Mobikora Live HD"), false, "Client match channel labels must not expose third-party supplier names");
-pass("KoraArena & Koorallc fixtures, SSRF-safe HLS resolvers, no-double-proxy openStream & Live/VOD/DramaJ routing verified");
+const epgGuideRes = mockRes();
+await catalogMod.default(
+  { method: "GET", url: "/api/catalog?epg=1&channel=M6%20FHD&day=0", headers: {} },
+  epgGuideRes
+);
+assert.equal(epgGuideRes.statusCode, 200, "7-day TV Guide /api/epg endpoint must return HTTP 200");
+assert.equal(epgGuideRes.body?.days?.length, 7, "Weekly TV Guide must return 7 days (J+0 to J+6)");
+assert.ok(serverPySrc.includes('clean_path == "/api/epg"'), "server.py must dispatch /api/epg to catalog.js?epg=1");
+assert.ok(srcIndexHtml.includes("window.__kibOpenWeeklyEpgGuide = async function"), "Client UI must expose 7-day TV Guide drawer");
+pass("KoraArena & Koorallc fixtures, 7-day TV Guide, SSRF-safe HLS resolvers, no-double-proxy openStream & Live/VOD/DramaJ routing verified");
 
 console.log(`\nALL ${passed} SECURITY & PLATFORM CHECKS PASSED.`);

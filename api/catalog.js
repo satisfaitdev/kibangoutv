@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { fetchEasyplayLiveCatalog } from "./easyplay.js";
-import { enrichLiveItemsWithRealEpg, getCombinedRealEpgMap, matchChannelsViaRealEpg } from "./_epg.js";
+import { buildWeeklyEpgGuidePayload, enrichLiveItemsWithRealEpg, getCombinedRealEpgMap, matchChannelsViaRealEpg } from "./_epg.js";
 import {
   KEY_CHANNEL_HEALTH,
   KEY_DISABLED_CHANNELS,
@@ -1022,6 +1022,37 @@ export default async function handler(req, res) {
       const orderedSports = Array.from(sportCounts.values()).sort((a, b) => (a.sortOrder - b.sortOrder) || (b.eventCount - a.eventCount));
 
       return res.status(200).json({ ok: true, date: requestedDate, timezone: requestedTz, count: normalizedMatches.length, sports: orderedSports, matches: normalizedMatches });
+    }
+
+    if (q.epg === "1" || sp.get("epg") === "1") {
+      const channelPool = [];
+      try {
+        const localFile = path.join(process.cwd(), "kibangou-addon/catalog/live/canal_congo.json");
+        if (fs.existsSync(localFile)) {
+          const parsed = JSON.parse(fs.readFileSync(localFile, "utf8"));
+          for (const it of Array.isArray(parsed?.items) ? parsed.items : []) {
+            if (it?.name) channelPool.push(it);
+          }
+        }
+      } catch {}
+      try {
+        const customCh = await Promise.race([
+          getActiveCustomIptvCatalogItems("live"),
+          new Promise((r) => setTimeout(() => r([]), 2500))
+        ]);
+        for (const it of Array.isArray(customCh) ? customCh.slice(0, 120) : []) {
+          if (it?.name) channelPool.push(it);
+        }
+      } catch {}
+      const payload = await buildWeeklyEpgGuidePayload({
+        channelPool,
+        channelQuery: String(q.channel || sp.get("channel") || ""),
+        dayOffset: Number(q.day || sp.get("day") || 0),
+        searchQuery: String(q.q || q.search || sp.get("q") || sp.get("search") || "")
+      });
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader("Cache-Control", "public, max-age=120");
+      return res.status(200).json(payload);
     }
 
     if (q.stats === "1" || sp.get("stats") === "1") {
