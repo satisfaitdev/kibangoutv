@@ -2,6 +2,34 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
+  <script>
+    (function () {
+      try {
+        var p = location.pathname || "/";
+        if (
+          p !== "/" &&
+          p !== "/index.html" &&
+          p !== "/download.html" &&
+          !/^\/(?:api|assets|downloads|operators|kibangou-addon|french-addon|adult-addon|apps)\b/i.test(p)
+        ) {
+          var clean = p.replace(/\/+$/, "").toLowerCase();
+          var h = location.hash || "";
+          if (!h || h === "#" || h === "#/") {
+            if (clean === "/series") h = "#/catalog/kibangou-direct/series/series?name=S%C3%A9ries";
+            else if (clean === "/films" || clean === "/movies") h = "#/catalog/kibangou-direct/video/movie?name=Films";
+            else if (clean === "/channels" || clean === "/live") h = "#/channels?src=kibangou-direct%2Fall_channels";
+            else if (clean === "/football" || clean === "/matchs") h = "#/football";
+            else if (clean === "/guide") h = "#/guide";
+            else if (clean === "/dramaj") h = "#/dramaj";
+            else if (clean === "/library") h = "#/library";
+            else if (clean === "/search") h = "#/search";
+            else h = "#/";
+          }
+          history.replaceState(null, "", "/" + (location.search || "") + h);
+        }
+      } catch {}
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>KibangouTV - Canal+, beIN Sports, Télé Congo, Films & Séries</title>
   
@@ -7730,9 +7758,9 @@
   <script type="module">
     import { mount } from "https://vuma.mx/latest/app.js";
 
-    const bouquetKibangou = new URL("./kibangou-addon/mhub-addon.json", location.href).href;
-    const frenchAddon = new URL("./french-addon/mhub-addon.json", location.href).href;
-    const adultAddon = new URL("./adult-addon/mhub-addon.json", location.href).href;
+    const bouquetKibangou = new URL("/kibangou-addon/mhub-addon.json", location.origin).href;
+    const frenchAddon = new URL("/french-addon/mhub-addon.json", location.origin).href;
+    const adultAddon = new URL("/adult-addon/mhub-addon.json", location.origin).href;
 
     function hasActiveAdultVip() {
       try {

@@ -1110,6 +1110,8 @@ assert.equal(epgGridRes.statusCode, 200, "/api/epg?grid=1 must return HTTP 200")
 assert.equal(epgGridRes.body?.mode, "grid", "/api/epg?grid=1 must return grid mode payload");
 assert.ok(Array.isArray(epgGridRes.body?.channels) && epgGridRes.body.channels.length > 0 && Array.isArray(epgGridRes.body.channels[0]?.programs), "EPG grid mode must return multi-channel timelines with programs arrays");
 
+assert.ok(srcIndexHtml.includes('new URL("/kibangou-addon/mhub-addon.json", location.origin)'), "Addon manifests must resolve against location.origin so non-root SPA paths like /series/ never show Aucun addon installé");
+assert.ok(srcIndexHtml.includes('clean === "/series"') && srcIndexHtml.includes('history.replaceState(null, "", "/"'), "Non-root SPA subpaths like /series/ must normalize cleanly to /#/...");
 assert.ok(!srcIndexHtml.includes("https://vavoo.top/live/mhub-addon.json"), "Client index.html must not bypass backend via hardcoded vavoo.top addon URL");
 assert.ok(srcIndexHtml.includes('id="plans-cards-grid"') && srcIndexHtml.includes('id="plans-duration-pills"'), "Client VIP plans page must show 4 plan cards grid & duration pills instead of dropdowns");
 assert.equal(srcIndexHtml.includes('.player-root [class*="zap"]'), false, "CSS must never hide .zap-pager mobile vertical channel swipe rail");
