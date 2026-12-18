@@ -2095,11 +2095,15 @@
 
   // --- 5.5 Tests, Santé, Sources au repos (Quarantaine) & Doublons ---
   async function renderSettingsHealthAndDups(pane) {
-    const [provRes, ovRes, dupRes] = await Promise.all([
+    const [provRes, ovRes, dupRes, aiRes] = await Promise.all([
       apiFetch("/api/admin?action=providers_overview"),
       apiFetch("/api/admin?action=dashboard_overview"),
-      apiFetch(`/api/admin?action=channel_duplicates&provider=${encodeURIComponent(state.dupFilter.provider)}&mode=${encodeURIComponent(state.dupFilter.mode)}&q=${encodeURIComponent(state.dupFilter.q)}&page=${state.dupFilter.page}&perPage=${state.dupFilter.perPage}`)
+      apiFetch(`/api/admin?action=channel_duplicates&provider=${encodeURIComponent(state.dupFilter.provider)}&mode=${encodeURIComponent(state.dupFilter.mode)}&q=${encodeURIComponent(state.dupFilter.q)}&page=${state.dupFilter.page}&perPage=${state.dupFilter.perPage}`),
+      apiFetch("/api/admin?action=ai_overview").catch(() => ({ data: {} }))
     ]);
+    const aiOv = aiRes?.data || {};
+    const aiStats = aiOv.ai?.stats || {};
+    const aiDeadReady = Number(aiOv.healthSummary?.deadReadyToHeal || 0);
     const customIptv = provRes.data?.customIptv || [];
     const quarantined = ovRes.data?.quarantined || [];
     const dup = dupRes.data || { totalDuplicateGroups: 0, totalDeadInDuplicates: 0, groups: [], page: 1, totalPages: 1 };
@@ -2132,6 +2136,18 @@
         <div id="scan-pbox" style="display:none;" class="stack-sm">
           <div style="height:8px;background:var(--surface-3);border-radius:999px;overflow:hidden;"><div id="scan-pbar" style="height:100%;width:0%;background:var(--primary);"></div></div>
           <div id="scan-ptxt" class="mono">Prêt</div>
+        </div>
+      </div>
+
+      <div class="card card-pad stack-sm">
+        <div class="row-between">
+          <div>
+            <strong>IA &amp; Auto-Cicatrisation Live (Cloudflare Workers AI)</strong>
+            <div style="font-size:0.78rem;color:var(--muted);">
+              Appels IA : <strong>${fmtNum(aiStats.total || 0)}</strong> · Sous-titres FR en cache : <strong>${fmtNum(aiOv.ai?.vttCachedCount || 0)}</strong> · Flux morts détectés à isoler : <strong>${fmtNum(aiDeadReady)}</strong>
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm btn-pill" id="ai-auto-heal-btn">Auto-Cicatrisation IA (${aiDeadReady})</button>
         </div>
       </div>
 
@@ -2237,6 +2253,13 @@
       const { ok, data } = await apiFetch("/api/admin?action=channel_health_action", { method: "POST", body: { mode: "restore_all" } });
       if (ok) { toast(`${data.restoredCount || 0} chaîne(s) restaurée(s).`); renderSettingsHealthAndDups(pane); }
     };
+    pane.querySelector("#ai-auto-heal-btn")?.addEventListener("click", async () => {
+      const r = await apiFetch("/api/admin?action=ai_auto_heal_channels", { method: "POST", body: {} });
+      if (r.ok) {
+        toast(`${r.data?.disabledCount || 0} chaîne(s) morte(s) isolée(s) automatiquement.`);
+        renderSettingsHealthAndDups(pane);
+      }
+    });
     pane.querySelector("#q-wake-all")?.addEventListener("click", async () => {
       await apiFetch("/api/admin?action=quarantine_action", { method: "POST", body: { mode: "wake_all" } });
       toast("Toutes les sources au repos ont été réveillées.");

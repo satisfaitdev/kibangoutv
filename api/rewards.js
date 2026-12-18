@@ -30,6 +30,7 @@ import {
   getTrustedOrigin,
   isAdminRequest
 } from "./_security.js";
+import { moderateChatText } from "./ai.js";
 
 // ─── Clés Redis ───────────────────────────────────────────────────────────────
 const KEY_SESSIONS       = "kibangou_ad_sessions";
@@ -1470,9 +1471,21 @@ export async function POST(request) {
       const userName = String(body.userName || session?.name || "Invité").trim().slice(0, 32) || "Invité";
       const avatar = String(body.avatar || "").slice(0, 32);
       const sticker = String(body.sticker || "").trim().replace(/[^a-z0-9_-]/gi, "").slice(0, 32);
-      const text = String(body.text || "").trim().slice(0, 280);
-      if (!text && !sticker) return Response.json({ ok: false, error: "Message vide." }, { status: 400, headers: cors });
+      const rawText = String(body.text || "").trim().slice(0, 280);
+      if (!rawText && !sticker) return Response.json({ ok: false, error: "Message vide." }, { status: 400, headers: cors });
+      let text = rawText;
+      if (rawText && !sticker) {
+        const mod = moderateChatText(rawText);
+        if (!mod.allowed) {
+          return Response.json({ ok: false, moderated: true, error: mod.reason }, { status: 400, headers: cors });
+        }
+        text = mod.cleanText;
+      }
       if (!Array.isArray(roomRec.messages)) roomRec.messages = [];
+      const dupMsg = roomRec.messages[roomRec.messages.length - 1];
+      if (dupMsg && dupMsg.userName === userName && dupMsg.text === text && now - Number(dupMsg.ts || 0) < 4000) {
+        return Response.json({ ok: false, moderated: true, error: "Évitez d'envoyer le même message en rafale." }, { status: 429, headers: cors });
+      }
       const msg = {
         id: `m_${now}_${crypto.randomBytes(2).toString("hex")}`,
         userName,

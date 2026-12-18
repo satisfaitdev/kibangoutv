@@ -3,7 +3,7 @@
    Network-First pour App Shell/Catalogs & Pass-through Streaming
    ======================================================== */
 
-const CACHE_NAME = "kibangoutv-core-v2.39.0";
+const CACHE_NAME = "kibangoutv-core-v2.40.0";
 const ICON_ASSETS = [
   "/logo.webp",
   "/assets/splash/logo-main.webp",

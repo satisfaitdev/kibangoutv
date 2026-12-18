@@ -38,6 +38,7 @@ const jsTargets = [
   "kibangou-abr-hls.js",
   "kibangou-dramaj.js",
   "kibangou-profile-referral.js",
+  "kibangou-ai.js",
   "admin-app/app.js",
   "scripts/_prod_minify.mjs",
   "scripts/build-cf-pages.mjs",
@@ -349,6 +350,7 @@ execFileSync(process.execPath, ["--check", path.join(ROOT, "dist-admin/app.js")]
 execFileSync(process.execPath, ["--check", path.join(ROOT, "dist-pages/kibangou-abr-hls.js")], { stdio: "pipe" });
 execFileSync(process.execPath, ["--check", path.join(ROOT, "dist-pages/kibangou-dramaj.js")], { stdio: "pipe" });
 execFileSync(process.execPath, ["--check", path.join(ROOT, "dist-pages/kibangou-profile-referral.js")], { stdio: "pipe" });
+execFileSync(process.execPath, ["--check", path.join(ROOT, "dist-pages/kibangou-ai.js")], { stdio: "pipe" });
 execFileSync(process.execPath, ["--check", path.join(ROOT, "dist-pages/hls-core.js")], { stdio: "pipe" });
 
 assert.equal(fs.existsSync(path.join(ROOT, "dist-pages/apps/kibangou-release.keystore")), false, "Keystore MUST NEVER be in dist-pages/");
@@ -1237,5 +1239,92 @@ try {
   await antibot.revokeAdminSession(promoSess.jti).catch(() => {});
 }
 pass("Promo toggle/config persistence, legacy planId mapping, and Admin CRUD UI checks verified");
+
+// ─── 25. AI features: Workers AI config, SSRF guards, moderation & status ─────
+const wranglerTomlSrc = fs.readFileSync(path.join(ROOT, "workers", "wrangler.toml"), "utf8");
+assert.ok(wranglerTomlSrc.includes("[ai]") && wranglerTomlSrc.includes('binding = "AI"'), "wrangler.toml must declare Cloudflare Workers AI binding");
+const workerJsSrc = fs.readFileSync(path.join(ROOT, "workers", "stream-worker.js"), "utf8");
+assert.ok(workerJsSrc.includes("/api/ai") && workerJsSrc.includes("@cf/openai/whisper-large-v3-turbo"), "stream-worker.js must expose /api/ai edge ASR");
+
+const aiMod = await import("../api/ai.js");
+async function callAiExpress({ method = "GET", url = "/api/ai?action=status", headers = {}, body = {} }) {
+  const parsed = new URL(url, "https://kibangoutv.online");
+  const req = {
+    method,
+    url: parsed.pathname + parsed.search,
+    query: Object.fromEntries(parsed.searchParams.entries()),
+    headers: { origin: "https://kibangoutv.online", ...headers },
+    socket: { remoteAddress: "198.51.100.77" },
+    body
+  };
+  let statusCode = 200;
+  let payload = null;
+  const outHeaders = {};
+  const res = {
+    setHeader(k, v) { outHeaders[k.toLowerCase()] = v; },
+    status(c) { statusCode = c; return res; },
+    json(obj) { payload = obj; return res; },
+    end() { return res; }
+  };
+  await aiMod.default(req, res);
+  return { status: statusCode, headers: outHeaders, json: payload };
+}
+
+// Chat moderation checks
+const okMsg = aiMod.moderateChatText("Super film ce soir en direct !");
+assert.equal(okMsg.allowed, true, "Normal French chat allowed");
+const spamMsg = aiMod.moderateChatText("Rejoins vite https://bit.ly/free-vip ou https://t.me/+scam");
+assert.equal(spamMsg.allowed, false, "Phishing/scam URL in watch party chat blocked");
+
+// SSRF checks on subtitle & live audio endpoints
+const ssrfSub = await callAiExpress({
+  method: "POST",
+  url: "/api/ai?action=translate_vtt",
+  body: { subtitleUrl: "http://127.0.0.1:8080/secret.vtt", targetLang: "fr" }
+});
+assert.equal(ssrfSub.status, 400, "translate_vtt must block localhost SSRF with 400");
+
+const ssrfSeg = await callAiExpress({
+  method: "POST",
+  url: "/api/ai?action=live_segment_transcribe",
+  body: { streamUrl: "http://169.254.169.254/latest/meta-data/" }
+});
+assert.equal(ssrfSeg.status, 400, "live_segment_transcribe must block cloud metadata SSRF with 400");
+
+// Status & Typo-tolerant discovery search
+const aiStatusRes = await callAiExpress({ method: "GET", url: "/api/ai?action=status" });
+assert.equal(aiStatusRes.status, 200);
+assert.equal(aiStatusRes.json?.ok, true);
+
+const aiRecRes = await callAiExpress({
+  method: "POST",
+  url: "/api/ai?action=recommend",
+  body: { query: "spderman", kidsOnly: false }
+});
+assert.equal(aiRecRes.status, 200);
+assert.equal(aiRecRes.json?.ok, true);
+assert.ok(Array.isArray(aiRecRes.json?.items), "AI recommend returns items array");
+
+// Admin AI overview endpoint
+const aiAdmSess = await antibot.createAdminSession({
+  adminId: "adm_ai_test",
+  email: "ai-audit@kibangoutv.online",
+  name: "AiAuditor",
+  role: "super_admin"
+});
+try {
+  const aiAdmRes = await callFetchRoute(adminMod, {
+    method: "GET",
+    url: "https://admin.kibangoutv.online/api/admin?action=ai_overview",
+    headers: { origin: "https://admin.kibangoutv.online", cookie: `kibangou_admin=${aiAdmSess.token}` }
+  });
+  assert.equal(aiAdmRes.status, 200);
+  assert.equal(aiAdmRes.json?.ok, true);
+  assert.ok(aiAdmRes.json?.ai && typeof aiAdmRes.json.ai.stats === "object", "ai_overview returns ai.stats");
+  assert.equal(typeof aiAdmRes.json?.healthSummary?.deadReadyToHeal, "number");
+} finally {
+  await antibot.revokeAdminSession(aiAdmSess.jti).catch(() => {});
+}
+pass("AI Workers binding, chat moderation, SSRF blocking, recommend & admin AI overview verified");
 
 console.log(`\nALL ${passed} SECURITY & PLATFORM CHECKS PASSED.`);

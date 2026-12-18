@@ -383,8 +383,250 @@ async function handleProxy(request, urlObj) {
   return new Response(upstreamRes.body, { status: upstreamRes.status, headers: outHeaders });
 }
 
+const WHISPER_NOISE_RE = /^(?:\s*|merci d'avoir regard[eé].*|thanks? for watching.*|thank you for watching.*|sous-titres r[eé]alis[eé]s.*|amara\.org.*|mbc.*|\.+|,+|♪+|\[(?:musique|music|applaudissements|applause|rire|laughter|bruit)\]|you|\u200b)+$/i;
+
+const M2M_SUPPORTED_LANGS = new Set([
+  "af", "am", "ar", "ast", "az", "ba", "be", "bg", "bn", "br", "bs", "ca", "ceb", "cs", "cy", "da", "de",
+  "el", "en", "es", "et", "fa", "ff", "fi", "fr", "fy", "ga", "gd", "gl", "gu", "ha", "he", "hi", "hr",
+  "ht", "hu", "hy", "id", "ig", "ilo", "is", "it", "ja", "jv", "ka", "kk", "km", "kn", "ko", "lb", "lg",
+  "ln", "lo", "lt", "lv", "mg", "mk", "ml", "mn", "mr", "ms", "my", "ne", "nl", "no", "ns", "oc", "or",
+  "pa", "pl", "ps", "pt", "ro", "ru", "sd", "si", "sk", "sl", "so", "sq", "sr", "ss", "su", "sv", "sw",
+  "ta", "th", "tl", "tn", "tr", "uk", "ur", "uz", "vi", "wo", "xh", "yi", "yo", "zh", "zu"
+]);
+
+function normalizeLangCode(raw) {
+  const clean = String(raw || "").trim().toLowerCase().split(/[-_]/)[0];
+  if (!clean) return "";
+  const aliases = {
+    french: "fr", francais: "fr", english: "en", anglais: "en", spanish: "es", espagnol: "es",
+    arabic: "ar", arabe: "ar", portuguese: "pt", portugais: "pt", german: "de", allemand: "de",
+    italian: "it", italien: "it", turkish: "tr", turc: "tr", russian: "ru", russe: "ru",
+    chinese: "zh", mandarin: "zh", japanese: "ja", korean: "ko", hindi: "hi", lingala: "ln", swahili: "sw"
+  };
+  return aliases[clean] || clean;
+}
+
+function cleanTranscriptText(raw) {
+  const t = String(raw || "").replace(/\s+/g, " ").trim();
+  if (!t || t.length < 2 || WHISPER_NOISE_RE.test(t)) return "";
+  return t.slice(0, 600);
+}
+
+async function translateToTargetViaWorkersAi(env, text, sourceLang = "", targetLang = "fr", contextHint = "") {
+  const clean = String(text || "").trim();
+  if (!clean) return "";
+  const src = normalizeLangCode(sourceLang);
+  const tgt = normalizeLangCode(targetLang) || "fr";
+  if (src === tgt) return clean;
+
+  if (src && M2M_SUPPORTED_LANGS.has(src) && M2M_SUPPORTED_LANGS.has(tgt) && clean.length <= 420) {
+    try {
+      const mRes = await env.AI.run("@cf/meta/m2m100-1.2b", {
+        text: clean,
+        source_lang: src,
+        target_lang: tgt
+      });
+      const out = String(mRes?.translated_text || "").trim();
+      if (out) return out;
+    } catch {}
+  }
+
+  try {
+    const lRes = await env.AI.run("@cf/meta/llama-3.1-8b-instruct-fp8", {
+      messages: [
+        {
+          role: "system",
+          content: `Tu es un traducteur broadcast en direct. Traduis fidèlement et naturellement vers le français (${tgt})${contextHint ? ` (contexte: ${contextHint})` : ""}. Retourne UNIQUEMENT la phrase traduite, sans commentaire ni guillemets.`
+        },
+        { role: "user", content: clean }
+      ],
+      max_tokens: 220,
+      temperature: 0.15
+    });
+    const out = String(lRes?.response || "").trim();
+    if (out) return out.replace(/^["«]|["»]$/g, "").trim();
+  } catch {}
+  return clean;
+}
+
+async function handleWorkerAi(request, urlObj, env, cors) {
+  const action = (urlObj.searchParams.get("action") || "status").trim().toLowerCase();
+
+  if (action === "status") {
+    return Response.json(
+      {
+        ok: true,
+        provider: "cloudflare-workers-ai",
+        available: Boolean(env && env.AI),
+        models: {
+          asr: "@cf/openai/whisper-large-v3-turbo",
+          translation: "@cf/meta/m2m100-1.2b",
+          llmFast: "@cf/meta/llama-3.1-8b-instruct-fp8",
+          llmQuality: "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+        }
+      },
+      { status: 200, headers: { ...cors, "Cache-Control": "no-store" } }
+    );
+  }
+
+  if (!env || !env.AI) {
+    return Response.json(
+      { ok: false, error: "Cloudflare Workers AI non lié sur cet environnement." },
+      { status: 503, headers: cors }
+    );
+  }
+
+  if (request.method !== "POST") {
+    return Response.json({ ok: false, error: "Méthode POST requise." }, { status: 405, headers: cors });
+  }
+
+  if (action === "live_transcribe") {
+    const ct = (request.headers.get("content-type") || "").toLowerCase();
+    let audioBase64 = "";
+    let targetLang = normalizeLangCode(urlObj.searchParams.get("targetLang") || "fr") || "fr";
+    let sourceHint = normalizeLangCode(urlObj.searchParams.get("sourceLang") || "");
+    let channelName = String(urlObj.searchParams.get("channelName") || "").slice(0, 80);
+
+    if (ct.includes("application/json")) {
+      const body = await request.json().catch(() => ({}));
+      audioBase64 = String(body.audioBase64 || body.audio || "").replace(/^data:audio\/[^;]+;base64,/i, "").trim();
+      targetLang = normalizeLangCode(body.targetLang || targetLang) || "fr";
+      sourceHint = normalizeLangCode(body.sourceLang || body.language || sourceHint);
+      channelName = String(body.channelName || channelName).slice(0, 80);
+    } else {
+      const ab = await request.arrayBuffer();
+      if (ab.byteLength > 1_900_000) {
+        return Response.json({ ok: false, error: "Segment audio trop volumineux (max 1.8 Mo)." }, { status: 413, headers: cors });
+      }
+      const bytes = new Uint8Array(ab);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      }
+      audioBase64 = btoa(bin);
+    }
+
+    if (!audioBase64 || audioBase64.length < 256) {
+      return Response.json({ ok: true, originalText: "", translatedText: "", sourceLang: sourceHint || "" }, { status: 200, headers: cors });
+    }
+    if (audioBase64.length > 2_600_000) {
+      return Response.json({ ok: false, error: "Segment audio base64 trop volumineux." }, { status: 413, headers: cors });
+    }
+
+    const whisperArgs = {
+      audio: audioBase64,
+      task: "transcribe",
+      vad_filter: true
+    };
+    if (sourceHint && sourceHint !== "auto") {
+      whisperArgs.language = sourceHint;
+    }
+
+    const asrRes = await env.AI.run("@cf/openai/whisper-large-v3-turbo", whisperArgs);
+    const originalText = cleanTranscriptText(asrRes?.text || "");
+    const detectedLang = normalizeLangCode(
+      asrRes?.transcription_info?.language || asrRes?.language || sourceHint || ""
+    );
+
+    if (!originalText) {
+      return Response.json(
+        { ok: true, sourceLang: detectedLang, originalText: "", translatedText: "", needsTranslation: false },
+        { status: 200, headers: { ...cors, "Cache-Control": "no-store" } }
+      );
+    }
+
+    const needsTranslation = !detectedLang || detectedLang !== targetLang;
+    const translatedText = needsTranslation
+      ? await translateToTargetViaWorkersAi(env, originalText, detectedLang, targetLang, channelName)
+      : originalText;
+
+    return Response.json(
+      {
+        ok: true,
+        sourceLang: detectedLang || "auto",
+        targetLang,
+        needsTranslation,
+        originalText,
+        translatedText: translatedText || originalText
+      },
+      { status: 200, headers: { ...cors, "Cache-Control": "no-store" } }
+    );
+  }
+
+  if (action === "translate_batch") {
+    const body = await request.json().catch(() => ({}));
+    const texts = Array.isArray(body.texts) ? body.texts.slice(0, 25).map((t) => String(t || "").slice(0, 500)) : [];
+    const sourceLang = normalizeLangCode(body.sourceLang || "");
+    const targetLang = normalizeLangCode(body.targetLang || "fr") || "fr";
+    const contextHint = String(body.contextTitle || "").slice(0, 80);
+
+    if (!texts.length) {
+      return Response.json({ ok: true, translations: [] }, { status: 200, headers: cors });
+    }
+
+    const indexed = texts.map((t, idx) => `${idx + 1}|||${t.replace(/\n+/g, " ")}`).join("\n");
+    try {
+      const llmRes = await env.AI.run("@cf/meta/llama-3.1-8b-instruct-fp8", {
+        messages: [
+          {
+            role: "system",
+            content: `Traduis chaque ligne de sous-titre (${sourceLang || "langue détectée"}) en français naturel (${targetLang})${contextHint ? ` pour "${contextHint}"` : ""}. Garde EXACTEMENT le format "<numéro>|||<traduction>" ligne par ligne, même nombre de lignes, sans rien ajouter d'autre.`
+          },
+          { role: "user", content: indexed }
+        ],
+        max_tokens: 1400,
+        temperature: 0.15
+      });
+      const rawOut = String(llmRes?.response || "").trim();
+      const mapOut = new Map();
+      for (const line of rawOut.split(/\r?\n/)) {
+        const m = line.match(/^\s*(\d+)\s*\|\|\|\s*(.+)$/);
+        if (m) mapOut.set(Number(m[1]), m[2].trim());
+      }
+      if (mapOut.size >= Math.max(1, Math.floor(texts.length * 0.7))) {
+        const translations = texts.map((orig, i) => mapOut.get(i + 1) || orig);
+        return Response.json({ ok: true, translations }, { status: 200, headers: cors });
+      }
+    } catch {}
+
+    const translations = await Promise.all(
+      texts.map((t) => (t.trim() ? translateToTargetViaWorkersAi(env, t, sourceLang, targetLang, contextHint) : Promise.resolve("")))
+    );
+    return Response.json({ ok: true, translations }, { status: 200, headers: cors });
+  }
+
+  if (action === "llm") {
+    const body = await request.json().catch(() => ({}));
+    const systemPrompt = String(body.system || "Tu es l'assistant IA francophone de KibangouTV.").slice(0, 2500);
+    const userPrompt = String(body.prompt || "").slice(0, 7500);
+    if (!userPrompt) {
+      return Response.json({ ok: false, error: "Prompt manquant." }, { status: 400, headers: cors });
+    }
+    const useQuality = Boolean(body.highQuality);
+    const model = useQuality ? "@cf/meta/llama-3.3-70b-instruct-fp8-fast" : "@cf/meta/llama-3.1-8b-instruct-fp8";
+    const aiArgs = {
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt }
+      ],
+      max_tokens: Math.min(1200, Math.max(64, Number(body.maxTokens) || 500)),
+      temperature: Number.isFinite(Number(body.temperature)) ? Number(body.temperature) : 0.25
+    };
+    if (body.jsonMode) {
+      aiArgs.response_format = { type: "json_object" };
+    }
+    const out = await env.AI.run(model, aiArgs);
+    return Response.json(
+      { ok: true, model, text: String(out?.response || "").trim() },
+      { status: 200, headers: { ...cors, "Cache-Control": "no-store" } }
+    );
+  }
+
+  return Response.json({ ok: false, error: "Action IA inconnue." }, { status: 400, headers: cors });
+}
+
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const urlObj = new URL(request.url);
     const cors = buildCorsHeaders(request);
 
@@ -392,13 +634,16 @@ export default {
       return new Response(null, { status: 204, headers: cors });
     }
     if (urlObj.pathname === "/health" || urlObj.pathname === "/") {
-      return Response.json({ ok: true, service: "kibangou-stream-worker" }, { status: 200, headers: cors });
+      return Response.json({ ok: true, service: "kibangou-stream-worker", ai: Boolean(env && env.AI) }, { status: 200, headers: cors });
     }
     if (!isTrustedRequest(request)) {
       return Response.json({ error: "Accès refusé (hotlinking interdit)." }, { status: 403, headers: cors });
     }
 
     try {
+      if (urlObj.pathname.startsWith("/api/ai")) {
+        return await handleWorkerAi(request, urlObj, env, cors);
+      }
       if (urlObj.pathname.startsWith("/api/stream") || urlObj.pathname.startsWith("/stream")) {
         return await handleStream(request, urlObj);
       }

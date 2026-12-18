@@ -9693,6 +9693,30 @@
         const anchor = heroActions.querySelector("#kibangou-item-download-btn") || playWrap;
         anchor.after(shareBtn);
       }
+      if (!heroActions.querySelector("#kibangou-item-recap-btn")) {
+        const recapBtn = document.createElement("button");
+        recapBtn.type = "button";
+        recapBtn.id = "kibangou-item-recap-btn";
+        recapBtn.className = "btn-hero-glass";
+        recapBtn.title = "Résumé IA sans spoiler";
+        recapBtn.setAttribute("aria-label", "Résumé IA");
+        recapBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 10.7l-5.8 1.9L12 18.5l-1.9-5.9L4 10.7l5.9-1.9z"/></svg><span class="kibangou-dl-word">Résumé IA</span>`;
+        recapBtn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const det = window.__kibangouActiveItemDetail || {};
+          const title = activeItemView.querySelector(".hero-title, h1")?.textContent?.trim() || det?.name || getActiveItemTitle() || "Programme";
+          const desc = activeItemView.querySelector(".description, .item-description, p")?.textContent?.trim() || det?.description || "";
+          window.__kibAiModals?.openRecapModal({
+            title,
+            description: desc,
+            subjectId: det?.subjectId || "",
+            detailPath: det?.detailPath || ""
+          });
+        });
+        const anchor2 = heroActions.querySelector("#kibangou-item-share-btn") || playWrap;
+        anchor2.after(recapBtn);
+      }
       if (isMoviboxDetail) {
         const mItem = (location.hash || "").split("?")[0].match(/^#\/(?:item|play|watch)\/[^/]+\/(video|series)\/(.+)$/i);
         const curItemId = mItem ? decodeURIComponent(mItem[2]) : "";
@@ -10344,6 +10368,7 @@
               ` : `
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
                   <button type="button" id="kib-wp-copy-link" style="flex:1;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.12);color:#FFFFFF;font-size:0.73rem;font-weight:700;cursor:pointer;">Inviter (Lien)</button>
+                  <button type="button" id="kib-wp-ai-suggest" title="Demander 3 idées de films à l'IA pour le groupe" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(229,9,20,0.45);background:rgba(229,9,20,0.18);color:#FCA5A5;font-size:0.73rem;font-weight:800;cursor:pointer;">Idée IA</button>
                   <button type="button" id="kib-wp-sync-now" title="${isWpHost() ? "Pousser ma position à tout le groupe" : "Me caler immédiatement sur l'hôte"}" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(250,204,21,0.45);background:rgba(250,204,21,0.14);color:#FEF08A;font-size:0.73rem;font-weight:800;cursor:pointer;">${isWpHost() ? "Sync Groupe ▶" : "Sync Hôte ▶"}</button>
                   ${!isWpHost() ? `<button type="button" id="kib-wp-take-host" title="Devenir l'hôte qui contrôle la lecture du salon" style="padding:7px 9px;border-radius:8px;border:1px solid rgba(56,189,248,0.45);background:rgba(56,189,248,0.16);color:#BAE6FD;font-size:0.72rem;font-weight:700;cursor:pointer;">Devenir Hôte</button>` : ""}
                   <button type="button" id="kib-wp-leave" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(229,9,20,0.55);background:rgba(229,9,20,0.24);color:#FFFFFF;font-size:0.73rem;font-weight:700;cursor:pointer;">Quitter</button>
@@ -10435,6 +10460,21 @@
               wpState.syncStatusText = "Mode Hôte ✓";
               showToast("Vous contrôlez maintenant la lecture du salon !");
               renderInner();
+            }
+          });
+          drawerEl.querySelector("#kib-wp-ai-suggest")?.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            if (!wpState.room) return;
+            const hint = (wpState.media?.title || "").trim();
+            showToast("Recherche de suggestions IA pour le groupe...");
+            const res = await window.__kibAiModals?.suggestWatchParty(wpState.room, hint);
+            if (res?.ok && typeof window.__kibStartWatchPartySyncLoop === "function") {
+              const sRes = await fetch(`/api/rewards?action=watchparty_state&room=${encodeURIComponent(wpState.room)}`, { cache: "no-store" });
+              const sJson = await sRes.json().catch(() => ({}));
+              if (sRes.ok && Array.isArray(sJson?.room?.messages)) {
+                wpState.messages = sJson.room.messages;
+                renderInner();
+              }
             }
           });
           drawerEl.querySelector("#kib-wp-sync-now")?.addEventListener("click", async (e) => {
@@ -10536,6 +10576,17 @@
             if (!text || !wpState.room) return;
             inp.value = "";
             wpState.pickerTab = "";
+            if (/^\/ia\b/i.test(text)) {
+              const hint = text.replace(/^\/ia\s*/i, "").trim();
+              await window.__kibAiModals?.suggestWatchParty(wpState.room, hint);
+              const sRes = await fetch(`/api/rewards?action=watchparty_state&room=${encodeURIComponent(wpState.room)}`, { cache: "no-store" });
+              const sJson = await sRes.json().catch(() => ({}));
+              if (sRes.ok && Array.isArray(sJson?.room?.messages)) {
+                wpState.messages = sJson.room.messages;
+                renderInner();
+              }
+              return;
+            }
             const r = await fetch("/api/rewards?action=watchparty_chat", {
               method: "POST",
               credentials: "same-origin",
@@ -10546,6 +10597,8 @@
             if (r.ok && Array.isArray(j.messages)) {
               wpState.messages = j.messages;
               renderInner();
+            } else if (j?.error) {
+              showToast(j.error);
             }
           });
         };
@@ -10989,6 +11042,79 @@
           if (fsOrExitAnchor) fsOrExitAnchor.before(epgBtn);
           else shareTargetContainer.appendChild(epgBtn);
         }
+        if (!shareTargetContainer.querySelector("#kibangou-player-ai-btn")) {
+          const aiBtn = document.createElement("button");
+          aiBtn.type = "button";
+          aiBtn.id = "kibangou-player-ai-btn";
+          const siblingBtn = shareTargetContainer.querySelector("button:not(#kibangou-player-cast-btn):not(#kibangou-player-download-btn)");
+          aiBtn.className = (!usingLiveOsd && barRightForCast2) ? "player-ctrl-btn" : (siblingBtn?.className || "player-ctrl-btn");
+          if ((usingLiveOsd || !barRightForCast2) && !aiBtn.className) {
+            aiBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;background:transparent;border:none;color:inherit;cursor:pointer;";
+          }
+          aiBtn.title = "Transcription & Doublage FR (IA)";
+          aiBtn.setAttribute("aria-label", "Transcription et Doublage IA");
+          aiBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8l6 6"/><path d="M4 14l6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="M22 22l-5-10-5 10"/><path d="M14 18h6"/></svg>';
+          aiBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            let panel = playerRoot.querySelector("#kibangou-live-ai-panel");
+            if (panel) {
+              panel.remove();
+              return;
+            }
+            panel = document.createElement("div");
+            panel.id = "kibangou-live-ai-panel";
+            panel.style.cssText = "position:absolute;right:14px;bottom:68px;z-index:80;width:min(300px,calc(100vw - 28px));background:rgba(14,19,24,0.96);border:1px solid rgba(255,255,255,0.16);border-radius:14px;padding:12px 14px;color:#fff;box-shadow:0 16px 40px rgba(0,0,0,0.65);backdrop-filter:blur(10px);";
+            const renderPanel = () => {
+              const cfg = window.__kibLiveAi?.getConfig?.() || {};
+              panel.innerHTML = `
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+                  <strong style="font-size:0.84rem;">Direct IA · Traduction &amp; Doublage</strong>
+                  <button type="button" data-live-ai-close style="background:none;border:none;color:#94A3B8;cursor:pointer;font-size:0.95rem;">✕</button>
+                </div>
+                <label style="display:flex;align-items:center;justify-content:space-between;font-size:0.8rem;padding:5px 0;cursor:pointer;">
+                  <span>Transcription en direct</span>
+                  <input type="checkbox" data-live-ai-key="transcribeOn" ${cfg.transcribeOn ? "checked" : ""}>
+                </label>
+                <label style="display:flex;align-items:center;justify-content:space-between;font-size:0.8rem;padding:5px 0;cursor:pointer;">
+                  <span>Traduire en Français (VO → FR)</span>
+                  <input type="checkbox" data-live-ai-key="translateToFr" ${cfg.translateToFr !== false ? "checked" : ""}>
+                </label>
+                <label style="display:flex;align-items:center;justify-content:space-between;font-size:0.8rem;padding:5px 0;cursor:pointer;">
+                  <span>Doublage Audio Voice-Over FR</span>
+                  <input type="checkbox" data-live-ai-key="dubbingOn" ${cfg.dubbingOn ? "checked" : ""}>
+                </label>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;">
+                  <span style="font-size:0.75rem;color:#94A3B8;">Langue source</span>
+                  <select data-live-ai-lang style="background:#151C24;color:#fff;border:1px solid rgba(255,255,255,0.16);border-radius:8px;padding:4px 8px;font-size:0.76rem;">
+                    <option value="auto" ${cfg.sourceLang === "auto" ? "selected" : ""}>Auto</option>
+                    <option value="en" ${cfg.sourceLang === "en" ? "selected" : ""}>Anglais</option>
+                    <option value="es" ${cfg.sourceLang === "es" ? "selected" : ""}>Espagnol</option>
+                    <option value="ar" ${cfg.sourceLang === "ar" ? "selected" : ""}>Arabe</option>
+                    <option value="pt" ${cfg.sourceLang === "pt" ? "selected" : ""}>Portugais</option>
+                  </select>
+                </div>`;
+              panel.querySelector("[data-live-ai-close]")?.addEventListener("click", (e2) => { e2.stopPropagation(); panel.remove(); });
+              panel.querySelectorAll("[data-live-ai-key]").forEach((inp) => {
+                inp.addEventListener("change", () => {
+                  const k = inp.getAttribute("data-live-ai-key");
+                  const updated = window.__kibLiveAi?.setConfig?.({ [k]: inp.checked }) || {};
+                  aiBtn.style.color = (updated.transcribeOn || updated.dubbingOn) ? "#E50914" : "inherit";
+                  renderPanel();
+                });
+              });
+              panel.querySelector("[data-live-ai-lang]")?.addEventListener("change", (e2) => {
+                window.__kibLiveAi?.setConfig?.({ sourceLang: e2.target.value });
+              });
+            };
+            renderPanel();
+            playerRoot.appendChild(panel);
+          });
+          const aiCfgInit = window.__kibLiveAi?.getConfig?.() || {};
+          if (aiCfgInit.transcribeOn || aiCfgInit.dubbingOn) aiBtn.style.color = "#E50914";
+          const epgAnchor = shareTargetContainer.querySelector("#kibangou-player-epg-btn") || fsOrExitAnchor;
+          if (epgAnchor) epgAnchor.before(aiBtn);
+          else shareTargetContainer.appendChild(aiBtn);
+        }
       }
 
       if (live) {
@@ -11003,6 +11129,34 @@
       }
 
       const video = playerRoot.querySelector("video.player-video");
+      if (live && video && !video.dataset.kibLiveAiChBound) {
+        video.dataset.kibLiveAiChBound = "1";
+        let capBar = playerRoot.querySelector("#kibangou-live-ai-caption");
+        if (!capBar) {
+          capBar = document.createElement("div");
+          capBar.id = "kibangou-live-ai-caption";
+          capBar.style.cssText = "position:absolute;left:50%;bottom:74px;transform:translateX(-50%);max-width:min(92%,680px);pointer-events:none;z-index:65;text-align:center;display:none;";
+          playerRoot.appendChild(capBar);
+        }
+        window.__kibLiveAi?.bindLivePlayer?.(
+          video,
+          () => ({
+            channelName: (typeof window.__kibGetActiveChannelName === "function" ? window.__kibGetActiveChannelName() : "") || "TV en direct",
+            streamUrl: video.currentSrc || (typeof window.__kibGetCurrentChannelSrc === "function" ? window.__kibGetCurrentChannelSrc() : "") || ""
+          }),
+          (text, meta) => {
+            if (!text) {
+              capBar.style.display = "none";
+              capBar.innerHTML = "";
+              return;
+            }
+            const escFn = (s) => String(s || "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+            const badge = meta?.badge ? `<strong style="color:#E50914;margin-right:6px;">${escFn(meta.badge)}</strong>` : "";
+            capBar.innerHTML = `<span style="display:inline-block;padding:6px 12px;border-radius:10px;background:rgba(10,12,16,0.82);color:#fff;font-size:0.92rem;font-weight:700;line-height:1.35;box-shadow:0 4px 16px rgba(0,0,0,0.5);">${badge}${escFn(text)}</span>`;
+            capBar.style.display = "block";
+          }
+        );
+      }
       if (video && !video.dataset.kibangouPlayFixBound) {
         video.dataset.kibangouPlayFixBound = "1";
         try { video.preload = "auto"; video.autoplay = true; } catch {}
@@ -13607,6 +13761,7 @@
               <div class="s-group-head" style="justify-content:space-between;gap:8px;">
                 <span class="s-group-title" style="color:#CBD5E1;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(m.league || m.sportName)}${m.venue ? ` · <span style="color:#64748B;font-weight:500;">${escapeHtml(m.venue)}</span>` : ""}</span>
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex-shrink:0;">
+                  <button type="button" class="fb-ai-btn" data-match-ai="${escapeHtml(m.id)}" title="Analyse IA du match" style="display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:999px;border:1px solid rgba(229,9,20,0.45);background:rgba(229,9,20,0.14);color:#FCA5A5;font-size:0.72rem;font-weight:800;cursor:pointer;">IA</button>
                   <button type="button" class="fb-alert-btn" data-match-alert="${escapeHtml(m.id)}" title="Alerte coup d'envoi et buts" style="display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;border:1px solid ${alertsMap[m.id] ? '#F59E0B' : 'rgba(255,255,255,0.14)'};background:${alertsMap[m.id] ? 'rgba(245,158,11,0.18)' : 'rgba(255,255,255,0.05)'};color:${alertsMap[m.id] ? '#FDE047' : '#CBD5E1'};font-size:0.72rem;font-weight:700;cursor:pointer;"><svg width="12" height="12" viewBox="0 0 24 24" fill="${alertsMap[m.id] ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span>${alertsMap[m.id] ? 'Suivi' : 'Alerte'}</span></button>
                   <span class="fb-status-pill" style="font-size:0.72rem;padding:4px 10px;border-radius:999px;font-weight:700;background:${m.state === "in" ? "rgba(34,197,94,0.16)" : "rgba(255,255,255,0.08)"};color:${m.state === "in" ? "#4ADE80" : "#CBD5E1"};">${m.state === "in" ? "EN DIRECT · " : ""}${escapeHtml(frStatus(m))}</span>
                 </div>
@@ -13769,6 +13924,13 @@
 
           body.querySelectorAll(".fb-match-card").forEach((card) => {
             card.addEventListener("click", (e) => {
+              const aiBtn = e.target.closest(".fb-ai-btn");
+              if (aiBtn) {
+                e.stopPropagation();
+                const mObj = matches.find((x) => x.id === aiBtn.getAttribute("data-match-ai"));
+                if (mObj) window.__kibAiModals?.openFootballAnalysisModal?.(mObj);
+                return;
+              }
               const alertBtn = e.target.closest(".fb-alert-btn");
               if (alertBtn) {
                 e.stopPropagation();
@@ -18029,9 +18191,10 @@
         <button type="button" class="kib-mv-pill" data-mv-cat-filter="1">Films</button>
         <button type="button" class="kib-mv-pill" data-mv-cat-filter="2">Séries</button>
       </div>
-      <form id="kib-mv-cat-search-form" style="display:flex;gap:8px;">
-        <input type="search" id="kib-mv-cat-search-input" placeholder="Rechercher un film ou une série (VF, VO...)" style="flex:1;padding:11px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.12);background:#151C24;color:#fff;font-size:0.9rem;outline:none;">
+      <form id="kib-mv-cat-search-form" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <input type="search" id="kib-mv-cat-search-input" placeholder="Rechercher un film ou une série (VF, VO...)" style="flex:1;min-width:180px;padding:11px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.12);background:#151C24;color:#fff;font-size:0.9rem;outline:none;">
         <button type="submit" class="kib-mv-pill active" style="padding:10px 18px;">Rechercher</button>
+        <button type="button" id="kib-mv-cat-ai-btn" class="kib-mv-pill" style="padding:10px 14px;border-color:rgba(229,9,20,0.5);color:#FCA5A5;font-weight:800;" onclick="window.__kibAiModals?.openDiscoverModal?.(document.getElementById('kib-mv-cat-search-input')?.value||'')">Assistant IA</button>
       </form>
       <div id="kib-mv-cat-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:14px;"></div>
       <div id="kib-mv-cat-footer" style="display:flex;justify-content:center;padding:18px 0 32px;">
@@ -20661,30 +20824,42 @@
         }
         if (dlBtn) dlBtn.style.display = isLiveMode ? 'none' : 'inline-flex';
         if (btnAudio) {
-          btnAudio.style.display = isLiveMode ? 'none' : 'inline-flex';
-          const dubCount = vpState.mode === 'movibox'
-            ? (vpState.currentDetail?.dubs?.length || 0)
-            : (vpState.vumaSources?.length || 0);
-          const audioTitle = vpState.mode === 'movibox'
-            ? (dubCount > 1 ? `Doublures Audio (${dubCount})` : 'Doublures Audio')
-            : 'Sources vidéo';
+          btnAudio.style.display = 'inline-flex';
+          const liveAiCfg = isLiveMode ? (window.__kibLiveAi?.getConfig?.() || {}) : {};
+          const dubCount = isLiveMode
+            ? 0
+            : (vpState.mode === 'movibox' ? (vpState.currentDetail?.dubs?.length || 0) : (vpState.vumaSources?.length || 0));
+          const audioTitle = isLiveMode
+            ? 'Doublage Voice-Over FR (IA) & Sources'
+            : (vpState.mode === 'movibox'
+              ? (dubCount > 1 ? `Doublures Audio (${dubCount})` : 'Doublures Audio & Voice-Over IA')
+              : 'Sources vidéo & Doublage IA');
           btnAudio.title = audioTitle;
           btnAudio.setAttribute('aria-label', audioTitle);
-          btnAudio.classList.toggle('has-dubs', vpState.mode === 'movibox' && dubCount > 1);
-          if (vpState.mode === 'movibox' && dubCount > 1) {
+          const hasAudioBadge = (isLiveMode && liveAiCfg.dubbingOn) || (!isLiveMode && vpState.mode === 'movibox' && dubCount > 1);
+          btnAudio.classList.toggle('has-dubs', Boolean(hasAudioBadge));
+          if (isLiveMode && liveAiCfg.dubbingOn) {
+            btnAudio.setAttribute('data-dubs-count', 'IA');
+          } else if (!isLiveMode && vpState.mode === 'movibox' && dubCount > 1) {
             btnAudio.setAttribute('data-dubs-count', String(dubCount));
           } else {
             btnAudio.removeAttribute('data-dubs-count');
           }
         }
         if (btnSubs) {
-          btnSubs.style.display = isLiveMode ? 'none' : 'inline-flex';
+          btnSubs.style.display = 'inline-flex';
+          const liveAiCfg = isLiveMode ? (window.__kibLiveAi?.getConfig?.() || {}) : {};
           const subCount = Array.isArray(vpState.captions) ? vpState.captions.length : 0;
-          const subsTitle = subCount > 0 ? `Sous-titres (${subCount})` : 'Sous-titres / Transcriptions';
+          const subsTitle = isLiveMode
+            ? 'Transcription & Traduction Direct (IA)'
+            : (subCount > 0 ? `Sous-titres (${subCount})` : 'Sous-titres / Génération IA');
           btnSubs.title = subsTitle;
           btnSubs.setAttribute('aria-label', subsTitle);
-          btnSubs.classList.toggle('has-subs', subCount > 0);
-          if (subCount > 0) {
+          const hasSubsBadge = isLiveMode ? Boolean(liveAiCfg.transcribeOn) : subCount > 0;
+          btnSubs.classList.toggle('has-subs', hasSubsBadge);
+          if (isLiveMode && liveAiCfg.transcribeOn) {
+            btnSubs.setAttribute('data-subs-count', 'IA');
+          } else if (!isLiveMode && subCount > 0) {
             btnSubs.setAttribute('data-subs-count', String(subCount));
           } else {
             btnSubs.removeAttribute('data-subs-count');
@@ -21148,6 +21323,23 @@
 
       function renderActiveCueOverlay() {
         if (!cueOverlay || !video) return;
+        if (vpState.mode === 'live') {
+          const liveTxt = String(vpState.liveAiCaptionText || '').trim();
+          if (!liveTxt) {
+            cueOverlay.innerHTML = '';
+            cueOverlay.classList.remove('visible');
+            return;
+          }
+          const pref = getSubtitlePrefs();
+          const bgOp = Math.min(0.88, Math.max(0.45, Number(pref.bgOpacity ?? 0.72)));
+          const badgeHtml = vpState.liveAiBadge
+            ? `<strong style="color:#E50914;margin-right:6px;">${escText(vpState.liveAiBadge)}</strong>`
+            : '';
+          cueOverlay.innerHTML = `<span class="kib-vp-cue-pill" style="color:${pref.color || '#FFFFFF'};background:rgba(10,12,16,${bgOp});">${badgeHtml}${escText(liveTxt)}</span>`;
+          cueOverlay.classList.add('visible');
+          updateRenderedVideoBounds();
+          return;
+        }
         if (vpState.activeCaptionIdx < 0) {
           cueOverlay.innerHTML = '';
           cueOverlay.classList.remove('visible');
@@ -21186,6 +21378,7 @@
         cueOverlay.innerHTML = `<span class="kib-vp-cue-pill" style="color:${pref.color || '#FFFFFF'};background:rgba(10,12,16,${bgOp});">${safeText}</span>`;
         cueOverlay.classList.add('visible');
         updateRenderedVideoBounds();
+        window.__kibLiveAi?.speakVodCue?.(lines.join(' '), video);
       }
 
       function applySubtitleStyleCss() {
@@ -21305,6 +21498,27 @@
         vpState.activeStreamUrl = finalUrl;
         vpState.rawStreamUrl = playableUrl;
         vpState.activeHeaders = headers || null;
+        vpState.liveAiCaptionText = '';
+        vpState.liveAiBadge = '';
+        if (vpState.mode === 'live') {
+          window.__kibLiveAi?.bindLivePlayer?.(
+            video,
+            () => ({
+              channelName: vpState.channelName || vpState.title || '',
+              streamUrl: vpState.rawStreamUrl || vpState.activeStreamUrl || '',
+              headers: vpState.activeHeaders || {}
+            }),
+            (text, meta) => {
+              if (mySeq !== vpState.requestSeq) return;
+              vpState.liveAiCaptionText = text || '';
+              vpState.liveAiBadge = meta?.badge || '';
+              renderActiveCueOverlay();
+            },
+            (statusText) => {
+              vpState.liveAiStatus = statusText || '';
+            }
+          );
+        }
         setStatus('Démarrage de la lecture...');
         if (video._kibOnMeta) video.removeEventListener('loadedmetadata', video._kibOnMeta);
         if (video._kibOnErr) video.removeEventListener('error', video._kibOnErr);
@@ -22028,12 +22242,36 @@
               `<span class="kib-vp-pop-row-right">${escText(dsLabel)}</span>` +
             `</button>` +
             tailVodHtml +
+            (!isLiveMode ? `<button type="button" class="kib-vp-pop-opt" data-pop-action="ai-recap"><span class="kib-vp-pop-row-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#E50914" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span>Résumé IA (Sans Spoiler)</span></span><span class="kib-vp-pop-row-right">IA</span></button>` : '') +
+            `<button type="button" class="kib-vp-pop-opt" data-pop-action="ai-support"><span class="kib-vp-pop-row-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span>Diagnostic &amp; Support IA</span></span><span class="kib-vp-pop-row-right">Aide</span></button>` +
             `<button type="button" class="kib-vp-pop-opt" data-pop-action="cast">` +
               `<span class="kib-vp-pop-row-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg><span>Diffuser sur TV (Chromecast)</span></span>` +
               `<span class="kib-vp-pop-row-right">Cast</span>` +
             `</button>`;
 
           bindCloseBtn();
+          popover.querySelector('[data-pop-action="ai-recap"]')?.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            closePopover();
+            window.__kibAiModals?.openRecapModal?.({
+              title: vpState.title || '',
+              overview: vpState.currentDetail?.description || '',
+              season: vpState.season || 0,
+              episode: vpState.episode || 0,
+              currentTime: Math.floor(video?.currentTime || 0),
+              duration: Math.floor(video?.duration || 0)
+            });
+          });
+          popover.querySelector('[data-pop-action="ai-support"]')?.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            closePopover();
+            window.__kibAiModals?.openSupportConciergeModal?.({
+              mode: vpState.mode,
+              title: vpState.title || vpState.channelName || '',
+              channelName: vpState.channelName || '',
+              status: statusBadge?.textContent || ''
+            });
+          });
           popover.querySelectorAll('[data-pop-nav]').forEach((el) => {
             el.onclick = (ev) => {
               ev.stopPropagation();
@@ -22125,6 +22363,39 @@
         }
 
         if (kind === 'audio') {
+          if (vpState.mode === 'live') {
+            const cfg = window.__kibLiveAi?.getConfig?.() || {};
+            const chs = Array.isArray(vpState.liveChannels) ? vpState.liveChannels : [];
+            popover.innerHTML =
+              `<div class="kib-vp-pop-head"><span>Audio &amp; Doublage Direct (IA)</span>${closeBtnHtml}</div>` +
+              `<button type="button" class="kib-vp-pop-opt ${!cfg.dubbingOn ? 'active' : ''}" data-live-dub="0"><span>Audio Original (Direct TV)</span>${!cfg.dubbingOn ? '<span>✓</span>' : ''}</button>` +
+              `<button type="button" class="kib-vp-pop-opt ${cfg.dubbingOn ? 'active' : ''}" data-live-dub="1"><span>Doublage Voice-Over FR (IA)<br><span class="kib-vp-pop-sub">Traduit et lit la voix en français</span></span>${cfg.dubbingOn ? '<span>✓</span>' : ''}</button>` +
+              (chs.length > 1
+                ? `<div class="kib-vp-pop-sub" style="padding:8px 8px 4px;font-weight:700;">Diffuseurs / Sources (${chs.length})</div>` +
+                  chs.map((ch, idx) => {
+                    const activeCh = idx === (vpState.liveChannelIdx || 0);
+                    return `<button type="button" class="kib-vp-pop-opt ${activeCh ? 'active' : ''}" data-live-ch-idx="${idx}"><span>${escText(ch.channelName || ch.name || `Source ${idx + 1}`)}</span>${activeCh ? '<span>✓</span>' : ''}</button>`;
+                  }).join('')
+                : '');
+            bindCloseBtn();
+            popover.querySelectorAll('[data-live-dub]').forEach((el) => {
+              el.onclick = (ev) => {
+                ev.stopPropagation();
+                window.__kibLiveAi?.setConfig?.({ dubbingOn: el.dataset.liveDub === '1' });
+                syncHeaderMeta();
+                renderPopoverContent('audio');
+              };
+            });
+            popover.querySelectorAll('[data-live-ch-idx]').forEach((el) => {
+              el.onclick = () => {
+                closePopover();
+                window.__kibSwitchLiveChannelIdx?.(Number(el.dataset.liveChIdx));
+              };
+            });
+            return;
+          }
+          const vodAiDubOn = Boolean(window.__kibLiveAi?.getConfig?.().vodAiDubbingOn);
+          const vodAiDubBtn = `<div style="border-top:1px solid rgba(255,255,255,0.08);margin-top:6px;padding-top:6px;"><button type="button" class="kib-vp-pop-opt ${vodAiDubOn ? 'active' : ''}" id="kib-vp-vod-ai-dub"><span>Doublage Voice-Over FR (IA)<br><span class="kib-vp-pop-sub">Lit les sous-titres en français</span></span>${vodAiDubOn ? '<span>✓</span>' : ''}</button></div>`;
           if (vpState.mode === 'movibox') {
             const dubs = vpState.currentDetail?.dubs || [];
             popover.innerHTML =
@@ -22134,7 +22405,8 @@
                 : dubs.map((d, i) => {
                     const active = vpState.activeDub?.subjectId === d.subjectId;
                     return `<button type="button" class="kib-vp-pop-opt ${active ? 'active' : ''}" data-dub-idx="${i}"><span>${escText(d.lanName || d.lanCode || 'Audio')}</span>${active ? '<span>✓</span>' : ''}</button>`;
-                  }).join(''));
+                  }).join('')) +
+              vodAiDubBtn;
             bindCloseBtn();
             popover.querySelectorAll('[data-dub-idx]').forEach((el) => {
               el.onclick = () => {
@@ -22157,7 +22429,8 @@
                     let hostTxt = '';
                     try { hostTxt = new URL(s.url, location.origin).hostname.replace(/^www\./, ''); } catch {}
                     return `<button type="button" class="kib-vp-pop-opt ${active ? 'active' : ''}" data-src-idx="${i}"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;">${escText(s.name || `Source ${i + 1}`)}${hostTxt ? `<br><span class="kib-vp-pop-sub">${escText(s.quality || hostTxt)}</span>` : ''}</span>${active ? '<span>✓</span>' : ''}</button>`;
-                  }).join(''));
+                  }).join('')) +
+              vodAiDubBtn;
             bindCloseBtn();
             popover.querySelectorAll('[data-src-idx]').forEach((el) => {
               el.onclick = () => {
@@ -22168,18 +22441,79 @@
               };
             });
           }
+          popover.querySelector('#kib-vp-vod-ai-dub')?.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const cur = Boolean(window.__kibLiveAi?.getConfig?.().vodAiDubbingOn);
+            window.__kibLiveAi?.setVodDubbing?.(!cur, video);
+            if (!cur && vpState.activeCaptionIdx < 0 && Array.isArray(vpState.captions) && vpState.captions.length > 0) {
+              const frIdx = vpState.captions.findIndex((c) => /^fr/i.test(String(c.lang || c.label || '')));
+              applyCaptionTrack(frIdx >= 0 ? frIdx : 0);
+            }
+            renderPopoverContent('audio');
+          });
           return;
         }
 
         if (kind === 'subs') {
-          const noSubMsg = isSeries ? 'Pas de sous-titrage pour cette série.' : 'Pas de sous-titrage pour ce film.';
           const styleQuickBtn = `<button type="button" id="kib-vp-open-substyle" style="padding:4px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.08);color:#fff;font-size:0.72rem;font-weight:700;cursor:pointer;">Style ⚙</button>`;
+          if (vpState.mode === 'live') {
+            const cfg = window.__kibLiveAi?.getConfig?.() || {};
+            const langs = [['auto', 'Auto'], ['en', 'EN'], ['es', 'ES'], ['ar', 'AR'], ['pt', 'PT']];
+            popover.innerHTML =
+              `<div class="kib-vp-pop-head"><span>Transcription Direct (IA)</span><div style="display:flex;align-items:center;gap:6px;">${styleQuickBtn}${closeBtnHtml}</div></div>` +
+              `<button type="button" class="kib-vp-pop-opt ${cfg.transcribeOn ? 'active' : ''}" data-live-sub-toggle="transcribeOn"><span>Activer Transcription Direct<br><span class="kib-vp-pop-sub">${escText(vpState.liveAiStatus || 'Whisper + Traduction IA temps réel')}</span></span>${cfg.transcribeOn ? '<span>✓</span>' : ''}</button>` +
+              `<button type="button" class="kib-vp-pop-opt ${cfg.translateToFr !== false ? 'active' : ''}" data-live-sub-toggle="translateToFr"><span>Traduire en Français (VO → FR)</span>${cfg.translateToFr !== false ? '<span>✓</span>' : ''}</button>` +
+              `<div style="padding:6px 8px;"><div class="kib-vp-pop-sub" style="margin-bottom:5px;">Langue parlée du flux</div><div style="display:flex;gap:5px;flex-wrap:wrap;">` +
+                langs.map(([code, lbl]) => `<button type="button" class="kib-mv-pill ${cfg.sourceLang === code ? 'active' : ''}" data-live-src-lang="${code}">${lbl}</button>`).join('') +
+              `</div></div>`;
+            bindCloseBtn();
+            popover.querySelector('#kib-vp-open-substyle')?.addEventListener('click', (ev) => { ev.stopPropagation(); vpState.openPopover = 'substyle'; renderPopoverContent('substyle'); });
+            popover.querySelectorAll('[data-live-sub-toggle]').forEach((el) => {
+              el.onclick = (ev) => {
+                ev.stopPropagation();
+                const key = el.dataset.liveSubToggle;
+                const cur = window.__kibLiveAi?.getConfig?.() || {};
+                const nextVal = key === 'translateToFr' ? cur.translateToFr === false : !cur[key];
+                window.__kibLiveAi?.setConfig?.({ [key]: nextVal });
+                syncHeaderMeta();
+                renderPopoverContent('subs');
+              };
+            });
+            popover.querySelectorAll('[data-live-src-lang]').forEach((el) => {
+              el.onclick = (ev) => {
+                ev.stopPropagation();
+                window.__kibLiveAi?.setConfig?.({ sourceLang: el.dataset.liveSrcLang });
+                renderPopoverContent('subs');
+              };
+            });
+            return;
+          }
+          const noSubMsg = isSeries ? 'Pas de sous-titrage pour cette série.' : 'Pas de sous-titrage pour ce film.';
+          const genBtnHtml = `<button type="button" class="kib-vp-pop-opt" id="kib-vp-ai-gen-subs" style="margin-top:6px;border-top:1px solid rgba(255,255,255,0.08);"><span>Générer sous-titres IA (FR · 30s)</span><span class="kib-vp-pop-row-right">IA</span></button>`;
           if (!Array.isArray(vpState.captions) || vpState.captions.length === 0) {
             popover.innerHTML =
               `<div class="kib-vp-pop-head"><span>Sous-titres</span><div style="display:flex;align-items:center;gap:6px;">${styleQuickBtn}${closeBtnHtml}</div></div>` +
-              `<div class="kib-subs-empty"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" style="flex-shrink:0;margin-top:1px;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><span>${noSubMsg}</span></div>`;
+              `<div class="kib-subs-empty"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" style="flex-shrink:0;margin-top:1px;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><span>${noSubMsg}</span></div>` +
+              genBtnHtml;
             bindCloseBtn();
             popover.querySelector('#kib-vp-open-substyle')?.addEventListener('click', (ev) => { ev.stopPropagation(); vpState.openPopover = 'substyle'; renderPopoverContent('substyle'); });
+            popover.querySelector('#kib-vp-ai-gen-subs')?.addEventListener('click', async (ev) => {
+              ev.stopPropagation();
+              const btn = ev.currentTarget;
+              btn.disabled = true;
+              try {
+                const newTrack = await window.__kibLiveAi?.generateVodSubtitle?.(vpState.rawStreamUrl || vpState.activeStreamUrl, video?.currentTime || 0, vpState.title, vpState.activeHeaders || {});
+                if (newTrack) {
+                  vpState.captions = [...(vpState.captions || []), newTrack];
+                  applyCaptionTrack(vpState.captions.length - 1);
+                  syncHeaderMeta();
+                  closePopover();
+                }
+              } catch (err) {
+                showToastKib(err?.message || 'Génération IA indisponible', false);
+                btn.disabled = false;
+              }
+            });
             return;
           }
           popover.innerHTML =
@@ -22187,8 +22521,13 @@
             `<button type="button" class="kib-vp-pop-opt ${vpState.activeCaptionIdx === -1 ? 'active' : ''}" data-cap-idx="-1"><span>Désactivés</span>${vpState.activeCaptionIdx === -1 ? '<span>✓</span>' : ''}</button>` +
             vpState.captions.map((c, i) => {
               const active = vpState.activeCaptionIdx === i;
-              return `<button type="button" class="kib-vp-pop-opt ${active ? 'active' : ''}" data-cap-idx="${i}"><span>${escText(c.label || c.lang || `Piste ${i + 1}`)}</span>${active ? '<span>✓</span>' : ''}</button>`;
-            }).join('');
+              const isFrTrack = /^fr/i.test(String(c.lang || '')) || /français|french/i.test(String(c.label || ''));
+              const trBtn = !isFrTrack && c.url && !c.isAi
+                ? `<button type="button" data-ai-tr-idx="${i}" style="margin-left:6px;padding:3px 7px;border-radius:7px;border:1px solid rgba(229,9,20,0.5);background:rgba(229,9,20,0.16);color:#FCA5A5;font-size:0.68rem;font-weight:800;cursor:pointer;">Traduire FR</button>`
+                : '';
+              return `<div style="display:flex;align-items:center;gap:4px;"><button type="button" class="kib-vp-pop-opt ${active ? 'active' : ''}" data-cap-idx="${i}" style="flex:1;"><span>${escText(c.label || c.lang || `Piste ${i + 1}`)}</span>${active ? '<span>✓</span>' : ''}</button>${trBtn}</div>`;
+            }).join('') +
+            genBtnHtml;
           bindCloseBtn();
           popover.querySelector('#kib-vp-open-substyle')?.addEventListener('click', (ev) => { ev.stopPropagation(); vpState.openPopover = 'substyle'; renderPopoverContent('substyle'); });
           popover.querySelectorAll('[data-cap-idx]').forEach((el) => {
@@ -22197,6 +22536,45 @@
               applyCaptionTrack(Number(el.dataset.capIdx));
               closePopover();
             };
+          });
+          popover.querySelectorAll('[data-ai-tr-idx]').forEach((el) => {
+            el.onclick = async (ev) => {
+              ev.stopPropagation();
+              const cap = vpState.captions[Number(el.dataset.aiTrIdx)];
+              if (!cap?.url) return;
+              el.disabled = true;
+              el.textContent = 'IA...';
+              try {
+                const trTrack = await window.__kibLiveAi?.translateVodSubtitle?.(cap.url, vpState.title);
+                if (trTrack) {
+                  vpState.captions = [...vpState.captions, trTrack];
+                  applyCaptionTrack(vpState.captions.length - 1);
+                  syncHeaderMeta();
+                  closePopover();
+                }
+              } catch (err) {
+                showToastKib(err?.message || 'Traduction IA indisponible', false);
+                el.disabled = false;
+                el.textContent = 'Traduire FR';
+              }
+            };
+          });
+          popover.querySelector('#kib-vp-ai-gen-subs')?.addEventListener('click', async (ev) => {
+            ev.stopPropagation();
+            const btn = ev.currentTarget;
+            btn.disabled = true;
+            try {
+              const newTrack = await window.__kibLiveAi?.generateVodSubtitle?.(vpState.rawStreamUrl || vpState.activeStreamUrl, video?.currentTime || 0, vpState.title, vpState.activeHeaders || {});
+              if (newTrack) {
+                vpState.captions = [...(vpState.captions || []), newTrack];
+                applyCaptionTrack(vpState.captions.length - 1);
+                syncHeaderMeta();
+                closePopover();
+              }
+            } catch (err) {
+              showToastKib(err?.message || 'Génération IA indisponible', false);
+              btn.disabled = false;
+            }
           });
           return;
         }
@@ -22463,6 +22841,9 @@
       function closeUnifiedPlayer() {
         saveCurrentResumeState();
         clearLiveSession();
+        window.__kibLiveAi?.unbind?.();
+        vpState.liveAiCaptionText = '';
+        vpState.liveAiBadge = '';
         vpState.requestSeq++;
         vpState.minimized = false;
         vpState.introPlayed = false;
@@ -25276,6 +25657,25 @@
           else tools.prepend(btn);
         }
 
+        if (!tools.querySelector('.kib-search-ai-btn')) {
+          const aiSearchBtn = document.createElement('button');
+          aiSearchBtn.type = 'button';
+          aiSearchBtn.className = 'kib-search-img-btn kib-search-ai-btn';
+          aiSearchBtn.setAttribute('aria-label', 'Assistant Découverte IA');
+          aiSearchBtn.title = 'Assistant Découverte IA';
+          aiSearchBtn.style.cssText = 'color:#FCA5A5;border-color:rgba(229,9,20,0.45);';
+          aiSearchBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+          aiSearchBtn.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const curQ = activeView.querySelector('.search-input, input[type="search"], input[type="text"]')?.value || '';
+            window.__kibAiModals?.openDiscoverModal?.(curQ);
+          });
+          const imgBtnAnchor = tools.querySelector('[data-kib-img-search-btn]');
+          if (imgBtnAnchor) tools.insertBefore(aiSearchBtn, imgBtnAnchor);
+          else tools.prepend(aiSearchBtn);
+        }
+
         if (!tools.dataset.kibImgObs) {
           tools.dataset.kibImgObs = '1';
           const obs = new MutationObserver(() => {
@@ -26455,5 +26855,6 @@
   </script>
   <script src="/kibangou-dramaj.js" defer></script>
   <script src="/kibangou-profile-referral.js" defer></script>
+  <script src="/kibangou-ai.js" defer></script>
 </body>
 </html>

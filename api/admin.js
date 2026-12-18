@@ -64,6 +64,7 @@ import {
   reloadAllEpgCaches,
   saveCustomEpgSource
 } from "./_epg.js";
+import { getAiStatsSummary } from "./ai.js";
 import {
   buildAdultLiveChannelsCatalog,
   fetchMoviboxAdultCatalogPage,
@@ -439,6 +440,40 @@ export async function GET(request) {
   if (action === "audit_logs") {
     const logs = await getAuditLogs(80);
     return Response.json({ ok: true, logs }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
+  }
+
+  if (action === "ai_overview") {
+    const [aiSummary, healthRaw, disabledRaw, qState] = await Promise.all([
+      getAiStatsSummary().catch(() => ({ stats: {}, vttCachedCount: 0 })),
+      storeGet(KEY_CHANNEL_HEALTH, { channels: [] }),
+      storeGet(KEY_DISABLED_CHANNELS, {}),
+      Promise.resolve(getStreamQuarantineState())
+    ]);
+    const list = Array.isArray(healthRaw?.channels) ? healthRaw.channels : [];
+    const dis = disabledRaw && typeof disabledRaw === "object" ? disabledRaw : {};
+    const deadChannels = list.filter((c) => c && c.status === "dead" && !dis[c.id]);
+    const unreliable = list
+      .filter((c) => c && !dis[c.id])
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        group: c.group || "",
+        status: c.status || "unknown",
+        latencyMs: Number(c.latencyMs || 0),
+        score: c.status === "dead" ? 0 : Math.max(20, 100 - Math.round((Number(c.latencyMs) || 400) / 80))
+      }))
+      .sort((a, b) => a.score - b.score)
+      .slice(0, 20);
+    return Response.json({
+      ok: true,
+      ai: aiSummary,
+      healthSummary: {
+        scannedAt: healthRaw?.scannedAt || 0,
+        deadReadyToHeal: deadChannels.length,
+        quarantinedCount: (qState.activeList || []).length,
+        lowestReliability: unreliable
+      }
+    }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
   }
 
   if (action === "users") {
@@ -2216,6 +2251,30 @@ export async function POST(request) {
     const state = await wakeQuarantinedStream(mode === "wake_all" ? "all" : String(body.id || ""));
     await appendAuditLog({ action: "admin_quarantine_wake", actor: actorLabel, target: mode === "wake_all" ? "all" : String(body.id || ""), severity: "info" });
     return Response.json({ ok: true, quarantine: state }, { status: 200, headers: cors });
+  }
+
+  if (action === "ai_auto_heal_channels") {
+    const healthRaw = (await storeGet(KEY_CHANNEL_HEALTH, { channels: [] })) || { channels: [] };
+    const dis = (await storeGet(KEY_DISABLED_CHANNELS, {})) || {};
+    let disabledCount = 0;
+    for (const c of Array.isArray(healthRaw.channels) ? healthRaw.channels : []) {
+      if (c && c.id && c.status === "dead" && !dis[c.id]) {
+        dis[c.id] = { disabledAt: Date.now(), reason: "Auto-cicatrisation IA (flux mort)" };
+        disabledCount++;
+      }
+    }
+    if (disabledCount > 0) {
+      await storeSet(KEY_DISABLED_CHANNELS, dis);
+      clearCatalogResponseCache();
+    }
+    await appendAuditLog({
+      action: "admin_ai_auto_heal",
+      actor: actorLabel,
+      target: `${disabledCount}ch`,
+      detail: "Chaînes mortes isolées automatiquement",
+      severity: "info"
+    });
+    return Response.json({ ok: true, disabledCount, totalDisabled: Object.keys(dis).length }, { status: 200, headers: cors });
   }
 
   if (action === "streaming_settings_save") {

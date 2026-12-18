@@ -16,7 +16,8 @@ const HTML_FILES = ["index.html", "download.html"];
 const PROPRIETARY_JS_FILES = [
   "kibangou-abr-hls.js",
   "kibangou-dramaj.js",
-  "kibangou-profile-referral.js"
+  "kibangou-profile-referral.js",
+  "kibangou-ai.js"
 ];
 const SERVICE_WORKER_FILES = ["sw.js"];
 const VENDOR_JS_FILES = ["hls-core.js"];
@@ -194,6 +195,7 @@ const routesJson = {
     "/kibangou-abr-hls.js",
     "/kibangou-dramaj.js",
     "/kibangou-profile-referral.js",
+    "/kibangou-ai.js",
     "/logo.webp",
     "/favicon.ico",
     "/favicon.png",
@@ -370,6 +372,14 @@ export default {
     }
     if (p === "/adult-addon" || p === "/adult-addon/mhub-addon.json") {
       return forwardUpstream(request, backendOrigin, "/api/catalog?manifest=adult-addon");
+    }
+
+    if (p === "/api/ai") {
+      const aiAct = (urlObj.searchParams.get("action") || "").trim().toLowerCase();
+      if (aiAct === "live_transcribe" || aiAct === "translate_batch") {
+        return forwardUpstream(request, streamOrigin, urlObj.pathname + urlObj.search);
+      }
+      return forwardUpstream(request, backendOrigin, urlObj.pathname + urlObj.search);
     }
 
     if (p.startsWith("/api/stream")) {

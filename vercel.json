@@ -86,6 +86,10 @@
       "dest": "/api/catalog.js?epg=1"
     },
     {
+      "src": "^/api/ai/?$",
+      "dest": "/api/ai.js"
+    },
+    {
       "src": "^/api/admin/?$",
       "dest": "/api/admin.js"
     },
