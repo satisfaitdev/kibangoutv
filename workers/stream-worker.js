@@ -412,6 +412,23 @@ function cleanTranscriptText(raw) {
   return t.slice(0, 600);
 }
 
+async function runChatLlm(env, aiArgs, { highQuality = false } = {}) {
+  const models = highQuality
+    ? ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-4-scout-17b-16e-instruct"]
+    : ["@cf/meta/llama-4-scout-17b-16e-instruct", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"];
+  let lastErr = null;
+  for (const model of models) {
+    try {
+      const out = await env.AI.run(model, aiArgs);
+      const text = String(out?.response || "").trim();
+      if (text) return { model, text };
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error("Workers AI LLM indisponible");
+}
+
 async function translateToTargetViaWorkersAi(env, text, sourceLang = "", targetLang = "fr", contextHint = "") {
   const clean = String(text || "").trim();
   if (!clean) return "";
@@ -432,7 +449,7 @@ async function translateToTargetViaWorkersAi(env, text, sourceLang = "", targetL
   }
 
   try {
-    const lRes = await env.AI.run("@cf/meta/llama-3.1-8b-instruct-fp8", {
+    const lRes = await runChatLlm(env, {
       messages: [
         {
           role: "system",
@@ -443,7 +460,7 @@ async function translateToTargetViaWorkersAi(env, text, sourceLang = "", targetL
       max_tokens: 220,
       temperature: 0.15
     });
-    const out = String(lRes?.response || "").trim();
+    const out = String(lRes?.text || "").trim();
     if (out) return out.replace(/^["«]|["»]$/g, "").trim();
   } catch {}
   return clean;
@@ -461,7 +478,7 @@ async function handleWorkerAi(request, urlObj, env, cors) {
         models: {
           asr: "@cf/openai/whisper-large-v3-turbo",
           translation: "@cf/meta/m2m100-1.2b",
-          llmFast: "@cf/meta/llama-3.1-8b-instruct-fp8",
+          llmFast: "@cf/meta/llama-4-scout-17b-16e-instruct",
           llmQuality: "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
         }
       },
@@ -566,7 +583,7 @@ async function handleWorkerAi(request, urlObj, env, cors) {
 
     const indexed = texts.map((t, idx) => `${idx + 1}|||${t.replace(/\n+/g, " ")}`).join("\n");
     try {
-      const llmRes = await env.AI.run("@cf/meta/llama-3.1-8b-instruct-fp8", {
+      const llmRes = await runChatLlm(env, {
         messages: [
           {
             role: "system",
@@ -577,7 +594,7 @@ async function handleWorkerAi(request, urlObj, env, cors) {
         max_tokens: 1400,
         temperature: 0.15
       });
-      const rawOut = String(llmRes?.response || "").trim();
+      const rawOut = String(llmRes?.text || "").trim();
       const mapOut = new Map();
       for (const line of rawOut.split(/\r?\n/)) {
         const m = line.match(/^\s*(\d+)\s*\|\|\|\s*(.+)$/);
@@ -603,7 +620,6 @@ async function handleWorkerAi(request, urlObj, env, cors) {
       return Response.json({ ok: false, error: "Prompt manquant." }, { status: 400, headers: cors });
     }
     const useQuality = Boolean(body.highQuality);
-    const model = useQuality ? "@cf/meta/llama-3.3-70b-instruct-fp8-fast" : "@cf/meta/llama-3.1-8b-instruct-fp8";
     const aiArgs = {
       messages: [
         { role: "system", content: systemPrompt },
@@ -615,9 +631,9 @@ async function handleWorkerAi(request, urlObj, env, cors) {
     if (body.jsonMode) {
       aiArgs.response_format = { type: "json_object" };
     }
-    const out = await env.AI.run(model, aiArgs);
+    const { model, text } = await runChatLlm(env, aiArgs, { highQuality: useQuality });
     return Response.json(
-      { ok: true, model, text: String(out?.response || "").trim() },
+      { ok: true, model, text },
       { status: 200, headers: { ...cors, "Cache-Control": "no-store" } }
     );
   }
